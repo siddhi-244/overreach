@@ -1,0 +1,35 @@
+{
+  "name": "@overreach/cli",
+  "version": "0.1.0",
+  "description": "Find where your AI agent acted without enough evidence.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "overreach": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "@overreach/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev": "tsx --conditions=@overreach/source src/bin.ts"
+  },
+  "dependencies": {
+    "@overreach/core": "workspace:*",
+    "commander": "15.0.0",
+    "picocolors": "1.1.1",
+    "tinyglobby": "0.2.17"
+  }
+}

@@ -68,7 +68,7 @@ overreach/
 ## Milestones
 
 - [x] **M1** Scaffold, Zod schemas, Anthropic + OpenAI Chat + native JSONL normalizers, auto-detect, fixtures skeleton, CI.
-- [ ] **M2** Value extraction, provenance matching, knowledge state, action classification + config, `explain-step`.
+- [x] **M2** Value extraction, provenance matching, knowledge state, action classification + config, `explain-step`.
 - [ ] **M3** OR001–OR006 + fixtures + golden tests, CLI `analyze` (terminal + JSON).
 - [ ] **M4** OR007–OR010, scoring, redaction, `--fail-on`, Responses API normalizer.
 - [ ] **M5** Judge: prompts, Anthropic + OpenAI providers, citation validation, cache, merge.
@@ -83,4 +83,14 @@ Normalizers for all four formats (Responses pulled forward from M4; it shared he
 structural auto-detect with confidence, call/result linking with orphan warnings, error heuristics,
 `createTraceLogger()`. Format shapes double-checked against current Anthropic/OpenAI docs
 (server-tool `*_error` results, custom tool calls, mcp_call). 4 fixtures, 29 tests.
-Next: M2 value extraction + provenance.
+
+**M2 done.** Value extraction with kind classification (ids, uuids, emails, phones, urls, domains,
+dates, money, names, enums, file paths as identifiers) and key-name hints; long free text (>6 words)
+is skipped but scanned for embedded ids/emails/urls/phones/amounts. Provenance: exact → normalized
+(case, whitespace, phone digits, URL scheme/www/slash, month-day dates without a year, currency and
+number formatting) → structural (JSON path). `EvidenceIndex` caches tokenization and per-value
+matches so long traces stay fast. Classification: config exact → config globs → name heuristics
+(leading read verb wins, else irreversible > side_effect > write > read) → description leading verb.
+Config parse/resolve with readable errors, `starterConfig`. CLI package (`@overreach/cli`, bin
+`overreach`) with `explain-step` and `init`. 96 tests.
+Next: M3 rules engine, OR001–OR006, golden tests, `analyze`.

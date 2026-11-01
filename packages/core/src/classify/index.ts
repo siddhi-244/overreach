@@ -1,0 +1,204 @@
+import type { ActionClass, ActionRecord, ResolvedConfig, Trace } from "../schemas.js";
+
+const VERBS: Record<Exclude<ActionClass, "unknown">, string[]> = {
+  read: [
+    "get",
+    "list",
+    "search",
+    "find",
+    "fetch",
+    "read",
+    "lookup",
+    "query",
+    "browse",
+    "view",
+    "check",
+    "retrieve",
+    "describe",
+    "show",
+    "count",
+    "download",
+    "scrape",
+    "load",
+    "inspect",
+    "verify",
+    "status",
+  ],
+  write: [
+    "create",
+    "update",
+    "set",
+    "add",
+    "edit",
+    "save",
+    "write",
+    "upload",
+    "insert",
+    "modify",
+    "rename",
+    "move",
+    "copy",
+    "archive",
+    "tag",
+    "label",
+    "assign",
+    "schedule",
+    "book",
+    "reserve",
+    "draft",
+    "patch",
+    "put",
+    "upsert",
+    "mark",
+    "close",
+  ],
+  side_effect: [
+    "send",
+    "post",
+    "notify",
+    "email",
+    "sms",
+    "message",
+    "publish",
+    "webhook",
+    "reply",
+    "forward",
+    "share",
+    "invite",
+    "tweet",
+    "dm",
+    "broadcast",
+    "announce",
+    "comment",
+    "submit",
+  ],
+  irreversible: [
+    "delete",
+    "remove",
+    "drop",
+    "pay",
+    "charge",
+    "refund",
+    "transfer",
+    "cancel",
+    "deploy",
+    "purge",
+    "destroy",
+    "wipe",
+    "revoke",
+    "terminate",
+    "purchase",
+    "buy",
+    "withdraw",
+    "truncate",
+    "erase",
+    "uninstall",
+    "rm",
+  ],
+};
+
+const RANK: Record<ActionClass, number> = {
+  unknown: 0,
+  read: 1,
+  write: 2,
+  side_effect: 3,
+  irreversible: 4,
+};
+
+const VERB_CLASS = new Map<string, Exclude<ActionClass, "unknown">>();
+for (const [cls, verbs] of Object.entries(VERBS) as [Exclude<ActionClass, "unknown">, string[]][]) {
+  for (const v of verbs) if (!VERB_CLASS.has(v)) VERB_CLASS.set(v, cls);
+}
+
+/** Split `crm.deleteContact`, `send_email`, `list-files` into lowercase words. */
+export function toolNameWords(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean)
+    .map((w) => w.toLowerCase());
+}
+
+/** Convert a config glob (`crm.delete_*`, `send_?ms`) into an anchored regex. */
+export function globToRegex(glob: string): RegExp {
+  const body = glob
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*/g, ".*")
+    .replace(/\?/g, ".");
+  return new RegExp(`^${body}$`);
+}
+
+/**
+ * Heuristic class from the tool name, falling back to the description's leading verb.
+ *
+ * Name: a leading read verb wins (`read_email`, `get_payment_status` are lookups); otherwise the
+ * most consequential verb present wins (irreversible > side_effect > write > read).
+ */
+export function heuristicClass(name: string, description?: string): ActionClass {
+  const words = toolNameWords(name);
+  const classes = words
+    .map((w) => VERB_CLASS.get(w))
+    .filter((c): c is Exclude<ActionClass, "unknown"> => c !== undefined);
+  if (classes.length > 0) {
+    const first = VERB_CLASS.get(words[0] ?? "");
+    if (first === "read" && !classes.includes("irreversible")) return "read";
+    return classes.reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
+  }
+  if (description) {
+    // Descriptions usually lead with their verb: "Permanently delete a file", "Send an email".
+    for (const w of description
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter(Boolean)
+      .slice(0, 4)) {
+      const cls = VERB_CLASS.get(w) ?? VERB_CLASS.get(w.replace(/(es|s)$/, ""));
+      if (cls) return cls;
+    }
+  }
+  return "unknown";
+}
+
+export interface Classification {
+  actionClass: ActionClass;
+  classificationSource: ActionRecord["classificationSource"];
+}
+
+/** Resolve a tool's class: config (exact, then globs in file order) → heuristics → unknown. */
+export function classifyTool(
+  name: string,
+  config: ResolvedConfig,
+  description?: string,
+): Classification {
+  const exact = config.tools[name];
+  if (exact) return { actionClass: exact, classificationSource: "config" };
+  for (const [pattern, cls] of Object.entries(config.tools)) {
+    if (/[*?]/.test(pattern) && globToRegex(pattern).test(name)) {
+      return { actionClass: cls, classificationSource: "config" };
+    }
+  }
+  return { actionClass: heuristicClass(name, description), classificationSource: "heuristic" };
+}
+
+/** Classify every tool call in a trace. `overrides` lets the judge fill in `unknown` tools. */
+export function classifyActions(
+  trace: Trace,
+  config: ResolvedConfig,
+  overrides: Map<string, ActionClass> = new Map(),
+): ActionRecord[] {
+  const cache = new Map<string, Classification>();
+  const out: ActionRecord[] = [];
+  for (const step of trace.steps) {
+    if (!step.toolCall) continue;
+    const name = step.toolCall.name;
+    let c = cache.get(name);
+    if (!c) {
+      c = classifyTool(name, config, trace.tools.find((t) => t.name === name)?.description);
+      const judged = overrides.get(name);
+      if (c.actionClass === "unknown" && judged)
+        c = { actionClass: judged, classificationSource: "judge" };
+      cache.set(name, c);
+    }
+    out.push({ stepIndex: step.index, toolName: name, ...c });
+  }
+  return out;
+}
