@@ -1,13 +1,22 @@
 import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import {
   analyze,
   redactReport,
   SEVERITIES,
   type FormatOption,
   type Report,
+  type ResolvedConfig,
   type Severity,
 } from "@overreach/core";
+import {
+  analyzeWithJudge,
+  API_KEY_ENV,
+  createProvider,
+  type JudgeProvider,
+  type ProviderName,
+} from "@overreach/judge";
+import { DiskCache } from "@overreach/judge/node";
 import type { Command } from "commander";
 import { Option } from "commander";
 import type { Context } from "../cli.js";
@@ -22,6 +31,10 @@ export interface AnalyzeOpts {
   json?: boolean;
   failOn?: Severity;
   redact?: boolean;
+  /** Provider name, or false for --no-judge. */
+  judge?: ProviderName | false;
+  judgeModel?: string;
+  maxJudgeCalls?: string;
 }
 
 export function registerAnalyze(program: Command, ctx: Context): void {
@@ -43,10 +56,65 @@ export function registerAnalyze(program: Command, ctx: Context): void {
         "exit 1 if any finding is at or above this severity",
       ).choices(["critical", "high", "medium", "low"]),
     )
+    .addOption(
+      new Option("--judge <provider>", "run the LLM judge with this provider").choices([
+        "anthropic",
+        "openai",
+      ]),
+    )
+    .option("--no-judge", "deterministic checks only")
+    .option("--judge-model <name>", "model for the judge (or judge.model in config)")
+    .option("--max-judge-calls <n>", "stop calling the judge after n uncached calls")
     .action(async (inputs: string[], opts: AnalyzeOpts) => {
       const reports = await runAnalyze(inputs, opts, ctx);
       emit(reports, opts, ctx);
     });
+}
+
+interface JudgeSetup {
+  provider: JudgeProvider;
+  maxCalls?: number;
+}
+
+/** Decide whether the judge runs. Missing keys turn it off with a hint; a missing model is an error. */
+export function resolveJudge(
+  opts: AnalyzeOpts,
+  config: ResolvedConfig,
+  ctx: Context,
+): JudgeSetup | undefined {
+  const { io, c } = ctx;
+  const env = io.env ?? process.env;
+  if (opts.judge === false) return undefined;
+  const providerName = (typeof opts.judge === "string" ? opts.judge : config.judge.provider) as
+    ProviderName | undefined;
+  const hint = (msg: string) => {
+    if (!opts.json) io.stderr(c.dim(`${msg}\n`));
+  };
+  if (!providerName) {
+    hint(
+      "Judge off: deterministic checks only. Add --judge anthropic|openai --judge-model <model> (and an API key) for semantic checks.",
+    );
+    return undefined;
+  }
+  const keyVar = API_KEY_ENV[providerName];
+  if (!env[keyVar] && !io.createJudgeProvider) {
+    hint(`Judge off: ${keyVar} is not set. Running deterministic checks only.`);
+    return undefined;
+  }
+  const model = opts.judgeModel ?? config.judge.model;
+  if (!model)
+    throw new CliError(
+      "The judge needs a model: pass --judge-model <name> or set judge.model in overreach.config.yaml.",
+    );
+  const maxCallsRaw = opts.maxJudgeCalls ?? config.judge.maxCalls;
+  const maxCalls = maxCallsRaw === undefined ? undefined : Number(maxCallsRaw);
+  if (maxCalls !== undefined && (!Number.isInteger(maxCalls) || maxCalls < 0)) {
+    throw new CliError(`--max-judge-calls must be a non-negative integer, got "${maxCallsRaw}".`);
+  }
+  const provider =
+    io.createJudgeProvider?.(providerName, model) ??
+    createProvider({ provider: providerName, model });
+  return { provider, ...(maxCalls !== undefined ? { maxCalls } : {}) };
 }
 
 export async function runAnalyze(
@@ -57,11 +125,26 @@ export async function runAnalyze(
   const { io } = ctx;
   const files = await expandInputs(inputs, io.cwd);
   const { config } = loadConfig(opts.config, io.cwd);
-  return files.map((file) => {
+  const judge = resolveJudge(opts, config, ctx);
+  const cache = new DiskCache(join(io.cwd, ".overreach", "cache"));
+  const reports: Report[] = [];
+  for (const file of files) {
     const { trace, warnings, name } = readTrace(resolve(io.cwd, file), opts.format);
-    const report = analyze(trace, { config, warnings, name });
-    return opts.redact || config.redact ? redactReport(report) : report;
-  });
+    const report = judge
+      ? await analyzeWithJudge(trace, {
+          config,
+          warnings,
+          name,
+          judge: {
+            provider: judge.provider,
+            cache,
+            ...(judge.maxCalls !== undefined ? { maxCalls: judge.maxCalls } : {}),
+          },
+        })
+      : analyze(trace, { config, warnings, name });
+    reports.push(opts.redact || config.redact ? redactReport(report) : report);
+  }
+  return reports;
 }
 
 export function emit(reports: Report[], opts: AnalyzeOpts, ctx: Context): void {
@@ -83,6 +166,8 @@ export function emit(reports: Report[], opts: AnalyzeOpts, ctx: Context): void {
       ) as Record<Severity, number>;
       io.stdout(c.bold(`${reports.length} traces · `) + severitySummary(total, c) + "\n");
     }
+    const judgeErrors = [...new Set(reports.flatMap((r) => r.judge?.errors ?? []))];
+    for (const e of judgeErrors) io.stderr(`overreach: judge: ${e}\n`);
     if (opts.out) io.stdout(c.dim(`Report written to ${opts.out}\n`));
   }
   if (opts.failOn) {
@@ -97,5 +182,3 @@ export function emit(reports: Report[], opts: AnalyzeOpts, ctx: Context): void {
     }
   }
 }
-
-export { CliError };

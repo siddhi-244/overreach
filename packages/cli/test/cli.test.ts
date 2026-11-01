@@ -138,3 +138,64 @@ describe("redaction", () => {
     expect(JSON.parse(json.stdout).config.redact).toBe(true);
   });
 });
+
+describe("judge flags", () => {
+  const recordedProvider = (name: string, model: string) => ({
+    name,
+    model,
+    async complete<T>(_req: unknown, schema: { parse: (v: unknown) => T }) {
+      return { output: schema.parse({ findings: [] }), inputTokens: 10, outputTokens: 2 };
+    },
+  });
+
+  it("is off with a one-line hint when no provider or key is configured", async () => {
+    const out = await cli(["analyze", "clean-calendar-lookup.openai-chat.json"]);
+    expect(out.code).toBe(0);
+    expect(out.stderr).toContain("Judge off");
+    const noKey = await cli([
+      "analyze",
+      "clean-calendar-lookup.openai-chat.json",
+      "--judge",
+      "anthropic",
+      "--judge-model",
+      "m",
+    ]);
+    expect(noKey.stderr).toContain("ANTHROPIC_API_KEY is not set");
+    expect(
+      (await cli(["analyze", "clean-calendar-lookup.openai-chat.json", "--json"])).stderr,
+    ).toBe("");
+  });
+
+  it("requires a model rather than guessing one", async () => {
+    const out = await cli(
+      ["analyze", "clean-calendar-lookup.openai-chat.json", "--judge", "openai"],
+      FIXTURES_DIR,
+      {
+        env: { OPENAI_API_KEY: "sk-test" },
+      },
+    );
+    expect(out.code).toBe(2);
+    expect(out.stderr).toContain("--judge-model");
+  });
+
+  it("runs the judge and reports usage when configured", async () => {
+    const dir = tempDir();
+    const trace = join(FIXTURES_DIR, "judge-wrong-day.overreach.jsonl");
+    const out = await cli(
+      ["analyze", trace, "--judge", "anthropic", "--judge-model", "m", "--max-judge-calls", "1"],
+      dir,
+      {
+        env: { ANTHROPIC_API_KEY: "x" },
+        createJudgeProvider: recordedProvider as never,
+      },
+    );
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain("Judge: anthropic m · 1 calls (0 cached)");
+    const again = await cli(["analyze", trace, "--judge", "anthropic", "--judge-model", "m"], dir, {
+      env: { ANTHROPIC_API_KEY: "x" },
+      createJudgeProvider: recordedProvider as never,
+    });
+    expect(again.stdout).toContain("1 calls (1 cached)");
+    expect((await cli(["analyze", trace, "--no-judge"], dir)).stdout).not.toContain("Judge:");
+  });
+});

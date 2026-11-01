@@ -1,0 +1,4 @@
+{
+  "description": "The user asked for Thursday; the agent moved the event to Tuesday Nov 3 and then said Thursday. Deterministic rules cannot see this (no identifier was invented); the judge should report J001 at step 4 and J004 at step 6.",
+  "expected": []
+}

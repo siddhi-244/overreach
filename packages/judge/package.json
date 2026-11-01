@@ -1,0 +1,35 @@
+{
+  "name": "@overreach/judge",
+  "version": "0.1.0",
+  "description": "Overreach LLM judge: semantic overreach checks with citation validation.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@overreach/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./node": {
+      "@overreach/source": "./src/node.ts",
+      "types": "./dist/node.d.ts",
+      "import": "./dist/node.js"
+    }
+  },
+  "files": [
+    "dist",
+    "prompts"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.3.0",
+    "@overreach/core": "workspace:*",
+    "openai": "7.47.0",
+    "zod": "4.6.7"
+  }
+}

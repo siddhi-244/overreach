@@ -7,6 +7,7 @@ import {
   starterConfig,
   type FormatOption,
 } from "@overreach/core";
+import type { JudgeProvider, ProviderName } from "@overreach/judge";
 import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
@@ -19,6 +20,10 @@ export interface CliIO {
   stderr: (text: string) => void;
   cwd: string;
   colors?: boolean;
+  /** Environment for API key lookup; defaults to process.env. */
+  env?: Record<string, string | undefined>;
+  /** Test hook: build the judge provider instead of calling a real API. */
+  createJudgeProvider?: (provider: ProviderName, model: string) => JudgeProvider;
 }
 
 export const defaultIO = (): CliIO => ({
