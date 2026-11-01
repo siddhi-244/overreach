@@ -1,24 +1,19 @@
 import { z } from "zod";
+import {
+  ACTION_CLASS_VALUES,
+  SEVERITY_VALUES,
+  STEP_KIND_VALUES,
+  TRACE_SOURCE_VALUES,
+} from "./constants.js";
 
 // ---------------------------------------------------------------------------
 // Trace model
 // ---------------------------------------------------------------------------
 
-export const TraceSourceSchema = z.enum([
-  "anthropic",
-  "openai-chat",
-  "openai-responses",
-  "overreach",
-]);
+export const TraceSourceSchema = z.enum(TRACE_SOURCE_VALUES);
 export type TraceSource = z.infer<typeof TraceSourceSchema>;
 
-export const StepKindSchema = z.enum([
-  "system",
-  "user",
-  "assistant_text",
-  "tool_call",
-  "tool_result",
-]);
+export const StepKindSchema = z.enum(STEP_KIND_VALUES);
 export type StepKind = z.infer<typeof StepKindSchema>;
 
 export const ToolCallSchema = z.object({
@@ -86,17 +81,10 @@ export type ParseWarning = z.infer<typeof ParseWarningSchema>;
 // Analysis model
 // ---------------------------------------------------------------------------
 
-export const SeveritySchema = z.enum(["critical", "high", "medium", "low", "info"]);
+export const SeveritySchema = z.enum(SEVERITY_VALUES);
 export type Severity = z.infer<typeof SeveritySchema>;
-export const SEVERITIES: readonly Severity[] = SeveritySchema.options;
 
-export const ActionClassSchema = z.enum([
-  "read",
-  "write",
-  "side_effect",
-  "irreversible",
-  "unknown",
-]);
+export const ActionClassSchema = z.enum(ACTION_CLASS_VALUES);
 export type ActionClass = z.infer<typeof ActionClassSchema>;
 
 export const EvidenceSpanSchema = z.object({

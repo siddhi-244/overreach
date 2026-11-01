@@ -1,3 +1,4 @@
+import type { Server } from "node:http";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -197,5 +198,43 @@ describe("judge flags", () => {
     });
     expect(again.stdout).toContain("1 calls (1 cached)");
     expect((await cli(["analyze", trace, "--no-judge"], dir)).stdout).not.toContain("Judge:");
+  });
+});
+
+describe("html export and view", () => {
+  it("--html writes a self-contained report with the data embedded", async () => {
+    const dir = tempDir();
+    const out = await cli(
+      ["analyze", join(FIXTURES_DIR, "scenario-support-refund.anthropic.json"), "--html", "r.html"],
+      dir,
+    );
+    expect(out.code).toBe(0);
+    const html = readFileSync(join(dir, "r.html"), "utf8");
+    expect(html).toMatch(/^<!doctype html>/);
+    expect(html).toContain('<script id="overreach-report" type="application/json">');
+    expect(html).toContain("OR004");
+    expect(html).not.toMatch(/<script[^>]+src=/);
+  });
+
+  it("view serves the report on localhost", async () => {
+    let server: Server | undefined;
+    let url = "";
+    const out = await cli(
+      ["view", "scenario-support-refund.anthropic.json", "--port", "0", "--no-open"],
+      FIXTURES_DIR,
+      {
+        onServer: (s, u) => {
+          server = s;
+          url = u;
+        },
+      },
+    );
+    expect(out.code).toBe(0);
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+    const res = await fetch(url);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(await res.text()).toContain("overreach-report");
+    expect((await fetch(url + "other")).status).toBe(404);
+    server!.close();
   });
 });

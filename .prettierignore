@@ -6,3 +6,6 @@ pnpm-lock.yaml
 fixtures
 benchmarks/results
 schemas
+packages/web/public
+.next
+next-env.d.ts

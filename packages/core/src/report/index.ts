@@ -9,7 +9,7 @@ import type {
   Severity,
   Trace,
 } from "../schemas.js";
-import { SEVERITIES } from "../schemas.js";
+import { SEVERITIES } from "../constants.js";
 import { resolveConfig } from "../config/index.js";
 import { OVERREACH_VERSION } from "../version.js";
 
@@ -99,3 +99,4 @@ export function buildReport(args: {
   return report;
 }
 export { redactText, redactValue, redactSteps, redactReport } from "./redact.js";
+export { renderStandaloneHtml, jsonForScript } from "./html.js";

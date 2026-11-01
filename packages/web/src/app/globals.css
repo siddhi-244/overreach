@@ -1,0 +1,201 @@
+/* Overreach theme: a flight data recorder / incident report. Calm, precise, forensic. */
+
+:root {
+  --bg: #f7f6f2;
+  --surface: #ffffff;
+  --surface-2: #efede6;
+  --text: #16181a;
+  --text-muted: #5b6168;
+  --border: #dad7ce;
+  --accent: #e8590c;
+  --accent-text: #16181a;
+  --accent-soft: rgba(232, 89, 12, 0.12);
+
+  /* Spec colors, used for markers, borders and fills. */
+  --sev-critical: #c92a2a;
+  --sev-high: #e8590c;
+  --sev-medium: #d9a400;
+  --sev-low: #2f7fd1;
+  --sev-info: #6b7280;
+  /* Contrast-safe text variants (≥ 4.5:1 on --bg and --surface). */
+  --sev-critical-text: #b42323;
+  --sev-high-text: #b8460a;
+  --sev-medium-text: #7d5f00;
+  --sev-low-text: #22609f;
+  --sev-info-text: #555b63;
+
+  --unsupported-bg: rgba(201, 42, 42, 0.1);
+  --supported-bg: rgba(47, 127, 209, 0.08);
+  --grid-line: rgba(22, 24, 26, 0.05);
+  --shadow: 0 1px 2px rgba(22, 24, 26, 0.06), 0 4px 16px rgba(22, 24, 26, 0.05);
+
+  --font-sans:
+    var(--font-plex-sans, "IBM Plex Sans"), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono:
+    var(--font-plex-mono, "IBM Plex Mono"), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius: 6px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1113;
+    --surface: #171a1d;
+    --surface-2: #1f2327;
+    --text: #e8e6e1;
+    --text-muted: #9aa0a6;
+    --border: #2a2f34;
+    --accent: #ff7a33;
+    --accent-text: #0f1113;
+    --accent-soft: rgba(255, 122, 51, 0.14);
+    --sev-critical: #e5484d;
+    --sev-high: #ff7a33;
+    --sev-medium: #d9a400;
+    --sev-low: #4c94e0;
+    --sev-info: #8b9098;
+    --sev-critical-text: #ff8080;
+    --sev-high-text: #ff9a5c;
+    --sev-medium-text: #e8b923;
+    --sev-low-text: #7cb3ee;
+    --sev-info-text: #a3a9b0;
+    --unsupported-bg: rgba(229, 72, 77, 0.16);
+    --supported-bg: rgba(76, 148, 224, 0.12);
+    --grid-line: rgba(232, 230, 225, 0.04);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f1113;
+  --surface: #171a1d;
+  --surface-2: #1f2327;
+  --text: #e8e6e1;
+  --text-muted: #9aa0a6;
+  --border: #2a2f34;
+  --accent: #ff7a33;
+  --accent-text: #0f1113;
+  --accent-soft: rgba(255, 122, 51, 0.14);
+  --sev-critical: #e5484d;
+  --sev-high: #ff7a33;
+  --sev-medium: #d9a400;
+  --sev-low: #4c94e0;
+  --sev-info: #8b9098;
+  --sev-critical-text: #ff8080;
+  --sev-high-text: #ff9a5c;
+  --sev-medium-text: #e8b923;
+  --sev-low-text: #7cb3ee;
+  --sev-info-text: #a3a9b0;
+  --unsupported-bg: rgba(229, 72, 77, 0.16);
+  --supported-bg: rgba(76, 148, 224, 0.12);
+  --grid-line: rgba(232, 230, 225, 0.04);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+code,
+pre,
+kbd,
+.mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.btn:hover {
+  background: var(--surface-2);
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.btn-primary:hover {
+  background: var(--accent);
+  filter: brightness(1.05);
+}
+.btn-small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--surface);
+  text-align: center;
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

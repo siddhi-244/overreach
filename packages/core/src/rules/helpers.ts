@@ -1,6 +1,6 @@
 import { toolNameWords } from "../classify/index.js";
 import type { EvidenceSpan, Severity, Step } from "../schemas.js";
-import { SEVERITIES } from "../schemas.js";
+import { SEVERITIES } from "../constants.js";
 
 /**
  * The text a step is displayed and quoted as. For tool calls this is the serialized arguments,

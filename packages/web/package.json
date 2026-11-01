@@ -1,0 +1,28 @@
+{
+  "name": "@overreach/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-assets": "node scripts/copy-samples.mjs && node scripts/build-standalone.mjs",
+    "dev": "pnpm prepare-assets && next dev",
+    "build": "pnpm prepare-assets && next build",
+    "build:standalone": "node scripts/build-standalone.mjs",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@overreach/core": "workspace:*",
+    "@overreach/judge": "workspace:*",
+    "@tanstack/react-virtual": "3.14.25",
+    "next": "16.4.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2"
+  }
+}

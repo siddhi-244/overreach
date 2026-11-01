@@ -1,4 +1,5 @@
 import { existsSync, writeFileSync } from "node:fs";
+import type { Server } from "node:http";
 import { resolve } from "node:path";
 import {
   explainStep,
@@ -12,6 +13,7 @@ import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
 import { registerRules } from "./commands/rules.js";
+import { registerView } from "./commands/view.js";
 import { renderExplanation } from "./render/explain.js";
 import { makeColors, type Colors } from "./render/style.js";
 
@@ -24,6 +26,8 @@ export interface CliIO {
   env?: Record<string, string | undefined>;
   /** Test hook: build the judge provider instead of calling a real API. */
   createJudgeProvider?: (provider: ProviderName, model: string) => JudgeProvider;
+  /** Test hook: receives the `view` server once it is listening. */
+  onServer?: (server: Server, url: string) => void;
 }
 
 export const defaultIO = (): CliIO => ({
@@ -58,6 +62,7 @@ export function createProgram(ctx: Context): Command {
 
   registerAnalyze(program, ctx);
   registerRules(program, ctx);
+  registerView(program, ctx);
 
   program
     .command("explain-step")

@@ -9,7 +9,7 @@ import type {
   Severity,
   Trace,
 } from "../schemas.js";
-import { SEVERITIES } from "../schemas.js";
+import { SEVERITIES } from "../constants.js";
 import { shiftSeverity } from "./helpers.js";
 import type { Rule, RuleContext, RuleFinding } from "./types.js";
 

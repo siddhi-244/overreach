@@ -12,11 +12,17 @@ export default tseslint.config(
       "**/next-env.d.ts",
       "benchmarks/results/**",
       ".overreach/**",
+      "**/public/standalone/**",
+      "**/public/samples/**",
     ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   prettier,
+  {
+    files: ["**/*.mjs"],
+    languageOptions: { globals: { console: "readonly", process: "readonly" } },
+  },
   {
     rules: {
       "@typescript-eslint/no-unused-vars": [

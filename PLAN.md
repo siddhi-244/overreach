@@ -52,6 +52,8 @@ overreach/
 | D15 | Anthropic judge calls send **no `temperature`**                                                                                                                      | Current Claude models reject sampling parameters (400). Determinism comes from strict structured outputs (`messages.parse` + `zodOutputFormat`) and the content-hash cache. OpenAI calls send `temperature: 0` and drop it once if the model rejects it. |
 | D16 | Judge prompts are TypeScript string modules in `packages/judge/prompts/`                                                                                             | Same source bundles for Node, Vitest and the browser without raw-file loaders. Each prompt has a version string that is part of the cache key.                                                                                                           |
 | D17 | Judge is opt-in: needs a provider (flag or config), a model (flag or config; never defaulted) and an API key. Missing key → deterministic only with a one-line hint. | No surprise spend; no hardcoded model names.                                                                                                                                                                                                             |
+| D18 | Severity colors come in two tiers: the spec hex values for markers/fills, plus contrast-safe `--sev-*-text` variants per theme for text                              | Several spec colors (e.g. medium #D9A400 on paper) are under 4.5:1 as text. Every severity also carries a label and a distinct icon shape.                                                                                                               |
+| D19 | `SEVERITIES` and other enum constants live in a zod-free `constants.ts`                                                                                              | Lets the standalone viewer bundle drop zod (760KB → 300KB).                                                                                                                                                                                              |
 | D10 | I will **not** deploy to Vercel or publish to npm myself                                                                                                             | Both are outward-facing and need your accounts. I'll leave them one command away.                                                                                                                                                                        |
 
 ## Open questions (defaults chosen, tell me to change)
@@ -75,7 +77,7 @@ overreach/
 - [x] **M3** OR001–OR006 + fixtures + golden tests, CLI `analyze` (terminal + JSON).
 - [x] **M4** OR007–OR010, scoring, redaction, `--fail-on`, Responses API normalizer.
 - [x] **M5** Judge: prompts, Anthropic + OpenAI providers, citation validation, cache, merge.
-- [ ] **M6** Web viewer (landing, analyze, three-pane report, "what the agent knew"), static HTML export, `view`.
+- [x] **M6** Web viewer (landing, analyze, three-pane report, "what the agent knew"), static HTML export, `view`.
 - [ ] **M7** Benchmark harness (10 tasks, 2 frameworks), README, docs, polish.
 
 ## Progress log
@@ -141,4 +143,18 @@ usage summary. Merge: an overlapping judge finding marks the deterministic one `
 CLI: `--judge`, `--no-judge`, `--judge-model`, `--max-judge-calls`. Tests use a mocked provider
 with recorded responses (including a fabricated quote that must be rejected) and fake SDK clients.
 **Not yet verified against a live API** (no keys in this environment).
-Next: M6 web viewer.
+
+**M6 done.** Next.js 16 app (`packages/web`): landing (hero with grid texture, how it works, rules
+grid, CLI snippet; GitHub/writeup links appear only when `NEXT_PUBLIC_REPO_URL` /
+`NEXT_PUBLIC_WRITEUP_URL` are set), `/analyze` (drop/paste, format override, samples, privacy
+note, optional in-browser judge with an in-memory key), `/report` (three panes: virtualized
+timeline tape with incident tags and evidence trail, step detail with JSON tree and unsupported
+values highlighted, findings panel grouped by severity with rule/detector/text filters; "What the
+agent knew" dims later steps and shows the provenance table; j/k/n/p/w/'/'/? shortcuts; theme
+toggle; mobile drawer), `/compare` (counts per severity and rule, findings only in A or B).
+The report UI is also bundled standalone (esbuild) for `analyze --html`, the web "Static HTML"
+export, and `overreach view` (localhost-only server). Checked visually with headless Chrome at
+1440px and 390px (device emulation), light and dark.
+Not done: Vercel deploy (needs your account; `packages/web/vercel.json` is ready) and share
+links (stretch).
+Next: M7 benchmark harness, README, docs.

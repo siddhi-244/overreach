@@ -23,6 +23,7 @@ import type { Context } from "../cli.js";
 import { formatOption } from "../cli.js";
 import { CliError, expandInputs, loadConfig, readTrace } from "../io.js";
 import { renderReport, severitySummary } from "../render/report.js";
+import { reportHtml } from "../viewer.js";
 
 export interface AnalyzeOpts {
   format: FormatOption;
@@ -31,6 +32,7 @@ export interface AnalyzeOpts {
   json?: boolean;
   failOn?: Severity;
   redact?: boolean;
+  html?: string;
   /** Provider name, or false for --no-judge. */
   judge?: ProviderName | false;
   judgeModel?: string;
@@ -49,6 +51,7 @@ export function registerAnalyze(program: Command, ctx: Context): void {
     )
     .option("--out <report.json>", "write the JSON report to a file")
     .option("--json", "print the machine-readable report to stdout")
+    .option("--html <report.html>", "write a self-contained HTML report")
     .option("--redact", "mask emails, phone numbers, API keys and tokens in all output")
     .addOption(
       new Option(
@@ -153,6 +156,20 @@ export function emit(reports: Report[], opts: AnalyzeOpts, ctx: Context): void {
   if (opts.out) {
     writeFileSync(resolve(io.cwd, opts.out), JSON.stringify(payload, null, 2) + "\n");
   }
+  const htmlFiles: string[] = [];
+  if (opts.html) {
+    reports.forEach((r, i) => {
+      const target =
+        reports.length === 1
+          ? opts.html!
+          : opts.html!.replace(
+              /(\.html?)?$/i,
+              `-${(r.trace.name ?? String(i)).replace(/\.(jsonl?|json)$/i, "").replace(/[^\w.-]+/g, "_")}.html`,
+            );
+      writeFileSync(resolve(io.cwd, target), reportHtml(r));
+      htmlFiles.push(target);
+    });
+  }
   if (opts.json) {
     io.stdout(JSON.stringify(payload, null, 2) + "\n");
   } else {
@@ -169,6 +186,7 @@ export function emit(reports: Report[], opts: AnalyzeOpts, ctx: Context): void {
     const judgeErrors = [...new Set(reports.flatMap((r) => r.judge?.errors ?? []))];
     for (const e of judgeErrors) io.stderr(`overreach: judge: ${e}\n`);
     if (opts.out) io.stdout(c.dim(`Report written to ${opts.out}\n`));
+    for (const f of htmlFiles) io.stdout(c.dim(`HTML report written to ${f}\n`));
   }
   if (opts.failOn) {
     const threshold = SEVERITIES.indexOf(opts.failOn);
