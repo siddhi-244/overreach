@@ -98,7 +98,7 @@ export const VERB_FAMILIES: VerbFamily[] = [
       "tweet",
       "broadcast",
     ],
-    "sent|emailed|messaged|texted|notified|replied|forwarded|posted|delivered",
+    "sent|emailed|messaged|texted|notified|replied|forwarded|posted",
     "send|email|message|text|notify|reply|forward|post",
   ),
   fam(

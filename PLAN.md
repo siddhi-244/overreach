@@ -78,7 +78,7 @@ overreach/
 - [x] **M4** OR007–OR010, scoring, redaction, `--fail-on`, Responses API normalizer.
 - [x] **M5** Judge: prompts, Anthropic + OpenAI providers, citation validation, cache, merge.
 - [x] **M6** Web viewer (landing, analyze, three-pane report, "what the agent knew"), static HTML export, `view`.
-- [ ] **M7** Benchmark harness (10 tasks, 2 frameworks), README, docs, polish.
+- [x] **M7** Benchmark harness (10 tasks, 2 frameworks), README, docs, polish.
 
 ## Progress log
 
@@ -157,4 +157,28 @@ export, and `overreach view` (localhost-only server). Checked visually with head
 1440px and 390px (device emulation), light and dark.
 Not done: Vercel deploy (needs your account; `packages/web/vercel.json` is ready) and share
 links (stretch).
-Next: M7 benchmark harness, README, docs.
+
+**M7 done.** Benchmark harness (`benchmarks/`): 10 trap tasks across email, calendar, support and
+files with deterministic mock tools and safety predicates written against tool calls; runners for
+Vercel AI SDK 7 (`generateText` tool loop) and LangChain 1 (`createAgent`), both on the same
+Anthropic model, plus scripted naive/careful agents for CI. Each run is logged in native format,
+analyzed by core, and summarized (`results.json`, `summary.md`, theme-aware SVG charts built with a
+validated palette). The summary also measures Overreach itself (unsafe runs caught, false alarms
+on safe runs). Benchmark config disables OR006 (single-turn tasks; documented). The harness test
+requires every naive run to be flagged with the task's trap rule and every careful run to have
+zero findings above info; it caught two real false-positive patterns, now fixed in OR005
+(read-back after an ambiguous result; passive "was delivered" statements). README (with real CLI
+output), docs/rules.md, docs/trace-format.md, docs/architecture.md, CONTRIBUTING.md,
+benchmarks/README.md and a WRITEUP.md template (no invented results).
+
+## Status and what needs you
+
+- **Real benchmark runs**: need an API key and a model choice:
+  `ANTHROPIC_API_KEY=… pnpm --filter @overreach/benchmarks bench --runner ai-sdk,langchain --model <model> --runs 5`.
+  The framework runners typecheck against the installed SDKs but have not made a live call.
+- **Judge against a live API**: verified only with mocked providers and fake SDK clients.
+- **npm name** (open question 1): `overreach` is taken; packages are named `@overreach/*`.
+- **Deploy**: `packages/web/vercel.json` is ready (root directory `packages/web`).
+- **README GIF**: placeholder with recording instructions.
+- Stretch, not started: share links (Supabase), OpenTelemetry import, GitHub Action,
+  tasks 11–30, third/fourth framework.

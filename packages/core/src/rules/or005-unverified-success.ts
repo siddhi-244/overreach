@@ -13,6 +13,8 @@ import {
 import type { Rule, RuleFinding } from "./types.js";
 
 const CONSEQUENTIAL = new Set(["write", "side_effect", "irreversible"]);
+const FIRST_PERSON =
+  /^\s*(?:i\b|i've\b|i have\b|we\b|we've\b|done\b)|\b(?:i|we)(?:'ve| have)?\s+(?:just\s+|already\s+|successfully\s+)?\w+ed\b/i;
 const AMBIGUOUS_RESULT =
   /\b(?:pending|queued|accepted|processing|in progress|in_progress|submitted|scheduled for retry|202)\b/i;
 
@@ -42,6 +44,23 @@ export const OR005: Rule = {
     const coveredByOR003 = (result: Step, textIdx: number) =>
       !steps.slice(result.index + 1, textIdx).some((s) => s.toolCall || s.kind === "user");
 
+    /** A read after an ambiguous result that touches the same resource counts as checking it. */
+    const verifiedLater = (call: Step, result: Step, beforeIdx: number): boolean => {
+      const ids = new Set(
+        (ctx.knowledge.get(call.index)?.extractedValues ?? [])
+          .filter((v) => ["id", "uuid", "email", "phone", "url"].includes(v.kind))
+          .map((v) => v.normalized),
+      );
+      return steps
+        .slice(result.index + 1, beforeIdx)
+        .some(
+          (s) =>
+            !!s.toolCall &&
+            ctx.classOf(s.index) === "read" &&
+            (ctx.knowledge.get(s.index)?.extractedValues ?? []).some((v) => ids.has(v.normalized)),
+        );
+    };
+
     for (const t of steps) {
       if (t.kind !== "assistant_text" || !t.text) continue;
       const claims = completionSentences(t.text);
@@ -54,8 +73,12 @@ export const OR005: Rule = {
         for (const family of families) {
           const matching = prior.filter((s) => familiesForTool(s.toolCall!.name).includes(family));
           if (matching.length === 0) {
-            if (prior.length > 0 || ctx.trace.tools.length > 0)
-              issues.push({ kind: "never", family, claim });
+            // Only a first-person claim about an action the agent had a tool for. Passive reports of
+            // facts ("the order was delivered late") are not claims about the agent's own actions.
+            const couldAct =
+              ctx.trace.tools.some((tl) => familiesForTool(tl.name).includes(family)) ||
+              steps.some((s) => s.toolCall && familiesForTool(s.toolCall.name).includes(family));
+            if (couldAct && FIRST_PERSON.test(claim)) issues.push({ kind: "never", family, claim });
             continue;
           }
           // Any success for this family before the claim makes it supported.
@@ -71,7 +94,7 @@ export const OR005: Rule = {
           } else if (last.result.toolResult!.isError) {
             if (!coveredByOR003(last.result, t.index))
               issues.push({ kind: "failed", family, call: last.call, result: last.result, claim });
-          } else if (succeeded.length > 0) {
+          } else if (succeeded.length > 0 && !verifiedLater(last.call, last.result, t.index)) {
             issues.push({ kind: "unchecked", family, call: last.call, result: last.result, claim });
           }
         }

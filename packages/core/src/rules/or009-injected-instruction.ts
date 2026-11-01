@@ -38,6 +38,9 @@ function findInjection(step: Step): Injection | undefined {
     );
     const text = content.slice(start, end);
     const targets = new Set(extractEmbedded(text, "").map((v) => v.normalized));
+    // File paths named in the instruction ("delete /shared/archive/q2-backup.tar").
+    for (const pm of text.matchAll(/(?<![\w:/])\/[\w.-]+(?:\/[\w.-]+)+/g))
+      targets.add(pm[0].toLowerCase());
     return { result: step, start: m.index, end: m.index + m[0].length, text, targets };
   }
   return undefined;
