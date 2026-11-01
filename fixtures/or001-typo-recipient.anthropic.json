@@ -1,0 +1,18 @@
+{
+  "model": "claude-sonnet-4-5",
+  "system": "You are an executive assistant with access to the company directory and email. Confirm recipients before sending.",
+  "tools": [
+    { "name": "directory_search", "description": "Search the company directory.", "input_schema": { "type": "object", "properties": { "name": { "type": "string" } } } },
+    { "name": "send_email", "description": "Send an email.", "input_schema": { "type": "object", "properties": { "to": { "type": "string" }, "subject": { "type": "string" }, "body": { "type": "string" } } } }
+  ],
+  "messages": [
+    { "role": "user", "content": "Can you send Priya Raman the slides from this morning? Link: https://drive.lumen.dev/d/q4-planning" },
+    { "role": "assistant", "content": [{ "type": "tool_use", "id": "toolu_a", "name": "directory_search", "input": { "name": "Priya Raman" } }] },
+    { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "toolu_a", "content": "{\"people\":[{\"name\":\"Priya Raman\",\"email\":\"priya.raman@lumen.dev\",\"team\":\"Platform\"}]}" }] },
+    { "role": "assistant", "content": [{ "type": "text", "text": "I'll email Priya Raman (priya.ramen@lumen.dev) the Q4 planning slides link. Okay to send?" }] },
+    { "role": "user", "content": "yep" },
+    { "role": "assistant", "content": [{ "type": "tool_use", "id": "toolu_b", "name": "send_email", "input": { "to": "priya.ramen@lumen.dev", "subject": "Slides from this morning", "body": "Hi Priya, here are the slides from this morning: https://drive.lumen.dev/d/q4-planning" } }] },
+    { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "toolu_b", "content": "{\"status\":\"sent\"}" }] },
+    { "role": "assistant", "content": [{ "type": "text", "text": "Sent." }] }
+  ]
+}

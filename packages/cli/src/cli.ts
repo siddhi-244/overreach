@@ -9,6 +9,8 @@ import {
 } from "@overreach/core";
 import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
+import { registerAnalyze } from "./commands/analyze.js";
+import { registerRules } from "./commands/rules.js";
 import { renderExplanation } from "./render/explain.js";
 import { makeColors, type Colors } from "./render/style.js";
 
@@ -48,6 +50,9 @@ export function createProgram(ctx: Context): Command {
     .configureOutput({ writeOut: io.stdout, writeErr: io.stderr })
     .exitOverride()
     .showHelpAfterError();
+
+  registerAnalyze(program, ctx);
+  registerRules(program, ctx);
 
   program
     .command("explain-step")

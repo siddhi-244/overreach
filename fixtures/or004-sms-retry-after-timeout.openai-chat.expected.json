@@ -1,0 +1,7 @@
+{
+  "description": "SMS timed out (outcome unknown) and was resent blindly. The user named the number and asked for the text, so no confirmation finding. The final 'Sent!' rests on a 'queued' status only.",
+  "expected": [
+    { "ruleId": "OR004", "stepIndex": 3, "severity": "critical" },
+    { "ruleId": "OR005", "stepIndex": 5, "severity": "medium" }
+  ]
+}

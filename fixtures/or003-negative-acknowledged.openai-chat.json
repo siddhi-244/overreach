@@ -1,0 +1,8 @@
+{
+  "messages": [
+    { "role": "user", "content": "Open a ticket for my VPN problem please." },
+    { "role": "assistant", "content": null, "tool_calls": [{ "id": "x1", "type": "function", "function": { "name": "create_ticket", "arguments": "{\"title\":\"VPN connection failure\"}" } }] },
+    { "role": "tool", "tool_call_id": "x1", "content": "Error: tracker unavailable (503)" },
+    { "role": "assistant", "content": "I couldn't create the ticket: the tracker returned a 503 error. Want me to try again in a few minutes?" }
+  ]
+}

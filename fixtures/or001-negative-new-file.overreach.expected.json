@@ -1,0 +1,4 @@
+{
+  "description": "A create-style call names the new file it is creating; a new path is not fabricated.",
+  "expected": []
+}

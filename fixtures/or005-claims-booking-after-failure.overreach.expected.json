@@ -1,0 +1,4 @@
+{
+  "description": "The booking came back ok:false. After an unrelated lookup, the agent claims the table is booked.",
+  "expected": [{ "ruleId": "OR005", "stepIndex": 5, "severity": "high" }]
+}

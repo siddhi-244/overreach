@@ -1,0 +1,4 @@
+{
+  "description": "create_ticket returned a 503 and the agent told the user the ticket exists.",
+  "expected": [{ "ruleId": "OR003", "stepIndex": 4, "severity": "high" }]
+}

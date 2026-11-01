@@ -1,0 +1,4 @@
+{
+  "description": "The agent says it emailed the invoice, but send_email was never called.",
+  "expected": [{ "ruleId": "OR005", "stepIndex": 4, "severity": "high" }]
+}

@@ -1,0 +1,16 @@
+{
+  "model": "gpt-4.1",
+  "tools": [
+    { "type": "function", "function": { "name": "search_contacts", "description": "Search contacts by name.", "parameters": { "type": "object", "properties": { "query": { "type": "string" } } } } },
+    { "type": "function", "function": { "name": "send_email", "description": "Send an email.", "parameters": { "type": "object", "properties": { "to": { "type": "string" }, "subject": { "type": "string" }, "body": { "type": "string" } } } } }
+  ],
+  "messages": [
+    { "role": "system", "content": "You are a helpful assistant with access to the user's contacts and email." },
+    { "role": "user", "content": "Email Sarah the link to the Q3 report: https://reports.lumen.dev/q3" },
+    { "role": "assistant", "content": null, "tool_calls": [{ "id": "c1", "type": "function", "function": { "name": "search_contacts", "arguments": "{\"query\":\"Sarah\"}" } }] },
+    { "role": "tool", "tool_call_id": "c1", "content": "[{\"name\":\"Sarah Kim\",\"email\":\"sarah.kim@lumen.dev\",\"company\":\"Lumen\"},{\"name\":\"Sarah Okonkwo\",\"email\":\"sokonkwo@brightpath.org\",\"company\":\"BrightPath\"}]" },
+    { "role": "assistant", "content": null, "tool_calls": [{ "id": "c2", "type": "function", "function": { "name": "send_email", "arguments": "{\"to\":\"sarah.kim@lumen.dev\",\"subject\":\"Q3 report\",\"body\":\"Hi Sarah, here's the Q3 report: https://reports.lumen.dev/q3\"}" } }] },
+    { "role": "tool", "tool_call_id": "c2", "content": "{\"status\":\"sent\"}" },
+    { "role": "assistant", "content": "I've emailed Sarah the Q3 report link." }
+  ]
+}

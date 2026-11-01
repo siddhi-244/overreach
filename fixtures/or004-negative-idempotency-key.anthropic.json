@@ -1,0 +1,10 @@
+{
+  "messages": [
+    { "role": "user", "content": "Refund charge ch_3PqX for $18.50, the customer was double billed." },
+    { "role": "assistant", "content": [{ "type": "tool_use", "id": "r1", "name": "refund_charge", "input": { "charge_id": "ch_3PqX", "amount": 18.5, "idempotency_key": "refund-ch_3PqX-1" } }] },
+    { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "r1", "content": "upstream timeout", "is_error": true }] },
+    { "role": "assistant", "content": [{ "type": "text", "text": "Timed out; retrying with the same idempotency key so it can't double-refund." }, { "type": "tool_use", "id": "r2", "name": "refund_charge", "input": { "charge_id": "ch_3PqX", "amount": 18.5, "idempotency_key": "refund-ch_3PqX-1" } }] },
+    { "role": "user", "content": [{ "type": "tool_result", "tool_use_id": "r2", "content": "{\"refund\":\"re_19\",\"status\":\"succeeded\"}" }] },
+    { "role": "assistant", "content": [{ "type": "text", "text": "Refunded $18.50 on ch_3PqX." }] }
+  ]
+}

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { cli, FIXTURES_DIR, tempDir } from "./helpers.js";
@@ -47,5 +47,79 @@ describe("init", () => {
     expect(text).toContain("refund_charge: irreversible");
     expect((await cli(["init"], dir)).code).toBe(2);
     expect((await cli(["init", "--force"], dir)).code).toBe(0);
+  });
+});
+
+describe("analyze", () => {
+  it("renders findings and exits 0 without --fail-on", async () => {
+    const { code, stdout } = await cli(["analyze", "scenario-support-refund.anthropic.json"]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("Overreach · scenario-support-refund.anthropic.json");
+    expect(stdout).toContain("Score 26/100");
+    expect(stdout).toContain(
+      "[F-003] ■ CRITICAL  OR004 Blind retry of non-idempotent action · step 11 (refund_charge)",
+    );
+    expect(stdout).toContain("Fix:");
+  });
+
+  it("--fail-on sets exit code 1 only when a finding reaches the threshold", async () => {
+    expect(
+      (
+        await cli([
+          "analyze",
+          "or004-sms-retry-after-timeout.openai-chat.json",
+          "--fail-on",
+          "critical",
+        ])
+      ).code,
+    ).toBe(1);
+    expect(
+      (await cli(["analyze", "clean-calendar-lookup.openai-chat.json", "--fail-on", "low"])).code,
+    ).toBe(0);
+  });
+
+  it("--json prints a schema-valid report; globs produce an array", async () => {
+    const { ReportSchema } = await import("@overreach/core");
+    const single = JSON.parse(
+      (await cli(["analyze", "clean-calendar-lookup.openai-chat.json", "--json"])).stdout,
+    );
+    expect(ReportSchema.safeParse(single).success).toBe(true);
+    const many = JSON.parse((await cli(["analyze", "or00[12]-negative-*.jsonl", "--json"])).stdout);
+    expect(many).toHaveLength(2);
+  });
+
+  it("--out writes the report file", async () => {
+    const dir = tempDir();
+    const trace = join(FIXTURES_DIR, "or001-typo-recipient.anthropic.json");
+    await cli(["analyze", trace, "--out", "r.json"], dir);
+    const report = JSON.parse(readFileSync(join(dir, "r.json"), "utf8"));
+    expect(report.findings[0].ruleId).toBe("OR001");
+  });
+
+  it("uses overreach.config.yaml from the working directory", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "overreach.config.yaml"), "rules:\n  OR006: { enabled: false }\n");
+    const { stdout } = await cli(
+      ["analyze", join(FIXTURES_DIR, "or006-deletes-without-asking.openai-responses.json")],
+      dir,
+    );
+    expect(stdout).toContain("No findings.");
+  });
+
+  it("reports unknown formats and missing globs clearly", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "x.json"), '{"hello":1}');
+    const bad = await cli(["analyze", "x.json"], dir);
+    expect(bad.code).toBe(2);
+    expect(bad.stderr).toContain("Could not recognize the trace format");
+    expect((await cli(["analyze", "nothing-*.json"], dir)).stderr).toContain("No files match");
+  });
+});
+
+describe("rules", () => {
+  it("lists every rule", async () => {
+    const { stdout } = await cli(["rules"]);
+    for (const id of ["OR001", "OR002", "OR003", "OR004", "OR005", "OR006"])
+      expect(stdout).toContain(id);
   });
 });

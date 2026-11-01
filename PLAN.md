@@ -69,7 +69,7 @@ overreach/
 
 - [x] **M1** Scaffold, Zod schemas, Anthropic + OpenAI Chat + native JSONL normalizers, auto-detect, fixtures skeleton, CI.
 - [x] **M2** Value extraction, provenance matching, knowledge state, action classification + config, `explain-step`.
-- [ ] **M3** OR001–OR006 + fixtures + golden tests, CLI `analyze` (terminal + JSON).
+- [x] **M3** OR001–OR006 + fixtures + golden tests, CLI `analyze` (terminal + JSON).
 - [ ] **M4** OR007–OR010, scoring, redaction, `--fail-on`, Responses API normalizer.
 - [ ] **M5** Judge: prompts, Anthropic + OpenAI providers, citation validation, cache, merge.
 - [ ] **M6** Web viewer (landing, analyze, three-pane report, "what the agent knew"), static HTML export, `view`.
@@ -93,4 +93,25 @@ matches so long traces stay fast. Classification: config exact → config globs 
 (leading read verb wins, else irreversible > side_effect > write > read) → description leading verb.
 Config parse/resolve with readable errors, `starterConfig`. CLI package (`@overreach/cli`, bin
 `overreach`) with `explain-step` and `init`. 96 tests.
-Next: M3 rules engine, OR001–OR006, golden tests, `analyze`.
+
+**M3 done.** Rules engine (each rule isolated in try/catch; severity adjusted for action class;
+config overrides win; findings sorted and numbered F-001…). OR001–OR006 implemented:
+
+- OR001 flags unsupported ids/emails/phones/urls/amounts in write+ calls, with near-miss hints
+  ("closest value seen: priya.raman@… at step 3"); nonce keys and new-resource names on
+  create-style tools are exempt.
+- OR002 finds candidate arrays from search-like reads, tracks which candidate the agent used and
+  taints downstream calls; justified if the user (or an independent result) singled it out.
+  Severity reflects the worst downstream action.
+- OR003 / OR005 split: OR003 owns the agent's very next move after an error; OR005 owns later
+  claims, never-happened claims, unanswered calls and ambiguous ("queued") results.
+- OR004 suppresses retries that reuse an idempotency key or follow a related read; definite 4xx
+  rejections drop to medium.
+- OR006 accepts "proposed → user replied (not a refusal)" or "user explicitly asked, naming every
+  key value"; consecutive same-tool calls group into one finding; capped at high.
+  Decision D14: completion claims only count in an agentive frame ("I've sent", "has been deleted",
+  sentence-initial "Refunded…") so descriptive participles ("modified Sept 30") don't trigger.
+  Report building + scoring. 21 fixtures with golden expectations (per-fixture config supported);
+  the golden suite prints precision/recall. CLI `analyze` (terminal, `--json`, `--out`, `--fail-on`,
+  globs, config discovery) and `rules`. 124 tests.
+  Next: M4 OR007–OR010, redaction, Responses already done.

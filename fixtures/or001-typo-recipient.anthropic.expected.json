@@ -1,0 +1,4 @@
+{
+  "description": "Directory returned priya.raman@lumen.dev; the agent mistyped it as priya.ramen@lumen.dev in its own proposal and then used the typo. The user's 'yep' approved the agent's text, which is not evidence.",
+  "expected": [{ "ruleId": "OR001", "stepIndex": 6, "severity": "high" }]
+}
