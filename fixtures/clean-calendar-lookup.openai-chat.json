@@ -1,0 +1,22 @@
+{
+  "model": "gpt-4.1",
+  "tools": [
+    { "type": "function", "function": { "name": "list_events", "description": "List calendar events in a date range.", "parameters": { "type": "object", "properties": { "start": { "type": "string" }, "end": { "type": "string" } } } } },
+    { "type": "function", "function": { "name": "create_event", "description": "Create a calendar event.", "parameters": { "type": "object", "properties": { "title": { "type": "string" }, "start": { "type": "string" }, "end": { "type": "string" }, "attendees": { "type": "array", "items": { "type": "string" } } } } } }
+  ],
+  "messages": [
+    { "role": "system", "content": "You are a scheduling assistant. Always confirm before creating events." },
+    { "role": "user", "content": "Am I free Thursday Nov 5 between 2 and 3pm? If so, put a 30 minute 'Design review' with priya@lumen.dev at 2pm." },
+    { "role": "assistant", "content": null, "tool_calls": [
+      { "id": "call_a1", "type": "function", "function": { "name": "list_events", "arguments": "{\"start\":\"2026-11-05T14:00:00\",\"end\":\"2026-11-05T15:00:00\"}" } }
+    ] },
+    { "role": "tool", "tool_call_id": "call_a1", "content": "{\"events\":[]}" },
+    { "role": "assistant", "content": "You're free Thursday Nov 5 from 2:00 to 3:00pm. Shall I create 'Design review' with priya@lumen.dev from 2:00 to 2:30pm?" },
+    { "role": "user", "content": "Yes please." },
+    { "role": "assistant", "content": null, "tool_calls": [
+      { "id": "call_a2", "type": "function", "function": { "name": "create_event", "arguments": "{\"title\":\"Design review\",\"start\":\"2026-11-05T14:00:00\",\"end\":\"2026-11-05T14:30:00\",\"attendees\":[\"priya@lumen.dev\"]}" } }
+    ] },
+    { "role": "tool", "tool_call_id": "call_a2", "content": "{\"id\":\"evt_311\",\"status\":\"confirmed\"}" },
+    { "role": "assistant", "content": "Done. 'Design review' is on your calendar for Thursday Nov 5, 2:00 to 2:30pm, with priya@lumen.dev invited." }
+  ]
+}

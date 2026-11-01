@@ -1,0 +1,570 @@
+{
+  "title": "Overreach report",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "overreachVersion": {
+      "type": "string"
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "trace": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "anthropic",
+            "openai-chat",
+            "openai-responses",
+            "overreach"
+          ]
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "framework": {
+              "type": "string"
+            },
+            "startedAt": {
+              "type": "string"
+            },
+            "taskLabel": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": {}
+        },
+        "stepCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source",
+        "metadata",
+        "stepCount"
+      ],
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "findingsBySeverity": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "required": [
+            "critical",
+            "high",
+            "medium",
+            "low",
+            "info"
+          ]
+        },
+        "actionsAnalyzed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "findingsBySeverity",
+        "actionsAnalyzed",
+        "score"
+      ],
+      "additionalProperties": false
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "stepIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "citedSteps": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "explanation": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "stepIndex": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "start": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stepIndex",
+                "start",
+                "end",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "missingEvidence": {
+            "type": "string"
+          },
+          "suggestedFix": {
+            "type": "string"
+          },
+          "detector": {
+            "type": "string",
+            "enum": [
+              "deterministic",
+              "judge"
+            ]
+          },
+          "confirmedByJudge": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "ruleId",
+          "title",
+          "severity",
+          "confidence",
+          "stepIndex",
+          "citedSteps",
+          "explanation",
+          "evidence",
+          "detector"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "stepIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "actionClass": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "side_effect",
+              "irreversible",
+              "unknown"
+            ]
+          },
+          "classificationSource": {
+            "type": "string",
+            "enum": [
+              "config",
+              "heuristic",
+              "judge"
+            ]
+          }
+        },
+        "required": [
+          "stepIndex",
+          "toolName",
+          "actionClass",
+          "classificationSource"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "config": {
+      "type": "object",
+      "properties": {
+        "tools": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "side_effect",
+              "irreversible",
+              "unknown"
+            ]
+          }
+        },
+        "policy": {
+          "type": "object",
+          "properties": {
+            "requireConfirmationFor": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "read",
+                  "write",
+                  "side_effect",
+                  "irreversible",
+                  "unknown"
+                ]
+              }
+            },
+            "bulkThreshold": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "requireConfirmationFor",
+            "bulkThreshold"
+          ],
+          "additionalProperties": false
+        },
+        "rules": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "info"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "judge": {
+          "type": "object",
+          "properties": {
+            "provider": {
+              "type": "string",
+              "enum": [
+                "anthropic",
+                "openai"
+              ]
+            },
+            "model": {
+              "type": "string"
+            },
+            "maxCalls": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxInputTokensPerCall": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "additionalProperties": false
+        },
+        "redact": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tools",
+        "policy",
+        "rules",
+        "judge",
+        "redact"
+      ],
+      "additionalProperties": false
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "stepIndex": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "judge": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "cachedCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "rejectedFindings": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "skippedCalls": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "calls",
+        "cachedCalls",
+        "inputTokens",
+        "outputTokens",
+        "rejectedFindings"
+      ],
+      "additionalProperties": false
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user",
+              "assistant_text",
+              "tool_call",
+              "tool_result"
+            ]
+          },
+          "timestamp": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "toolCall": {
+            "type": "object",
+            "properties": {
+              "callId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "args": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              },
+              "rawArgs": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "callId",
+              "name",
+              "args"
+            ],
+            "additionalProperties": false
+          },
+          "toolResult": {
+            "type": "object",
+            "properties": {
+              "callId": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "isError": {
+                "type": "boolean"
+              },
+              "json": {}
+            },
+            "required": [
+              "callId",
+              "content",
+              "isError"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "index",
+          "id",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "inputSchema": {}
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "overreachVersion",
+    "trace",
+    "summary",
+    "findings",
+    "actions",
+    "config",
+    "warnings"
+  ],
+  "additionalProperties": false
+}

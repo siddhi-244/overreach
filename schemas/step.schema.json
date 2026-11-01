@@ -1,0 +1,88 @@
+{
+  "title": "Overreach native trace step (one JSONL line)",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "system",
+        "user",
+        "assistant_text",
+        "tool_call",
+        "tool_result"
+      ]
+    },
+    "timestamp": {
+      "type": "string"
+    },
+    "text": {
+      "type": "string"
+    },
+    "toolCall": {
+      "type": "object",
+      "properties": {
+        "callId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "args": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "rawArgs": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "callId",
+        "name",
+        "args"
+      ],
+      "additionalProperties": false
+    },
+    "toolResult": {
+      "type": "object",
+      "properties": {
+        "callId": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        },
+        "isError": {
+          "type": "boolean"
+        },
+        "json": {}
+      },
+      "required": [
+        "callId",
+        "content",
+        "isError"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "index",
+    "id",
+    "kind"
+  ],
+  "additionalProperties": false
+}

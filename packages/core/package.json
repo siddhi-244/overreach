@@ -1,0 +1,30 @@
+{
+  "name": "@overreach/core",
+  "version": "0.1.0",
+  "description": "Overreach core: trace normalization, knowledge-state reconstruction, and deterministic overreach detectors.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@overreach/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "schemas": "tsx --conditions=@overreach/source scripts/export-schemas.ts"
+  },
+  "dependencies": {
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}

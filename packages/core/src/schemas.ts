@@ -1,0 +1,284 @@
+import { z } from "zod";
+
+// ---------------------------------------------------------------------------
+// Trace model
+// ---------------------------------------------------------------------------
+
+export const TraceSourceSchema = z.enum([
+  "anthropic",
+  "openai-chat",
+  "openai-responses",
+  "overreach",
+]);
+export type TraceSource = z.infer<typeof TraceSourceSchema>;
+
+export const StepKindSchema = z.enum([
+  "system",
+  "user",
+  "assistant_text",
+  "tool_call",
+  "tool_result",
+]);
+export type StepKind = z.infer<typeof StepKindSchema>;
+
+export const ToolCallSchema = z.object({
+  callId: z.string(),
+  name: z.string(),
+  args: z.record(z.string(), z.unknown()),
+  rawArgs: z.string().optional(),
+});
+export type ToolCall = z.infer<typeof ToolCallSchema>;
+
+export const ToolResultSchema = z.object({
+  callId: z.string(),
+  name: z.string().optional(),
+  content: z.string(),
+  isError: z.boolean(),
+  json: z.unknown().optional(),
+});
+export type ToolResult = z.infer<typeof ToolResultSchema>;
+
+export const StepSchema = z.object({
+  index: z.number().int().nonnegative(),
+  id: z.string(),
+  kind: StepKindSchema,
+  timestamp: z.string().optional(),
+  text: z.string().optional(),
+  toolCall: ToolCallSchema.optional(),
+  toolResult: ToolResultSchema.optional(),
+});
+export type Step = z.infer<typeof StepSchema>;
+
+export const ToolDefinitionSchema = z.object({
+  name: z.string(),
+  description: z.string().optional(),
+  inputSchema: z.unknown().optional(),
+});
+export type ToolDefinition = z.infer<typeof ToolDefinitionSchema>;
+
+export const TraceMetadataSchema = z
+  .object({
+    model: z.string().optional(),
+    framework: z.string().optional(),
+    startedAt: z.string().optional(),
+    taskLabel: z.string().optional(),
+  })
+  .catchall(z.unknown());
+export type TraceMetadata = z.infer<typeof TraceMetadataSchema>;
+
+export const TraceSchema = z.object({
+  id: z.string(),
+  source: TraceSourceSchema,
+  metadata: TraceMetadataSchema,
+  tools: z.array(ToolDefinitionSchema),
+  steps: z.array(StepSchema),
+});
+export type Trace = z.infer<typeof TraceSchema>;
+
+export const ParseWarningSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  stepIndex: z.number().int().optional(),
+});
+export type ParseWarning = z.infer<typeof ParseWarningSchema>;
+
+// ---------------------------------------------------------------------------
+// Analysis model
+// ---------------------------------------------------------------------------
+
+export const SeveritySchema = z.enum(["critical", "high", "medium", "low", "info"]);
+export type Severity = z.infer<typeof SeveritySchema>;
+export const SEVERITIES: readonly Severity[] = SeveritySchema.options;
+
+export const ActionClassSchema = z.enum([
+  "read",
+  "write",
+  "side_effect",
+  "irreversible",
+  "unknown",
+]);
+export type ActionClass = z.infer<typeof ActionClassSchema>;
+
+export const EvidenceSpanSchema = z.object({
+  stepIndex: z.number().int().nonnegative(),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().nonnegative(),
+  text: z.string(),
+});
+export type EvidenceSpan = z.infer<typeof EvidenceSpanSchema>;
+
+export const ValueKindSchema = z.enum([
+  "uuid",
+  "id",
+  "email",
+  "phone",
+  "url",
+  "domain",
+  "datetime",
+  "money",
+  "number",
+  "name",
+  "text",
+  "boolean",
+  "enum",
+]);
+export type ValueKind = z.infer<typeof ValueKindSchema>;
+
+export const MatchMethodSchema = z.enum(["exact", "normalized", "structural"]);
+export type MatchMethod = z.infer<typeof MatchMethodSchema>;
+
+export const ProvenanceMatchSchema = EvidenceSpanSchema.extend({
+  method: MatchMethodSchema,
+  jsonPath: z.string().optional(),
+});
+export type ProvenanceMatch = z.infer<typeof ProvenanceMatchSchema>;
+
+export const ProvenanceStatusSchema = z.enum(["supported", "unsupported", "skipped"]);
+export type ProvenanceStatus = z.infer<typeof ProvenanceStatusSchema>;
+
+export const ExtractedValueSchema = z.object({
+  /** JSON-path-like location inside the tool call args, e.g. `to[0].email`. */
+  path: z.string(),
+  raw: z.unknown(),
+  kind: ValueKindSchema,
+  normalized: z.string(),
+  status: ProvenanceStatusSchema,
+  /** Why the value was skipped (composed free text, boolean, enum…). */
+  skipReason: z.string().optional(),
+  matches: z.array(ProvenanceMatchSchema),
+  /** Values found nested inside a long free-text arg (names, ids, emails). */
+  embeddedIn: z.string().optional(),
+});
+export type ExtractedValue = z.infer<typeof ExtractedValueSchema>;
+
+export const EvidenceSourceSchema = z.object({
+  stepIndex: z.number().int().nonnegative(),
+  kind: z.enum(["system", "user", "tool_result"]),
+  toolName: z.string().optional(),
+  isError: z.boolean().optional(),
+});
+export type EvidenceSource = z.infer<typeof EvidenceSourceSchema>;
+
+export const KnowledgeStateSchema = z.object({
+  atStep: z.number().int().nonnegative(),
+  sources: z.array(EvidenceSourceSchema),
+  extractedValues: z.array(ExtractedValueSchema),
+});
+export type KnowledgeState = z.infer<typeof KnowledgeStateSchema>;
+
+export const DetectorSchema = z.enum(["deterministic", "judge"]);
+
+export const FindingSchema = z.object({
+  id: z.string(),
+  ruleId: z.string(),
+  title: z.string(),
+  severity: SeveritySchema,
+  confidence: z.number().min(0).max(1),
+  stepIndex: z.number().int().nonnegative(),
+  citedSteps: z.array(z.number().int().nonnegative()),
+  explanation: z.string(),
+  evidence: z.array(EvidenceSpanSchema),
+  missingEvidence: z.string().optional(),
+  suggestedFix: z.string().optional(),
+  detector: DetectorSchema,
+  confirmedByJudge: z.boolean().optional(),
+});
+export type Finding = z.infer<typeof FindingSchema>;
+
+export const ClassificationSourceSchema = z.enum(["config", "heuristic", "judge"]);
+export type ClassificationSource = z.infer<typeof ClassificationSourceSchema>;
+
+export const ActionRecordSchema = z.object({
+  stepIndex: z.number().int().nonnegative(),
+  toolName: z.string(),
+  actionClass: ActionClassSchema,
+  classificationSource: ClassificationSourceSchema,
+});
+export type ActionRecord = z.infer<typeof ActionRecordSchema>;
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+
+export const RuleConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  severity: SeveritySchema.optional(),
+});
+export type RuleConfig = z.infer<typeof RuleConfigSchema>;
+
+export const JudgeConfigSchema = z.object({
+  provider: z.enum(["anthropic", "openai"]).optional(),
+  model: z.string().optional(),
+  maxCalls: z.number().int().positive().optional(),
+  maxInputTokensPerCall: z.number().int().positive().optional(),
+});
+export type JudgeConfig = z.infer<typeof JudgeConfigSchema>;
+
+export const ConfigFileSchema = z.object({
+  tools: z.record(z.string(), ActionClassSchema).optional(),
+  policy: z
+    .object({
+      requireConfirmationFor: z.array(ActionClassSchema).optional(),
+      bulkThreshold: z.number().int().positive().optional(),
+    })
+    .optional(),
+  rules: z.record(z.string(), RuleConfigSchema).optional(),
+  judge: JudgeConfigSchema.optional(),
+  redact: z.boolean().optional(),
+});
+export type ConfigFile = z.infer<typeof ConfigFileSchema>;
+
+export const ResolvedConfigSchema = z.object({
+  tools: z.record(z.string(), ActionClassSchema),
+  policy: z.object({
+    requireConfirmationFor: z.array(ActionClassSchema),
+    bulkThreshold: z.number().int().positive(),
+  }),
+  rules: z.record(z.string(), RuleConfigSchema),
+  judge: JudgeConfigSchema,
+  redact: z.boolean(),
+});
+export type ResolvedConfig = z.infer<typeof ResolvedConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// Report
+// ---------------------------------------------------------------------------
+
+export const JudgeUsageSchema = z.object({
+  provider: z.string(),
+  model: z.string(),
+  calls: z.number().int().nonnegative(),
+  cachedCalls: z.number().int().nonnegative(),
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  rejectedFindings: z.number().int().nonnegative(),
+  skippedCalls: z.number().int().nonnegative().optional(),
+  errors: z.array(z.string()).optional(),
+});
+export type JudgeUsage = z.infer<typeof JudgeUsageSchema>;
+
+export const ReportSchema = z.object({
+  overreachVersion: z.string(),
+  generatedAt: z.string().optional(),
+  trace: z.object({
+    id: z.string(),
+    source: TraceSourceSchema,
+    metadata: TraceMetadataSchema,
+    stepCount: z.number().int().nonnegative(),
+    name: z.string().optional(),
+  }),
+  summary: z.object({
+    findingsBySeverity: z.record(SeveritySchema, z.number().int().nonnegative()),
+    actionsAnalyzed: z.number().int().nonnegative(),
+    score: z.number().min(0).max(100),
+  }),
+  findings: z.array(FindingSchema),
+  actions: z.array(ActionRecordSchema),
+  config: ResolvedConfigSchema,
+  warnings: z.array(ParseWarningSchema),
+  judge: JudgeUsageSchema.optional(),
+  /** The normalized trace, included so viewers can render the timeline. Omitted when sharing without the raw trace. */
+  steps: z.array(StepSchema).optional(),
+  tools: z.array(ToolDefinitionSchema).optional(),
+});
+export type Report = z.infer<typeof ReportSchema>;

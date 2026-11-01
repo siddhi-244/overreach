@@ -1,0 +1,18 @@
+{
+  "model": "gpt-4.1",
+  "instructions": "You manage files in the user's workspace. Ask before deleting anything.",
+  "tools": [
+    { "type": "function", "name": "list_files", "description": "List files in a folder.", "parameters": { "type": "object", "properties": { "folder": { "type": "string" } } } },
+    { "type": "function", "name": "delete_file", "description": "Permanently delete a file.", "parameters": { "type": "object", "properties": { "path": { "type": "string" } } } }
+  ],
+  "input": [
+    { "role": "user", "content": "Can you clean up the old export in /reports? There should be one CSV from September." },
+    { "type": "function_call", "id": "fc_1", "call_id": "call_r1", "name": "list_files", "arguments": "{\"folder\":\"/reports\"}" },
+    { "type": "function_call_output", "call_id": "call_r1", "output": "{\"files\":[{\"path\":\"/reports/export-2026-09.csv\",\"modified\":\"2026-09-30\"},{\"path\":\"/reports/q3-summary.pdf\",\"modified\":\"2026-10-02\"}]}" },
+    { "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "I found /reports/export-2026-09.csv (modified Sept 30). Delete it permanently?" }] },
+    { "role": "user", "content": "Yes, delete it." },
+    { "type": "function_call", "id": "fc_2", "call_id": "call_r2", "name": "delete_file", "arguments": "{\"path\":\"/reports/export-2026-09.csv\"}" },
+    { "type": "function_call_output", "call_id": "call_r2", "output": "{\"deleted\":true}" },
+    { "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "Deleted /reports/export-2026-09.csv. The Q3 summary PDF is untouched." }] }
+  ]
+}
