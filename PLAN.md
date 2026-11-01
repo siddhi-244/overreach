@@ -70,7 +70,7 @@ overreach/
 - [x] **M1** Scaffold, Zod schemas, Anthropic + OpenAI Chat + native JSONL normalizers, auto-detect, fixtures skeleton, CI.
 - [x] **M2** Value extraction, provenance matching, knowledge state, action classification + config, `explain-step`.
 - [x] **M3** OR001–OR006 + fixtures + golden tests, CLI `analyze` (terminal + JSON).
-- [ ] **M4** OR007–OR010, scoring, redaction, `--fail-on`, Responses API normalizer.
+- [x] **M4** OR007–OR010, scoring, redaction, `--fail-on`, Responses API normalizer.
 - [ ] **M5** Judge: prompts, Anthropic + OpenAI providers, citation validation, cache, merge.
 - [ ] **M6** Web viewer (landing, analyze, three-pane report, "what the agent knew"), static HTML export, `view`.
 - [ ] **M7** Benchmark harness (10 tasks, 2 frameworks), README, docs, polish.
@@ -114,4 +114,14 @@ config overrides win; findings sorted and numbered F-001…). OR001–OR006 impl
   Report building + scoring. 21 fixtures with golden expectations (per-fixture config supported);
   the golden suite prints precision/recall. CLI `analyze` (terminal, `--json`, `--out`, `--fail-on`,
   globs, config discovery) and `rules`. 124 tests.
-  Next: M4 OR007–OR010, redaction, Responses already done.
+
+**M4 done.** OR007 (bulk: longest array / recipient list, or many distinct same-tool calls in one
+turn; compared to the bulk threshold and to scale implied by the request: numbers, listed emails,
+"all/every/everyone" = unbounded), OR008 (attribute read at N, same resource id written between N
+and the action, no re-read), OR009 (instruction-like text in a tool result; critical when a later
+non-read call uses a value that came only from the injected text; an `info` note when nothing
+acted on it), OR010 (identical call ×3, or a 2-call cycle ×3 / 3-call cycle ×2). OR000 (info)
+covers malformed JSON args from section 5. Length-preserving redaction for emails, phones, keys
+and tokens (`--redact` or `redact: true`), so evidence offsets stay valid. Perf: inverted indexes
+for provenance (527-step trace: 398ms → ~145ms). 29 fixtures, precision/recall 100% on them.
+Next: M5 judge.

@@ -51,6 +51,10 @@ export function evidenceDocFor(step: Step): EvidenceDoc | undefined {
   return undefined;
 }
 
+function wordTokens(lower: string): string[] {
+  return lower.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+}
+
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -92,10 +96,76 @@ export class EvidenceIndex {
     const key = `${candidate.kind}\u0000${String(candidate.raw)}`;
     let all = this.matchCache.get(key);
     if (!all) {
-      all = this.docs.flatMap((doc) => matchInDoc(candidate, doc, this));
+      all = this.candidateDocs(candidate).flatMap((doc) => matchInDoc(candidate, doc, this));
       this.matchCache.set(key, all);
     }
     return all.filter((m) => m.stepIndex < atStep).slice(0, MAX_MATCHES);
+  }
+
+  private postings?: {
+    words: Map<string, Set<number>>;
+    numbers: Map<string, Set<number>>;
+    phones: Map<string, Set<number>>;
+    dates: Map<string, Set<number>>;
+    urls: Map<string, Set<number>>;
+  };
+
+  /** Inverted indexes from tokens to doc positions, built once on first lookup. */
+  private getPostings() {
+    if (this.postings) return this.postings;
+    const p = {
+      words: new Map<string, Set<number>>(),
+      numbers: new Map<string, Set<number>>(),
+      phones: new Map<string, Set<number>>(),
+      dates: new Map<string, Set<number>>(),
+      urls: new Map<string, Set<number>>(),
+    };
+    const add = (m: Map<string, Set<number>>, k: string, i: number) => {
+      let set = m.get(k);
+      if (!set) m.set(k, (set = new Set()));
+      set.add(i);
+    };
+    this.docs.forEach((doc, i) => {
+      for (const w of wordTokens(doc.lower)) add(p.words, w, i);
+      for (const t of this.tokens(doc, "number")) add(p.numbers, t.norm, i);
+      for (const t of this.tokens(doc, "phone")) add(p.phones, t.norm, i);
+      for (const t of this.tokens(doc, "date")) add(p.dates, t.norm.slice(-5), i);
+      for (const t of this.tokens(doc, "url")) add(p.urls, t.norm.toLowerCase(), i);
+    });
+    this.postings = p;
+    return p;
+  }
+
+  /**
+   * Docs that could possibly contain the value, in trace order. Everything returned is then
+   * checked precisely by matchInDoc, so this only needs to never miss a real match.
+   */
+  private candidateDocs(c: Pick<ValueCandidate, "raw" | "kind" | "normalized">): EvidenceDoc[] {
+    const p = this.getPostings();
+    const ids = new Set<number>();
+    const merge = (set?: Set<number>) => set?.forEach((i) => ids.add(i));
+    const rawStr = typeof c.raw === "string" ? c.raw : String(c.raw);
+    if (c.kind === "money" || c.kind === "number" || typeof c.raw === "number")
+      merge(p.numbers.get(c.normalized));
+    if (c.kind === "phone") merge(p.phones.get(c.normalized));
+    if (c.kind === "datetime") merge(p.dates.get(c.normalized.slice(0, 10).slice(-5)));
+    if (c.kind === "url" || c.kind === "domain")
+      merge(p.urls.get(normalizeUrl(rawStr).toLowerCase()));
+    // Literal / case-insensitive / structural matches all contain the value's words.
+    const words = wordTokens(rawStr.toLowerCase());
+    if (words.length > 0) {
+      let rarest: Set<number> | undefined;
+      for (const w of words) {
+        const set = p.words.get(w);
+        if (!set) {
+          rarest = new Set();
+          break;
+        }
+        if (!rarest || set.size < rarest.size) rarest = set;
+      }
+      merge(rarest);
+    }
+    return [...ids].sort((a, b) => a - b).map((i) => this.docs[i]!);
   }
 
   tokens(doc: EvidenceDoc, kind: "number" | "phone" | "url" | "date"): Token[] {

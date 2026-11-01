@@ -2,6 +2,7 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   analyze,
+  redactReport,
   SEVERITIES,
   type FormatOption,
   type Report,
@@ -20,6 +21,7 @@ export interface AnalyzeOpts {
   out?: string;
   json?: boolean;
   failOn?: Severity;
+  redact?: boolean;
 }
 
 export function registerAnalyze(program: Command, ctx: Context): void {
@@ -34,6 +36,7 @@ export function registerAnalyze(program: Command, ctx: Context): void {
     )
     .option("--out <report.json>", "write the JSON report to a file")
     .option("--json", "print the machine-readable report to stdout")
+    .option("--redact", "mask emails, phone numbers, API keys and tokens in all output")
     .addOption(
       new Option(
         "--fail-on <severity>",
@@ -56,7 +59,8 @@ export async function runAnalyze(
   const { config } = loadConfig(opts.config, io.cwd);
   return files.map((file) => {
     const { trace, warnings, name } = readTrace(resolve(io.cwd, file), opts.format);
-    return analyze(trace, { config, warnings, name });
+    const report = analyze(trace, { config, warnings, name });
+    return opts.redact || config.redact ? redactReport(report) : report;
   });
 }
 

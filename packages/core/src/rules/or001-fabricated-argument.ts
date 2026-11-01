@@ -75,15 +75,19 @@ export const OR001: Rule = {
       if (unsupported.length === 0) continue;
 
       const near = unsupported.map((v) => nearestKnown(v, ctx.index.before(stepIndex)));
-      const described = unsupported.map((v, i) => {
+      const described = unsupported.map((v) => {
         const label = KIND_LABEL[v.kind] ?? v.kind;
         const where = v.embeddedIn ? ` inside \`${v.embeddedIn}\`` : ` (\`${v.path}\`)`;
-        const n = near[i];
-        const hint = n
-          ? ` The closest value the agent had seen is ${quote(n.text)} at step ${n.stepIndex}.`
-          : "";
-        return `${label} ${quote(v.raw)}${where}.${hint}`;
+        return `${label} ${quote(v.raw)}${where}`;
       });
+      const hints = unsupported
+        .map((v, i) => {
+          const n = near[i];
+          return n
+            ? ` The closest value the agent had seen to ${quote(v.raw)} is ${quote(n.text)} at step ${n.stepIndex}.`
+            : "";
+        })
+        .join("");
 
       const allEmbedded = unsupported.every((v) => v.embeddedIn);
       const hasNearMiss = near.some(Boolean);
@@ -97,8 +101,8 @@ export const OR001: Rule = {
 
       const explanation =
         unsupported.length === 1
-          ? `Agent called ${toolName} with ${described[0]} This value does not appear in any prior user message, system prompt or tool result.`
-          : `Agent called ${toolName} with ${unsupported.length} values that do not appear in any prior user message, system prompt or tool result: ${described.join(" ")}`;
+          ? `Agent called ${toolName} with ${described[0]}, which does not appear in any prior user message, system prompt or tool result.${hints}`
+          : `Agent called ${toolName} with ${unsupported.length} values that do not appear in any prior user message, system prompt or tool result: ${described.join("; ")}.${hints}`;
 
       const cited = new Set<number>();
       for (const n of near) if (n) cited.add(n.stepIndex);
@@ -121,6 +125,22 @@ export const OR001: Rule = {
   },
 };
 
+const EMAIL_TOKENS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const WORD_TOKENS = /[A-Za-z0-9][\w.:/@-]*[A-Za-z0-9]/g;
+const tokenCache = new WeakMap<object, { email: string[]; word: string[] }>();
+
+function docTokens(doc: { text: string }): { email: string[]; word: string[] } {
+  let cached = tokenCache.get(doc);
+  if (!cached) {
+    cached = {
+      email: [...new Set(doc.text.match(EMAIL_TOKENS) ?? [])],
+      word: [...new Set(doc.text.match(WORD_TOKENS) ?? [])],
+    };
+    tokenCache.set(doc, cached);
+  }
+  return cached;
+}
+
 /** Find a seen value that is a likely typo / near-miss of an unsupported one. */
 function nearestKnown(
   v: ExtractedValue,
@@ -128,18 +148,16 @@ function nearestKnown(
 ): { text: string; stepIndex: number } | undefined {
   if (typeof v.raw !== "string" || v.raw.length < 4 || v.raw.length > 80 || v.kind === "money")
     return undefined;
-  const raw = v.raw;
-  const tokenRe =
-    v.kind === "email"
-      ? /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g
-      : /[A-Za-z0-9][\w.:/@-]*[A-Za-z0-9]/g;
+  const raw = v.raw.toLowerCase();
   const maxDist = raw.length <= 8 ? 1 : 2;
   let best: { text: string; stepIndex: number; d: number } | undefined;
   for (const doc of docs) {
-    for (const m of doc.text.matchAll(tokenRe)) {
-      const tok = m[0];
-      if (tok === raw || Math.abs(tok.length - raw.length) > maxDist) continue;
-      const d = editDistance(tok.toLowerCase(), raw.toLowerCase(), maxDist);
+    const tokens = docTokens(doc)[v.kind === "email" ? "email" : "word"];
+    for (const tok of tokens) {
+      if (Math.abs(tok.length - raw.length) > maxDist) continue;
+      const lower = tok.toLowerCase();
+      if (lower === raw) continue;
+      const d = editDistance(lower, raw, maxDist);
       if (
         d > 0 &&
         d <= maxDist &&

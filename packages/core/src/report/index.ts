@@ -98,3 +98,4 @@ export function buildReport(args: {
   }
   return report;
 }
+export { redactText, redactValue, redactSteps, redactReport } from "./redact.js";

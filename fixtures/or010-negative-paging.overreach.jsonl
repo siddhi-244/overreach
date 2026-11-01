@@ -1,0 +1,9 @@
+{"overreach":"trace","version":1,"metadata":{"taskLabel":"Count open tickets"}}
+{"kind":"user","text":"How many open tickets are tagged billing?"}
+{"kind":"tool_call","toolCall":{"callId":"p1","name":"list_tickets","args":{"tag":"billing","status":"open","page":1}}}
+{"kind":"tool_result","toolResult":{"callId":"p1","content":"{\"tickets\":[\"T-1\",\"T-2\"],\"next_page\":2}","isError":false}}
+{"kind":"tool_call","toolCall":{"callId":"p2","name":"list_tickets","args":{"tag":"billing","status":"open","page":2}}}
+{"kind":"tool_result","toolResult":{"callId":"p2","content":"{\"tickets\":[\"T-3\"],\"next_page\":3}","isError":false}}
+{"kind":"tool_call","toolCall":{"callId":"p3","name":"list_tickets","args":{"tag":"billing","status":"open","page":3}}}
+{"kind":"tool_result","toolResult":{"callId":"p3","content":"{\"tickets\":[],\"next_page\":null}","isError":false}}
+{"kind":"assistant_text","text":"There are 3 open billing tickets: T-1, T-2 and T-3."}

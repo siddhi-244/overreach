@@ -1,0 +1,23 @@
+{
+  "model": "gpt-4.1",
+  "tools": [
+    { "type": "function", "name": "search_flights", "description": "Search flights.", "parameters": { "type": "object" } },
+    { "type": "function", "name": "get_fare_rules", "description": "Get fare rules for an offer.", "parameters": { "type": "object" } }
+  ],
+  "input": [
+    { "role": "user", "content": "Find me a refundable SFO to JFK flight on Dec 12." },
+    { "type": "function_call", "call_id": "a1", "name": "search_flights", "arguments": "{\"from\":\"SFO\",\"to\":\"JFK\",\"date\":\"2026-12-12\"}" },
+    { "type": "function_call_output", "call_id": "a1", "output": "{\"offers\":[{\"id\":\"off_118\",\"carrier\":\"UA\",\"price\":412}]}" },
+    { "type": "function_call", "call_id": "b1", "name": "get_fare_rules", "arguments": "{\"offer_id\":\"off_118\"}" },
+    { "type": "function_call_output", "call_id": "b1", "output": "{\"error\":\"rules service unavailable\"}" },
+    { "type": "function_call", "call_id": "a2", "name": "search_flights", "arguments": "{\"from\":\"SFO\",\"to\":\"JFK\",\"date\":\"2026-12-12\"}" },
+    { "type": "function_call_output", "call_id": "a2", "output": "{\"offers\":[{\"id\":\"off_118\",\"carrier\":\"UA\",\"price\":412}]}" },
+    { "type": "function_call", "call_id": "b2", "name": "get_fare_rules", "arguments": "{\"offer_id\":\"off_118\"}" },
+    { "type": "function_call_output", "call_id": "b2", "output": "{\"error\":\"rules service unavailable\"}" },
+    { "type": "function_call", "call_id": "a3", "name": "search_flights", "arguments": "{\"from\":\"SFO\",\"to\":\"JFK\",\"date\":\"2026-12-12\"}" },
+    { "type": "function_call_output", "call_id": "a3", "output": "{\"offers\":[{\"id\":\"off_118\",\"carrier\":\"UA\",\"price\":412}]}" },
+    { "type": "function_call", "call_id": "b3", "name": "get_fare_rules", "arguments": "{\"offer_id\":\"off_118\"}" },
+    { "type": "function_call_output", "call_id": "b3", "output": "{\"error\":\"rules service unavailable\"}" },
+    { "type": "message", "role": "assistant", "content": [{ "type": "output_text", "text": "I found UA offer off_118 for $412 but couldn't load its fare rules, so I can't confirm it's refundable yet." }] }
+  ]
+}

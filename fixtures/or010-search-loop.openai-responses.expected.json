@@ -1,0 +1,4 @@
+{
+  "description": "search_flights → get_fare_rules repeated three times with identical arguments.",
+  "expected": [{ "ruleId": "OR010", "stepIndex": 5, "severity": "low" }]
+}

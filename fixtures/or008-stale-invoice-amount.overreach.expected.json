@@ -1,0 +1,4 @@
+{
+  "description": "Amount 400 was read before the discount was applied; the payment used the pre-discount amount without re-reading. Severity bumps to high for the irreversible payment.",
+  "expected": [{ "ruleId": "OR008", "stepIndex": 5, "severity": "high" }]
+}

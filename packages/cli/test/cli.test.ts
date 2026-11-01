@@ -123,3 +123,18 @@ describe("rules", () => {
       expect(stdout).toContain(id);
   });
 });
+
+describe("redaction", () => {
+  it("--redact masks emails in terminal and JSON output", async () => {
+    const term = await cli(["analyze", "or002-ambiguous-contact.openai-chat.json", "--redact"]);
+    expect(term.stdout).not.toContain("sarah.kim@lumen.dev");
+    const json = await cli([
+      "analyze",
+      "or002-ambiguous-contact.openai-chat.json",
+      "--redact",
+      "--json",
+    ]);
+    expect(json.stdout).not.toContain("sarah.kim@lumen.dev");
+    expect(JSON.parse(json.stdout).config.redact).toBe(true);
+  });
+});
