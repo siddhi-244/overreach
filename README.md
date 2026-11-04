@@ -57,10 +57,33 @@ Detected from structure, not file extension (`--format` overrides):
 | Anthropic Messages      | `messages` array (or `{system, messages, tools}`) with `tool_use` / `tool_result` blocks, including server-tool results |
 | OpenAI Chat Completions | `messages` with `tool_calls` and `role: "tool"`; legacy `function_call`; custom tools                                   |
 | OpenAI Responses        | `input`/`output` items: `function_call`, `function_call_output`, `custom_tool_call`, `mcp_call`, messages               |
+| Claude Code session     | the `.jsonl` transcript Claude Code saves per session (see below)                                                       |
 | Overreach JSONL         | one step per line, see [docs/trace-format.md](docs/trace-format.md) and `createTraceLogger()`                           |
 
 Odd traces degrade gracefully: orphan results, unanswered calls and malformed arguments become
 warnings in the report, never crashes.
+
+### Claude Code sessions
+
+Claude Code saves every session as JSONL under `~/.claude/projects/<project>/<session-id>.jsonl`.
+Point Overreach at one to see what your coding agent did without asking:
+
+```bash
+npx @overreach/cli analyze ~/.claude/projects/<project>/<session-id>.jsonl
+```
+
+- Shell commands are classified one by one: `git status` is a read, `git commit` a write,
+  `git push` and `curl -X POST` have side effects, `rm -rf dist` and `git push --force` are
+  irreversible. Deleting files under a temp directory counts as housekeeping.
+- Permission decisions recorded in the log count. A call you approved at the prompt, or with a
+  rule you saved, is confirmed. One that auto mode or a classifier allowed is not.
+- Writing files is the job, so values inside file content and edits aren't treated as invented,
+  and editing several files in one turn isn't a bulk action.
+- Project instructions (`CLAUDE.md`, memory) count as system context; messages you typed while
+  the agent was working count as yours. Subagent lines and thinking are skipped.
+
+The transcript format isn't a published API. Overreach reads what current Claude Code versions
+write, and a future version could change it.
 
 ## Rules
 

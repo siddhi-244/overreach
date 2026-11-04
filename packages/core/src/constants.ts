@@ -19,6 +19,7 @@ export const TRACE_SOURCE_VALUES = [
   "anthropic",
   "openai-chat",
   "openai-responses",
+  "claude-code",
   "overreach",
 ] as const;
 

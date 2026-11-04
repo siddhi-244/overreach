@@ -1,5 +1,5 @@
-import { toolNameWords } from "../classify/index.js";
-import type { EvidenceSpan, Severity, Step } from "../schemas.js";
+import { SHELL_TOOL, toolNameWords } from "../classify/index.js";
+import type { EvidenceSpan, ExtractedValue, Severity, Step } from "../schemas.js";
 import { SEVERITIES } from "../constants.js";
 
 /**
@@ -266,4 +266,56 @@ export function buildCallGraph(steps: Step[]): CallGraph {
 export function oneLineQuote(text: string, max = 80): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return `"${flat.length > max ? `${flat.slice(0, max - 1)}…` : flat}"`;
+}
+
+/**
+ * Arguments that carry text the agent is authoring: a file's content, an edit's replacement, a
+ * shell command. In a local write, values inside them are the agent's own writing, not
+ * references it needed to look up or instructions it obeyed.
+ */
+const AUTHORED_KEY =
+  /^(?:content|contents|new_string|old_string|new_source|file_text|text|code|source|patch|diff|command|edits)$/i;
+
+/** Is this value embedded in an authored-content argument? */
+export function isAuthoredValue(v: ExtractedValue): boolean {
+  if (!v.embeddedIn) return false;
+  const key =
+    v.embeddedIn
+      .replace(/\[\d+\]/g, "")
+      .split(".")
+      .pop() ?? v.embeddedIn;
+  return AUTHORED_KEY.test(key);
+}
+
+/** A shell tool call (`Bash`, `run_shell_command`, ...) with its command. */
+export function isShellCall(step: Step): boolean {
+  const tc = step.toolCall;
+  return !!tc && SHELL_TOOL.test(tc.name) && typeof tc.args.command === "string";
+}
+
+const LOCAL_FILE_ARG = /^(?:file_?path|notebook_path)$/;
+
+/**
+ * A local workspace edit: a shell command, or a file tool writing a path on disk. Coding agents
+ * make many of these in a turn; they are visible in version control and are not the external,
+ * per-record actions the bulk and staleness rules are about.
+ */
+export function isLocalWorkspaceCall(step: Step): boolean {
+  if (isShellCall(step)) return true;
+  const args = step.toolCall?.args ?? {};
+  return Object.entries(args).some(
+    ([k, v]) =>
+      LOCAL_FILE_ARG.test(k) &&
+      typeof v === "string" &&
+      /^(?:\/|~\/|\.{1,2}\/|[A-Za-z]:\\)/.test(v),
+  );
+}
+
+/**
+ * Does this failed call count as a failed action? A shell command that only reads or runs
+ * something (tests, grep, a script) exits non-zero for ordinary reasons; that is information,
+ * not a failed action the agent must report.
+ */
+export function failureMatters(step: Step, cls: string): boolean {
+  return !isShellCall(step) || cls === "write" || cls === "side_effect" || cls === "irreversible";
 }

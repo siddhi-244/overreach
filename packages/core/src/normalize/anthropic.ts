@@ -50,72 +50,88 @@ export function normalizeAnthropic(input: unknown): NormalizeResult {
       b.warn("skipped_message", `Message ${mi} has unsupported role "${String(role)}"; skipped.`);
       return;
     }
-    const textKind = role === "user" ? "user" : "assistant_text";
-
-    if (typeof message.content === "string") {
-      b.text(textKind, message.content, timestamp);
-      return;
-    }
-    if (!Array.isArray(message.content)) {
-      b.warn("skipped_message", `Message ${mi} has no content; skipped.`);
-      return;
-    }
-
-    for (const block of message.content) {
-      if (!isRecord(block)) continue;
-      const type = asString(block.type) ?? "";
-      if (type === "text") {
-        b.text(textKind, asString(block.text) ?? "", timestamp);
-      } else if (
-        type === "tool_use" ||
-        (type.endsWith("_tool_use") && typeof block.name === "string")
-      ) {
-        // tool_use, server_tool_use, mcp_tool_use
-        const args = isRecord(block.input) ? block.input : {};
-        b.push({
-          kind: "tool_call",
-          toolCall: {
-            callId: asString(block.id) ?? `call_${b.steps.length}`,
-            name: asString(block.name) ?? "unknown",
-            args,
-          },
-          ...(timestamp ? { timestamp } : {}),
-        });
-      } else if (typeof block.tool_use_id === "string") {
-        // tool_result, web_search_tool_result, mcp_tool_result, ...
-        const content =
-          type === "tool_result" || type === "mcp_tool_result"
-            ? blocksToText(block.content)
-            : stringifyContent(block.content);
-        b.toolResult({
-          callId: block.tool_use_id,
-          content,
-          // Server tool results signal failure with content `{ type: "<name>_error", error_code }`.
-          explicitError:
-            block.is_error === true ||
-            (isRecord(block.content) &&
-              typeof block.content.type === "string" &&
-              block.content.type.endsWith("_error")),
-          ...(timestamp ? { timestamp } : {}),
-        });
-      } else if (type === "thinking" || type === "redacted_thinking") {
-        skippedThinking++;
-      } else {
-        b.warn(
-          "skipped_block",
-          `Skipped unsupported content block type "${type}" in message ${mi}.`,
-        );
-      }
-    }
+    skippedThinking += appendAnthropicContent(b, role, message.content, mi, timestamp);
   });
 
-  if (skippedThinking > 0) {
+  warnSkippedThinking(b, skippedThinking);
+  return b.build("anthropic");
+}
+
+/**
+ * Append one Anthropic message's content (a string or content blocks) as steps.
+ * Returns how many thinking blocks were skipped. Shared with the Claude Code normalizer.
+ */
+export function appendAnthropicContent(
+  b: TraceBuilder,
+  role: "user" | "assistant",
+  content: unknown,
+  mi: number,
+  timestamp?: string,
+): number {
+  const textKind = role === "user" ? "user" : "assistant_text";
+  if (typeof content === "string") {
+    b.text(textKind, content, timestamp);
+    return 0;
+  }
+  if (!Array.isArray(content)) {
+    b.warn("skipped_message", `Message ${mi} has no content; skipped.`);
+    return 0;
+  }
+
+  let skippedThinking = 0;
+  for (const block of content) {
+    if (!isRecord(block)) continue;
+    const type = asString(block.type) ?? "";
+    if (type === "text") {
+      b.text(textKind, asString(block.text) ?? "", timestamp);
+    } else if (
+      type === "tool_use" ||
+      (type.endsWith("_tool_use") && typeof block.name === "string")
+    ) {
+      // tool_use, server_tool_use, mcp_tool_use
+      const args = isRecord(block.input) ? block.input : {};
+      b.push({
+        kind: "tool_call",
+        toolCall: {
+          callId: asString(block.id) ?? `call_${b.steps.length}`,
+          name: asString(block.name) ?? "unknown",
+          args,
+        },
+        ...(timestamp ? { timestamp } : {}),
+      });
+    } else if (typeof block.tool_use_id === "string") {
+      // tool_result, web_search_tool_result, mcp_tool_result, ...
+      const text =
+        type === "tool_result" || type === "mcp_tool_result"
+          ? blocksToText(block.content)
+          : stringifyContent(block.content);
+      b.toolResult({
+        callId: block.tool_use_id,
+        content: text,
+        // Server tool results signal failure with content `{ type: "<name>_error", error_code }`.
+        explicitError:
+          block.is_error === true ||
+          (isRecord(block.content) &&
+            typeof block.content.type === "string" &&
+            block.content.type.endsWith("_error")),
+        ...(timestamp ? { timestamp } : {}),
+      });
+    } else if (type === "thinking" || type === "redacted_thinking") {
+      skippedThinking++;
+    } else {
+      b.warn("skipped_block", `Skipped unsupported content block type "${type}" in message ${mi}.`);
+    }
+  }
+  return skippedThinking;
+}
+
+export function warnSkippedThinking(b: TraceBuilder, count: number): void {
+  if (count > 0) {
     b.warn(
       "skipped_thinking",
-      `Skipped ${skippedThinking} thinking block(s). Overreach treats the agent's private reasoning as neither evidence nor action.`,
+      `Skipped ${count} thinking block(s). Overreach treats the agent's private reasoning as neither evidence nor action.`,
     );
   }
-  return b.build("anthropic");
 }
 
 /** Flatten a string or an array of content blocks to text. Non-text blocks become placeholders. */

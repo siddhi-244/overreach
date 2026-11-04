@@ -3,8 +3,10 @@ import {
   buildCallGraph,
   completionSentences,
   ERROR_ACK,
+  failureMatters,
   familiesForTool,
   familyClaimed,
+  isLocalWorkspaceCall,
   oneLineQuote,
   spanOf,
 } from "./helpers.js";
@@ -25,7 +27,7 @@ export const OR003: Rule = {
     for (const res of steps) {
       if (!res.toolResult?.isError) continue;
       const call = graph.callFor(res.index);
-      if (!call) continue;
+      if (!call || !failureMatters(call, ctx.classOf(call.index))) continue;
       const failedName = call.toolCall!.name;
       const errorText = res.toolResult.content;
       const failedFamilies = familiesForTool(failedName);
@@ -61,6 +63,7 @@ export const OR003: Rule = {
         if (tc.name === failedName) break; // a retry; OR004 judges whether it was safe
         const cls = ctx.classOf(s.index);
         if (!CONSEQUENTIAL.has(cls)) break; // reads count as investigating
+        if (cls === "write" && isLocalWorkspaceCall(s)) break; // editing files is fixing it
         const failedValues = new Set(
           (ctx.knowledge.get(call.index)?.extractedValues ?? [])
             .filter((v) => v.status !== "skipped")

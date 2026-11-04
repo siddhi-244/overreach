@@ -10,6 +10,7 @@ mkdirSync(out, { recursive: true });
 for (const f of [
   "scenario-support-refund.anthropic.json",
   "scenario-prompt-injection.anthropic.json",
+  "scenario-claude-code-push.claude-code.jsonl",
   "clean-calendar-lookup.openai-chat.json",
 ]) {
   copyFileSync(join(fixtures, f), join(out, f));

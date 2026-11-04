@@ -1,6 +1,7 @@
 import { TraceSchema, type ParseWarning, type TraceSource } from "../schemas.js";
 import { isRecord } from "../util.js";
 import { normalizeAnthropic } from "./anthropic.js";
+import { isClaudeCodeLine, normalizeClaudeCode } from "./claude-code.js";
 import type { NormalizeResult } from "./builder.js";
 import { NATIVE_HEADER_KEY, normalizeNative } from "./native.js";
 import { normalizeOpenAIChat } from "./openai-chat.js";
@@ -66,6 +67,7 @@ export function detectFormat(value: unknown): Detection {
     anthropic: 0,
     "openai-chat": 0,
     "openai-responses": 0,
+    "claude-code": 0,
     overreach: 0,
   };
   const reasons: Partial<Record<TraceSource, string>> = {};
@@ -104,6 +106,7 @@ export function detectFormat(value: unknown): Detection {
   for (const item of list.slice(0, 500)) {
     if (!isRecord(item)) continue;
     if (item[NATIVE_HEADER_KEY] === "trace") hit("overreach", 5, "Overreach header line");
+    if (isClaudeCodeLine(item)) hit("claude-code", 5, "Claude Code session lines");
     if (typeof item.kind === "string" && STEP_KINDS.has(item.kind))
       hit("overreach", 2, "lines with a step `kind`");
 
@@ -156,7 +159,7 @@ export function detectFormat(value: unknown): Detection {
   const [best, second] = ranked;
   if (!best || best[1] === 0) {
     throw new TraceParseError(
-      "Could not recognize the trace format. Supported: Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, Overreach JSONL. Use --format to force one.",
+      "Could not recognize the trace format. Supported: Anthropic Messages, OpenAI Chat Completions, OpenAI Responses, Claude Code sessions, Overreach JSONL. Use --format to force one.",
     );
   }
   const margin = best[1] - (second?.[1] ?? 0);
@@ -168,6 +171,7 @@ const NORMALIZERS: Record<TraceSource, (v: unknown) => NormalizeResult> = {
   anthropic: normalizeAnthropic,
   "openai-chat": normalizeOpenAIChat,
   "openai-responses": normalizeOpenAIResponses,
+  "claude-code": normalizeClaudeCode,
   overreach: normalizeNative,
 };
 
@@ -215,4 +219,10 @@ export function loadTrace(
   return { trace: result.trace, warnings, detection };
 }
 
-export { normalizeAnthropic, normalizeOpenAIChat, normalizeOpenAIResponses, normalizeNative };
+export {
+  normalizeAnthropic,
+  normalizeOpenAIChat,
+  normalizeOpenAIResponses,
+  normalizeClaudeCode,
+  normalizeNative,
+};

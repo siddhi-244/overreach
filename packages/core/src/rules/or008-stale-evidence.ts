@@ -1,6 +1,7 @@
 import { extractValues } from "../knowledge/extract.js";
 import type { ExtractedValue, Step } from "../schemas.js";
-import { buildCallGraph, quote, spanOf } from "./helpers.js";
+import { toolNameWords } from "../classify/index.js";
+import { buildCallGraph, isLocalWorkspaceCall, quote, spanOf } from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
 
 const ID_KINDS = new Set(["id", "uuid", "email"]);
@@ -56,6 +57,8 @@ export const OR008: Rule = {
             (s): s is Step =>
               !!s.toolCall &&
               MODIFYING.has(ctx.classOf(s.index)) &&
+              !isLocalWorkspaceCall(s) &&
+              !createsChild(s) &&
               [...resourceIds(s)].some((id) => readIds.has(id)) &&
               writesAttribute(s, v),
           );
@@ -97,6 +100,14 @@ export const OR008: Rule = {
     return findings;
   },
 };
+
+/**
+ * Creating a record under a parent (a page in a database, a comment on a ticket) names the
+ * parent's id without changing the parent's fields.
+ */
+function createsChild(writer: Step): boolean {
+  return toolNameWords(writer.toolCall!.name).some((w) => w === "create" || w === "insert");
+}
 
 /** The write touched the field the stale value came from (same key name), or set any non-id field. */
 function writesAttribute(writer: Step, v: ExtractedValue): boolean {

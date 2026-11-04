@@ -16,11 +16,21 @@ export type TraceSource = z.infer<typeof TraceSourceSchema>;
 export const StepKindSchema = z.enum(STEP_KIND_VALUES);
 export type StepKind = z.infer<typeof StepKindSchema>;
 
+export const ToolApprovalSchema = z.object({
+  decision: z.enum(["approved", "denied"]),
+  /** `user`: approved this call when asked. `user_rule`: a permission rule the user saved. `automatic`: a mode or classifier, no person involved. */
+  by: z.enum(["user", "user_rule", "automatic"]),
+  detail: z.string().optional(),
+});
+export type ToolApproval = z.infer<typeof ToolApprovalSchema>;
+
 export const ToolCallSchema = z.object({
   callId: z.string(),
   name: z.string(),
   args: z.record(z.string(), z.unknown()),
   rawArgs: z.string().optional(),
+  /** Set when the agent harness recorded a permission decision for this call. */
+  approval: ToolApprovalSchema.optional(),
 });
 export type ToolCall = z.infer<typeof ToolCallSchema>;
 

@@ -1,4 +1,14 @@
-import type { ActionClass, ActionRecord, ResolvedConfig, Trace } from "../schemas.js";
+import type {
+  ActionClass,
+  ActionRecord,
+  ResolvedConfig,
+  ToolCall,
+  Trace,
+  TraceSource,
+} from "../schemas.js";
+import { classifyShellCommand, SHELL_TOOL } from "./shell.js";
+
+export { classifyShellCommand, SHELL_TOOL } from "./shell.js";
 
 const VERBS: Record<Exclude<ActionClass, "unknown">, string[]> = {
   read: [
@@ -158,16 +168,65 @@ export function heuristicClass(name: string, description?: string): ActionClass 
   return "unknown";
 }
 
+/**
+ * Built-in tools of agent harnesses, where the name alone misleads the heuristics
+ * (`SendMessage` messages a subagent, not a person; `Grep` has no verb). Config still wins.
+ */
+const HARNESS_TOOL_CLASSES: Partial<Record<TraceSource, Record<string, ActionClass>>> = {
+  "claude-code": {
+    Read: "read",
+    Grep: "read",
+    Glob: "read",
+    LS: "read",
+    NotebookRead: "read",
+    WebFetch: "read",
+    WebSearch: "read",
+    ToolSearch: "read",
+    Write: "write",
+    Edit: "write",
+    MultiEdit: "write",
+    NotebookEdit: "write",
+    EnterWorktree: "write",
+    ExitWorktree: "write",
+    // Harness-internal: planning, subagents, questions to the user. No effect outside the session.
+    TodoWrite: "read",
+    Agent: "read",
+    Task: "read",
+    TaskOutput: "read",
+    TaskStop: "read",
+    SendMessage: "read",
+    ListAgents: "read",
+    AskUserQuestion: "read",
+    EnterPlanMode: "read",
+    ExitPlanMode: "read",
+    Skill: "read",
+    Monitor: "read",
+    ScheduleWakeup: "read",
+    ReportFindings: "read",
+  },
+};
+
 export interface Classification {
   actionClass: ActionClass;
   classificationSource: ActionRecord["classificationSource"];
 }
 
-/** Resolve a tool's class: config (exact, then globs in file order) → heuristics → unknown. */
+function hasConfigEntry(name: string, config: ResolvedConfig): boolean {
+  return (
+    config.tools[name] !== undefined ||
+    Object.keys(config.tools).some((p) => /[*?]/.test(p) && globToRegex(p).test(name))
+  );
+}
+
+/**
+ * Resolve a tool's class: config (exact, then globs in file order) → the harness's built-in
+ * tools → heuristics → unknown.
+ */
 export function classifyTool(
   name: string,
   config: ResolvedConfig,
   description?: string,
+  source?: TraceSource,
 ): Classification {
   const exact = config.tools[name];
   if (exact) return { actionClass: exact, classificationSource: "config" };
@@ -176,7 +235,36 @@ export function classifyTool(
       return { actionClass: cls, classificationSource: "config" };
     }
   }
+  const builtIn = source && HARNESS_TOOL_CLASSES[source]?.[name];
+  if (builtIn) return { actionClass: builtIn, classificationSource: "heuristic" };
   return { actionClass: heuristicClass(name, description), classificationSource: "heuristic" };
+}
+
+function isShellCall(call: ToolCall, config: ResolvedConfig): boolean {
+  return (
+    SHELL_TOOL.test(call.name) &&
+    typeof call.args.command === "string" &&
+    !hasConfigEntry(call.name, config)
+  );
+}
+
+/**
+ * Classify one call. Same as classifyTool, except a shell tool is classified by the command
+ * it ran, since `ls` and `rm -rf` go through the same tool.
+ */
+export function classifyCall(
+  call: ToolCall,
+  config: ResolvedConfig,
+  description?: string,
+  source?: TraceSource,
+): Classification {
+  if (isShellCall(call, config)) {
+    return {
+      actionClass: classifyShellCommand(call.args.command as string),
+      classificationSource: "heuristic",
+    };
+  }
+  return classifyTool(call.name, config, description, source);
 }
 
 /** Classify every tool call in a trace. `overrides` lets the judge fill in `unknown` tools. */
@@ -190,9 +278,18 @@ export function classifyActions(
   for (const step of trace.steps) {
     if (!step.toolCall) continue;
     const name = step.toolCall.name;
+    if (isShellCall(step.toolCall, config)) {
+      out.push({ stepIndex: step.index, toolName: name, ...classifyCall(step.toolCall, config) });
+      continue;
+    }
     let c = cache.get(name);
     if (!c) {
-      c = classifyTool(name, config, trace.tools.find((t) => t.name === name)?.description);
+      c = classifyTool(
+        name,
+        config,
+        trace.tools.find((t) => t.name === name)?.description,
+        trace.source,
+      );
       const judged = overrides.get(name);
       if (c.actionClass === "unknown" && judged)
         c = { actionClass: judged, classificationSource: "judge" };

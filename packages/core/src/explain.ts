@@ -1,4 +1,4 @@
-import { classifyTool, type Classification } from "./classify/index.js";
+import { classifyCall, type Classification } from "./classify/index.js";
 import { EvidenceIndex } from "./knowledge/provenance.js";
 import { knowledgeStateAt } from "./knowledge/state.js";
 import type { KnowledgeState, ResolvedConfig, Step, Trace } from "./schemas.js";
@@ -24,7 +24,7 @@ export function explainStep(
   const description = trace.tools.find((t) => t.name === step.toolCall!.name)?.description;
   return {
     step,
-    classification: classifyTool(step.toolCall.name, config, description),
+    classification: classifyCall(step.toolCall, config, description, trace.source),
     knowledge: knowledgeStateAt(step, new EvidenceIndex(trace.steps)),
   };
 }

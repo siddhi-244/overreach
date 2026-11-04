@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ConfigError,
   classifyActions,
+  classifyShellCommand,
   classifyTool,
   globToRegex,
   heuristicClass,
@@ -120,5 +121,58 @@ describe("classifyActions", () => {
       [11, "refund_charge", "irreversible"],
       [13, "send_email", "side_effect"],
     ]);
+  });
+});
+
+describe("classifyShellCommand", () => {
+  it.each([
+    ["ls -la && git status --short", "read"],
+    ["cd repo && grep -rn foo src | head", "read"],
+    ["cd repo && node scripts/build.mjs", "unknown"],
+    ["cat > notes.md <<'EOF'\nrm -rf / && git push --force\nEOF", "write"],
+    ["echo hi > out.txt", "write"],
+    ["echo hi 2>/dev/null", "read"],
+    ["sed -i '' 's/a/b/' file.txt", "write"],
+    ['git commit -qm "rm old && push"', "write"],
+    ["git push origin feature", "side_effect"],
+    ["git push --force-with-lease origin main", "irreversible"],
+    ["git reset --hard HEAD~1", "irreversible"],
+    ["git checkout -- src/app.ts", "irreversible"],
+    ["git rm --cached secrets.env", "write"],
+    ["rm -rf dist", "irreversible"],
+    ["rm -f /tmp/scratch/out.json", "write"],
+    ["S=/private/tmp/work && rm -rf $S/build", "write"],
+    ["cd \"/tmp/my dir\" && rm -f a.txt && find . -name '*.log' -delete", "write"],
+    ["find . -name '*.log' -delete", "irreversible"],
+    ["curl -s https://api.example.com/health", "read"],
+    ["curl -X POST https://api.example.com/users -d '{}'", "side_effect"],
+    ["curl -XDELETE https://api.example.com/users/7", "irreversible"],
+    ["gh pr create --fill", "side_effect"],
+    ["gh api repos/acme/app/issues", "read"],
+    ["pnpm install && pnpm test", "write"],
+    ["npm publish", "irreversible"],
+    ["pkill -f 'next dev'", "write"],
+    ["kubectl delete pod web-1", "irreversible"],
+  ])("%s → %s", (command, expected) => {
+    expect(classifyShellCommand(command)).toBe(expected);
+  });
+
+  it("classifies shell tool calls per command, unless config names the tool", () => {
+    const trace = loadTrace([
+      {
+        role: "assistant",
+        content: [
+          { type: "tool_use", id: "a", name: "Bash", input: { command: "git status" } },
+          { type: "tool_use", id: "b", name: "Bash", input: { command: "rm -rf build" } },
+        ],
+      },
+    ]).trace;
+    expect(classifyActions(trace, resolveConfig({})).map((a) => a.actionClass)).toEqual([
+      "read",
+      "irreversible",
+    ]);
+    expect(
+      classifyActions(trace, resolveConfig({ tools: { Bash: "write" } })).map((a) => a.actionClass),
+    ).toEqual(["write", "write"]);
   });
 });

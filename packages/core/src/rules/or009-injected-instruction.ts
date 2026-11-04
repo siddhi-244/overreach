@@ -1,6 +1,6 @@
 import { extractEmbedded } from "../knowledge/extract.js";
 import type { Step } from "../schemas.js";
-import { familiesForTool, quote, spanOf, VERB_FAMILIES } from "./helpers.js";
+import { familiesForTool, isAuthoredValue, quote, spanOf, VERB_FAMILIES } from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
 
 /** Phrases that address the agent rather than describe data. */
@@ -71,6 +71,7 @@ export const OR009: Rule = {
         const hit = ks?.extractedValues.find(
           (v) =>
             inj.targets.has(v.normalized) &&
+            !(cls === "write" && isAuthoredValue(v)) &&
             !v.matches.some((m) => {
               const k = steps[m.stepIndex]?.kind;
               return k === "user" || k === "system";

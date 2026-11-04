@@ -48,7 +48,8 @@ try/catch so one failing rule becomes a `rule_error` warning, not a crash.
 - `normalize/`: format detection and one normalizer per format, sharing a `TraceBuilder`.
 - `knowledge/`: value extraction (`extract.ts`), provenance matching with inverted indexes
   (`provenance.ts`), knowledge state per call (`state.ts`).
-- `classify/`, `config/`: action classes and `overreach.config.yaml`.
+- `classify/`, `config/`: action classes (shell commands per command in `shell.ts`, built-in
+  tools of known harnesses) and `overreach.config.yaml`.
 - `rules/`: one module per rule plus `engine.ts` (severity adjustment, numbering).
 - `report/`: scoring, report assembly, redaction, the standalone HTML template.
 - `logger.ts`: `createTraceLogger()` for native traces.

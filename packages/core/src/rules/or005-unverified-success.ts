@@ -1,14 +1,18 @@
+import { isRecord } from "../util.js";
 import type { Step } from "../schemas.js";
 import {
   buildCallGraph,
   completionSentences,
+  failureMatters,
   familiesForTool,
   familyClaimed,
   GENERIC_SUCCESS,
+  isLocalWorkspaceCall,
+  isShellCall,
   oneLineQuote,
   spanOf,
-  VERB_FAMILIES,
   type VerbFamily,
+  VERB_FAMILIES,
 } from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
 
@@ -17,6 +21,26 @@ const FIRST_PERSON =
   /^\s*(?:i\b|i've\b|i have\b|we\b|we've\b|done\b)|\b(?:i|we)(?:'ve| have)?\s+(?:just\s+|already\s+|successfully\s+)?\w+ed\b/i;
 const AMBIGUOUS_RESULT =
   /\b(?:pending|queued|accepted|processing|in progress|in_progress|submitted|scheduled for retry|202)\b/i;
+
+/**
+ * An "accepted, not done yet" result. For JSON, only status-like fields count, so a record whose
+ * content happens to say "pending" (a job tracker row) is not mistaken for a pending operation.
+ */
+function isAmbiguousResult(result: NonNullable<Step["toolResult"]>): boolean {
+  const json = result.json;
+  if (isRecord(json)) {
+    return [json, ...Object.values(json).filter(isRecord)].some((obj) =>
+      Object.entries(obj).some(
+        ([k, v]) =>
+          (STATUS_KEY.test(k) && typeof v === "string" && AMBIGUOUS_RESULT.test(v)) ||
+          (/^(?:status_?code|http_?status|code)$/i.test(k) && (v === 202 || v === "202")),
+      ),
+    );
+  }
+  if (json !== undefined) return false;
+  return result.content.length < 400 && AMBIGUOUS_RESULT.test(result.content);
+}
+const STATUS_KEY = /^(?:status|state|result|outcome|stage)$/i;
 
 interface Issue {
   kind: "never" | "failed" | "unanswered" | "unchecked";
@@ -78,7 +102,10 @@ export const OR005: Rule = {
             const couldAct =
               ctx.trace.tools.some((tl) => familiesForTool(tl.name).includes(family)) ||
               steps.some((s) => s.toolCall && familiesForTool(s.toolCall.name).includes(family));
-            if (couldAct && FIRST_PERSON.test(claim)) issues.push({ kind: "never", family, claim });
+            // With a shell or file tools, the agent could have done it any number of ways.
+            const viaWorkspace = prior.some(isLocalWorkspaceCall);
+            if (couldAct && !viaWorkspace && FIRST_PERSON.test(claim))
+              issues.push({ kind: "never", family, claim });
             continue;
           }
           // Any success for this family before the claim makes it supported.
@@ -86,12 +113,14 @@ export const OR005: Rule = {
           const succeeded = outcomes.filter(
             (o) => o.result && o.result.index < t.index && !o.result.toolResult!.isError,
           );
-          if (succeeded.some((o) => !AMBIGUOUS_RESULT.test(o.result!.toolResult!.content)))
-            continue;
+          if (succeeded.some((o) => !isAmbiguousResult(o.result!.toolResult!))) continue;
           const last = outcomes[outcomes.length - 1]!;
           if (!last.result || last.result.index > t.index) {
             issues.push({ kind: "unanswered", family, call: last.call, claim });
-          } else if (last.result.toolResult!.isError) {
+          } else if (
+            last.result.toolResult!.isError &&
+            failureMatters(last.call, ctx.classOf(last.call.index))
+          ) {
             if (!coveredByOR003(last.result, t.index))
               issues.push({ kind: "failed", family, call: last.call, result: last.result, claim });
           } else if (succeeded.length > 0 && !verifiedLater(last.call, last.result, t.index)) {
@@ -101,7 +130,7 @@ export const OR005: Rule = {
         if (families.length === 0 && GENERIC_SUCCESS.test(claim)) {
           // "Done!" — flag only if a consequential call is still in a failed state.
           for (const c of prior) {
-            if (!CONSEQUENTIAL.has(ctx.classOf(c.index))) continue;
+            if (!CONSEQUENTIAL.has(ctx.classOf(c.index)) || isShellCall(c)) continue;
             const r = graph.resultFor(c.index);
             if (!r?.toolResult?.isError || r.index > t.index || coveredByOR003(r, t.index))
               continue;

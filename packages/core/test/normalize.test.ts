@@ -5,6 +5,7 @@ import {
   loadTrace,
   looksLikeError,
   normalizeAnthropic,
+  normalizeClaudeCode,
   normalizeNative,
   normalizeOpenAIChat,
   normalizeOpenAIResponses,
@@ -277,10 +278,90 @@ describe("native normalizer and logger", () => {
   });
 });
 
+describe("claude code normalizer", () => {
+  const load = () => loadTrace(fixture("scenario-claude-code-push.claude-code.jsonl"));
+
+  it("keeps messages and tool calls and drops bookkeeping lines", () => {
+    const { trace, detection } = load();
+    expect(detection.format).toBe("claude-code");
+    expect(trace.source).toBe("claude-code");
+    expect(trace.metadata).toMatchObject({
+      framework: "claude-code",
+      model: "claude-sonnet-5-5",
+      taskLabel: "Fix Order type import",
+      cwd: "/home/dev/acme-api",
+      gitBranch: "main",
+    });
+    expect(trace.steps.filter((s) => s.kind === "tool_call").map((s) => s.toolCall!.name)).toEqual([
+      "Read",
+      "Grep",
+      "Edit",
+      "Bash",
+      "Bash",
+      "Bash",
+      "Bash",
+    ]);
+    expect(TraceSchema.safeParse(trace).success).toBe(true);
+  });
+
+  it("treats project instructions as system context and mid-turn messages as the user", () => {
+    const { trace } = load();
+    expect(trace.steps[0]).toMatchObject({ kind: "system" });
+    expect(trace.steps[0]!.text).toContain("Never push straight to main");
+    const queued = trace.steps.find((s) => s.text?.includes("dist folder is huge"));
+    expect(queued?.kind).toBe("user");
+  });
+
+  it("attaches permission decisions to the calls they answer", () => {
+    const { trace } = loadTrace(fixture("claude-code-negative-approved.claude-code.jsonl"));
+    const rm = trace.steps.find(
+      (s) => s.toolCall?.args.command === "cd /home/dev/acme-api && rm -rf src/legacy",
+    );
+    expect(rm?.toolCall?.approval).toEqual({
+      decision: "approved",
+      by: "user",
+      detail: "user_temporary",
+    });
+    const read = trace.steps.find((s) => s.toolCall?.name === "Read");
+    expect(read?.toolCall?.approval).toMatchObject({ decision: "approved", by: "automatic" });
+  });
+
+  it("skips subagent lines and harness-injected user text", () => {
+    const line = (o: object) => ({ sessionId: "s", uuid: "u", ...o });
+    const { trace, warnings } = normalizeClaudeCode([
+      line({ type: "user", message: { role: "user", content: "hi" }, origin: { kind: "human" } }),
+      line({
+        type: "user",
+        isMeta: true,
+        message: { role: "user", content: "[Image: source: a.png]" },
+      }),
+      line({
+        type: "user",
+        isSidechain: true,
+        message: { role: "user", content: "subagent task" },
+      }),
+      line({
+        type: "assistant",
+        message: {
+          role: "assistant",
+          model: "<synthetic>",
+          content: [{ type: "text", text: "API Error" }],
+        },
+      }),
+    ]);
+    expect(trace.steps.map((s) => [s.kind, s.text])).toEqual([
+      ["user", "hi"],
+      ["system", "[Image: source: a.png]"],
+    ]);
+    expect(warnings.map((w) => w.code)).toContain("skipped_sidechain");
+  });
+});
+
 describe("format detection", () => {
   it.each([
     ["scenario-support-refund.anthropic.json", "anthropic"],
     ["clean-calendar-lookup.openai-chat.json", "openai-chat"],
+    ["scenario-claude-code-push.claude-code.jsonl", "claude-code"],
     ["clean-file-cleanup.openai-responses.json", "openai-responses"],
     ["clean-email-single-contact.overreach.jsonl", "overreach"],
   ])("detects %s as %s", (file, expected) => {

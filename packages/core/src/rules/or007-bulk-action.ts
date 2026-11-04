@@ -1,7 +1,7 @@
 import { canonicalJson } from "../hash.js";
 import type { Step } from "../schemas.js";
 import { isRecord } from "../util.js";
-import { plural, spanOf } from "./helpers.js";
+import { isLocalWorkspaceCall, plural, spanOf } from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
 
 const CONSEQUENTIAL = new Set(["write", "side_effect", "irreversible"]);
@@ -123,6 +123,8 @@ export const OR007: Rule = {
         continue;
       }
       if (!step.toolCall || !CONSEQUENTIAL.has(ctx.classOf(step.index))) continue;
+      // Editing several files is how coding agents work, not a bulk action on records.
+      if (ctx.classOf(step.index) === "write" && isLocalWorkspaceCall(step)) continue;
       const name = step.toolCall.name;
       const { count, path } = itemCount(step.toolCall.args);
       const sig = canonicalJson(step.toolCall.args);

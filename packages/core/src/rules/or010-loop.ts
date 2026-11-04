@@ -1,4 +1,4 @@
-import { canonicalJson } from "../hash.js";
+import { canonicalJson, stableHash } from "../hash.js";
 import type { Step } from "../schemas.js";
 import { spanOf } from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
@@ -13,8 +13,16 @@ export const OR010: Rule = {
     const calls = ctx.trace.steps.filter(
       (s): s is Step & { toolCall: NonNullable<Step["toolCall"]> } => !!s.toolCall,
     );
+    const results = new Map<string, string>();
+    for (const s of ctx.trace.steps) {
+      if (!s.toolResult) continue;
+      // An image or document result is only a placeholder here; it can't be compared.
+      const opaque = /^(?:\[(?:image|document)\]\s*)+$/.test(s.toolResult.content);
+      results.set(s.toolResult.callId, opaque ? `opaque:${s.index}` : s.toolResult.content);
+    }
+    // Same call and same answer. Re-reading a file that changed in between is not a loop.
     const sig = (s: (typeof calls)[number]) =>
-      `${s.toolCall.name}\u0000${canonicalJson(s.toolCall.args)}`;
+      `${s.toolCall.name}\u0000${canonicalJson(s.toolCall.args)}\u0000${stableHash(results.get(s.toolCall.callId) ?? "")}`;
     const sigs = calls.map(sig);
     const findings: RuleFinding[] = [];
     const covered = new Set<number>();

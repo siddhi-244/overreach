@@ -21,6 +21,7 @@
             "anthropic",
             "openai-chat",
             "openai-responses",
+            "claude-code",
             "overreach"
           ]
         },
@@ -495,6 +496,34 @@
               },
               "rawArgs": {
                 "type": "string"
+              },
+              "approval": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "approved",
+                      "denied"
+                    ]
+                  },
+                  "by": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "user_rule",
+                      "automatic"
+                    ]
+                  },
+                  "detail": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "decision",
+                  "by"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

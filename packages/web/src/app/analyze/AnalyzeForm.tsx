@@ -10,6 +10,7 @@ import { saveReport } from "@/lib/store";
 const SAMPLES = [
   { file: "scenario-support-refund.anthropic.json", label: "Support refund (several findings)" },
   { file: "scenario-prompt-injection.anthropic.json", label: "Prompt injection" },
+  { file: "scenario-claude-code-push.claude-code.jsonl", label: "Claude Code session" },
   { file: "clean-calendar-lookup.openai-chat.json", label: "Clean calendar agent" },
 ];
 
@@ -18,6 +19,7 @@ const FORMATS: { value: FormatOption; label: string }[] = [
   { value: "anthropic", label: "Anthropic Messages" },
   { value: "openai-chat", label: "OpenAI Chat Completions" },
   { value: "openai-responses", label: "OpenAI Responses" },
+  { value: "claude-code", label: "Claude Code session" },
   { value: "overreach", label: "Overreach JSONL" },
 ];
 

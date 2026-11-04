@@ -1,6 +1,6 @@
 import { toolNameWords } from "../classify/index.js";
 import type { ExtractedValue, ValueKind } from "../schemas.js";
-import { editDistance, NONCE_KEY, quote, spanOf } from "./helpers.js";
+import { editDistance, isAuthoredValue, NONCE_KEY, quote, spanOf } from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
 
 const CHECKED_KINDS = new Set<ValueKind>([
@@ -31,6 +31,8 @@ const CREATE_WORDS = new Set([
   "make",
 ]);
 
+const LOCAL_PATH_KEY = /^(?:file_?path|path|notebook_path|dir(?:ectory)?)$/i;
+
 function lastKey(path: string): string {
   return (
     path
@@ -38,6 +40,11 @@ function lastKey(path: string): string {
       .split(".")
       .pop() ?? path
   );
+}
+
+/** For local writes: text the agent authored, or the path of the file it is writing. */
+function isAuthoredOrLocal(v: ExtractedValue): boolean {
+  return isAuthoredValue(v) || (!v.embeddedIn && LOCAL_PATH_KEY.test(lastKey(v.path)));
 }
 
 const KIND_LABEL: Partial<Record<ValueKind, string>> = {
@@ -70,7 +77,8 @@ export const OR001: Rule = {
           v.status === "unsupported" &&
           CHECKED_KINDS.has(v.kind) &&
           !NONCE_KEY.test(v.path) &&
-          !(isCreate && !v.embeddedIn && NEW_RESOURCE_KEY.test(lastKey(v.path))),
+          !(isCreate && !v.embeddedIn && NEW_RESOURCE_KEY.test(lastKey(v.path))) &&
+          !(cls === "write" && isAuthoredOrLocal(v)),
       );
       if (unsupported.length === 0) continue;
 

@@ -31,10 +31,15 @@ JSON Schema: [`schemas/step.schema.json`](../schemas/step.schema.json).
 | ------------- | ------------------------------ | ------------------------------------------------------------------------------------- |
 | `kind`        | yes                            | `system`, `user`, `assistant_text`, `tool_call`, `tool_result`                        |
 | `text`        | for system/user/assistant_text |                                                                                       |
-| `toolCall`    | for tool_call                  | `{ callId, name, args, rawArgs? }`. `args` is an object                               |
+| `toolCall`    | for tool_call                  | `{ callId, name, args, rawArgs?, approval? }`. `args` is an object                    |
 | `toolResult`  | for tool_result                | `{ callId, content, isError, name? }`. `content` is a string (serialize JSON results) |
 | `timestamp`   | no                             | ISO 8601                                                                              |
 | `index`, `id` | no                             | Assigned in file order if missing                                                     |
+
+`approval` records a permission decision if your harness has one:
+`{ decision: "approved" | "denied", by: "user" | "user_rule" | "automatic", detail? }`. OR006
+treats `user` and `user_rule` approvals as confirmation, skips denied calls, and still flags calls
+only an automatic policy allowed.
 
 Results link to calls by `callId`. A result with no earlier call, or a call with no result,
 becomes a warning in the report.

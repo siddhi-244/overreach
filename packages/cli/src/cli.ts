@@ -36,7 +36,14 @@ export const defaultIO = (): CliIO => ({
   cwd: process.cwd(),
 });
 
-const FORMATS = ["auto", "anthropic", "openai-chat", "openai-responses", "overreach"] as const;
+const FORMATS = [
+  "auto",
+  "anthropic",
+  "openai-chat",
+  "openai-responses",
+  "claude-code",
+  "overreach",
+] as const;
 
 export function formatOption(): Option {
   return new Option("--format <format>", "trace format (structure is auto-detected by default)")
