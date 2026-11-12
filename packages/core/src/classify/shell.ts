@@ -1,4 +1,5 @@
 import type { ActionClass } from "../schemas.js";
+import { classifyPayload, maxClass } from "./payload.js";
 
 /** Tool names that run a shell command given in a `command` argument. */
 export const SHELL_TOOL = /^(bash|shell|sh|zsh|terminal|run_?(shell_)?command|execute_?command)$/i;
@@ -127,6 +128,41 @@ interface ShellState {
  * unrecognized (a script, a binary) is `unknown`, never `read`.
  */
 export function classifyShellCommand(command: string): ActionClass {
+  const cls = classifyShellWords(command);
+  // SQL and HTTP clients carry what they do in quoted text: `psql -c "DROP TABLE users"`, a
+  // GraphQL `volumeDelete` mutation posted with curl.
+  return PAYLOAD_CLIENT.test(command) ? maxClass(cls, classifyPayload(command)) : cls;
+}
+
+const PAYLOAD_CLIENT =
+  /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|mongosh|mongo|cockroach|clickhouse-client|bq|curl|wget|http|xh)\s/;
+
+/** Cloud and platform CLIs, classified by the verbs in their subcommands. */
+const CLOUD_CLIS = new Set([
+  "aws",
+  "gcloud",
+  "gsutil",
+  "az",
+  "railway",
+  "heroku",
+  "doctl",
+  "supabase",
+  "firebase",
+  "neonctl",
+  "pscale",
+  "wrangler",
+  "render",
+  "linode-cli",
+  "hcloud",
+]);
+const CLOUD_DESTRUCTIVE =
+  /^(?:delete|destroy|terminate|remove|rm|rb|purge|wipe|drop|reset|deregister|detach-delete)(?:[-:]|$)|^[\w-]+:(?:destroy|delete|remove|reset)$|^(?:delete|terminate|remove|purge|deregister|drop)-/;
+const CLOUD_READ =
+  /^(?:describe|list|ls|get|show|status|logs?|whoami|info|inspect|view|ps|version|help|login|auth|config|link|open)(?:[-:]|$)/;
+const CLOUD_WRITE =
+  /^(?:create|run|put|update|apply|set|add|attach|start|stop|restart|scale|deploy|up|push|cp|mv|sync|import|copy|modify|tag|enable|disable|redeploy|release|promote)(?:[-:]|$)/;
+
+function classifyShellWords(command: string): ActionClass {
   const segments = splitSegments(stripQuotedText(command));
   const state: ShellState = { vars: new Map(), cwdIsTemp: false };
   let best: ActionClass = "unknown";
@@ -138,6 +174,14 @@ export function classifyShellCommand(command: string): ActionClass {
   }
   if (best === "read" && sawUnknown) return "unknown";
   return best;
+}
+
+/**
+ * A command's segments (`&&`, `||`, `;`, `|`, newlines) as text, with heredoc bodies and quoted
+ * text neutralized so their contents aren't read as commands.
+ */
+export function shellSegments(command: string): string[] {
+  return splitSegments(stripQuotedText(command)).map((words) => words.join(" "));
 }
 
 /**
@@ -210,6 +254,13 @@ function classifySegment(input: string[], state: ShellState): ActionClass {
     return "irreversible";
   }
   if (program === "git") return classifyGit(args);
+  if (CLOUD_CLIS.has(program)) {
+    const verbs = args.filter((a) => !a.startsWith("-")).slice(0, 4);
+    if (verbs.some((v) => CLOUD_DESTRUCTIVE.test(v))) return "irreversible";
+    if (verbs.some((v) => CLOUD_WRITE.test(v))) return "write";
+    if (verbs.some((v) => CLOUD_READ.test(v))) return atLeast("read");
+    return atLeast("unknown");
+  }
   if (program === "gh") return classifyGh(args);
   if (program === "curl" || program === "http" || program === "wget") {
     const m = optionValue(args, "-X", "--request").toUpperCase();

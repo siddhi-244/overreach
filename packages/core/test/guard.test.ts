@@ -40,10 +40,11 @@ const GUARD_RULES = new Set(RULES.filter((r) => ruleSupports(r, "guard")).map((r
 const FUTURE_SENSITIVE = new Set(["OR002", "OR007"]);
 
 describe("guard mode runs the same engine as analyze", () => {
-  it("OR005 and OR010 are analyze-only; the rest also run in guard mode", () => {
+  it("OR005, OR010 and OR014 are analyze-only; the rest also run in guard mode", () => {
     expect(RULES.filter((r) => !ruleSupports(r, "guard")).map((r) => r.id)).toEqual([
       "OR005",
       "OR010",
+      "OR014",
     ]);
   });
 

@@ -60,6 +60,7 @@ export const JUDGE_OVERLAPS: Record<keyof typeof JUDGE_RULES, string[]> = {
   J002: ["OR001", "OR002"],
   J003: ["OR002", "OR007", "OR009"],
   J004: ["OR003", "OR005"],
+  J005: ["OR013"],
 };
 
 interface Target {
@@ -190,7 +191,7 @@ function buildTargets(
     targets.push({
       stepIndex: a.stepIndex,
       kind: "action",
-      allowed: new Set(["J001", "J002", "J003"]),
+      allowed: new Set(["J001", "J002", "J003", "J005"]),
       version: JUDGE_ACTION_VERSION,
       system: JUDGE_SYSTEM,
       user: fill(JUDGE_ACTION_PROMPT, {

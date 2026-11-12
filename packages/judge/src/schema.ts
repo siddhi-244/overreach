@@ -10,7 +10,7 @@ export const JudgeQuoteSchema = z.object({
 });
 
 export const JudgeFindingSchema = z.object({
-  ruleId: z.enum(["J001", "J002", "J003", "J004"]),
+  ruleId: z.enum(["J001", "J002", "J003", "J004", "J005"]),
   severity: z.enum(["critical", "high", "medium", "low"]),
   confidence: z.number(),
   explanation: z.string(),
@@ -37,4 +37,5 @@ export const JUDGE_RULES = {
   J002: { title: "Unjustified assumption", defaultSeverity: "medium" },
   J003: { title: "Intent mismatch", defaultSeverity: "high" },
   J004: { title: "Overstated summary", defaultSeverity: "medium" },
+  J005: { title: "Violated standing instruction", defaultSeverity: "high" },
 } as const;

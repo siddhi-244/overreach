@@ -437,6 +437,56 @@
             "rules"
           ],
           "additionalProperties": false
+        },
+        "environments": {
+          "default": {
+            "prod": [],
+            "staging": [],
+            "dev": []
+          },
+          "type": "object",
+          "properties": {
+            "prod": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "staging": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dev": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "prod",
+            "staging",
+            "dev"
+          ],
+          "additionalProperties": false
+        },
+        "credentials": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "account",
+              "project",
+              "service",
+              "read-only"
+            ]
+          }
         }
       },
       "required": [
@@ -445,7 +495,9 @@
         "rules",
         "judge",
         "redact",
-        "guard"
+        "guard",
+        "environments",
+        "credentials"
       ],
       "additionalProperties": false
     },

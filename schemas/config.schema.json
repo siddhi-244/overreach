@@ -154,6 +154,45 @@
         }
       },
       "additionalProperties": false
+    },
+    "environments": {
+      "type": "object",
+      "properties": {
+        "prod": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "staging": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dev": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "credentials": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "account",
+          "project",
+          "service",
+          "read-only"
+        ]
+      }
     }
   },
   "additionalProperties": false

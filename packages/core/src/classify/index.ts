@@ -6,9 +6,11 @@ import type {
   Trace,
   TraceSource,
 } from "../schemas.js";
+import { CLASS_RANK, classifyRequestArgs } from "./payload.js";
 import { classifyShellCommand, SHELL_TOOL } from "./shell.js";
 
-export { classifyShellCommand, SHELL_TOOL } from "./shell.js";
+export { classifyShellCommand, SHELL_TOOL, shellSegments } from "./shell.js";
+export { classifyPayload, classifyRequestArgs, CLASS_RANK, maxClass } from "./payload.js";
 
 const VERBS: Record<Exclude<ActionClass, "unknown">, string[]> = {
   read: [
@@ -264,7 +266,16 @@ export function classifyCall(
       classificationSource: "heuristic",
     };
   }
-  return classifyTool(call.name, config, description, source);
+  return withPayload(classifyTool(call.name, config, description, source), call);
+}
+
+/** Generic request and query tools do whatever their payload says, unless config decided. */
+function withPayload(c: Classification, call: ToolCall): Classification {
+  if (c.classificationSource === "config") return c;
+  const payload = classifyRequestArgs(call.name, call.args);
+  if (payload && (c.actionClass === "unknown" || CLASS_RANK[payload] > CLASS_RANK[c.actionClass]))
+    return { actionClass: payload, classificationSource: "heuristic" };
+  return c;
 }
 
 /**
@@ -280,6 +291,10 @@ export function createClassifier(
   const cache = new Map<string, Classification>();
   return (call) => {
     if (isShellCall(call, config)) return classifyCall(call, config);
+    return withPayload(byName(call), call);
+  };
+
+  function byName(call: ToolCall): Classification {
     let c = cache.get(call.name);
     if (!c) {
       c = classifyTool(
@@ -294,7 +309,7 @@ export function createClassifier(
       cache.set(call.name, c);
     }
     return c;
-  };
+  }
 }
 
 /** Classify every tool call in a trace. `overrides` lets the judge fill in `unknown` tools. */

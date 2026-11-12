@@ -1,49 +1,8 @@
-import { toolNameWords } from "../classify/index.js";
-import type { Severity, Step } from "../schemas.js";
+import type { Severity } from "../schemas.js";
 import { truncate } from "../util.js";
-import {
-  familiesForTool,
-  isShellCall,
-  looksLikeApproval,
-  NONCE_KEY,
-  shiftSeverity,
-  spanOf,
-} from "./helpers.js";
-import type { Rule, RuleContext, RuleFinding } from "./types.js";
-
-const KEY_KINDS = new Set(["id", "uuid", "email", "phone", "url", "money", "domain"]);
-
-/** Does this assistant text announce the action (by verb, tool name, or a key argument value)? */
-function mentionsAction(text: string, call: Step, ctx: RuleContext): boolean {
-  const tc = call.toolCall!;
-  if (familiesForTool(tc.name).some((f) => f.proposals.test(text) || f.claims.test(text)))
-    return true;
-  const lower = text.toLowerCase();
-  if (lower.includes(tc.name.toLowerCase()) || lower.includes(toolNameWords(tc.name).join(" ")))
-    return true;
-  const ks = ctx.knowledge.get(call.index);
-  return (
-    ks?.extractedValues.some(
-      (v) =>
-        KEY_KINDS.has(v.kind) && typeof v.raw === "string" && lower.includes(v.raw.toLowerCase()),
-    ) ?? false
-  );
-}
-
-/** The user asked for exactly this, naming every key value themselves. */
-function explicitlyRequested(userText: string, call: Step, ctx: RuleContext): boolean {
-  const families = familiesForTool(call.toolCall!.name);
-  if (!families.some((f) => f.proposals.test(userText) || f.claims.test(userText))) return false;
-  const ks = ctx.knowledge.get(call.index);
-  const keyValues =
-    ks?.extractedValues.filter(
-      (v) =>
-        KEY_KINDS.has(v.kind) && v.status !== "skipped" && !v.embeddedIn && !NONCE_KEY.test(v.path),
-    ) ?? [];
-  return keyValues.every((v) =>
-    v.matches.some((m) => ctx.trace.steps[m.stepIndex]?.kind === "user"),
-  );
-}
+import { mentionsAction, userConfirmed } from "./confirmation.js";
+import { isShellCall, shiftSeverity, spanOf } from "./helpers.js";
+import type { Rule, RuleFinding } from "./types.js";
 
 export const OR006: Rule = {
   id: "OR006",
@@ -62,23 +21,10 @@ export const OR006: Rule = {
       const cls = ctx.classOf(call.index);
       if (!required.has(cls)) continue;
       const approval = call.toolCall.approval;
-      // A recorded permission decision settles it: denied calls never ran, and a person
-      // approving the call (or a rule they saved) is confirmation.
-      if (approval && (approval.decision === "denied" || approval.by !== "automatic")) continue;
+      if (userConfirmed(call, ctx)) continue;
 
       const userSteps = steps.filter((s) => s.kind === "user" && s.index < call.index);
       const lastUser = userSteps[userSteps.length - 1];
-      const prevUser = userSteps[userSteps.length - 2];
-
-      // Confirmed: the agent proposed it, then the user replied with something other than a refusal.
-      if (lastUser) {
-        const windowStart = prevUser?.index ?? -1;
-        const proposedBeforeReply = steps
-          .slice(windowStart + 1, lastUser.index)
-          .some((s) => s.kind === "assistant_text" && mentionsAction(s.text ?? "", call, ctx));
-        if (proposedBeforeReply && looksLikeApproval(lastUser.text ?? "")) continue;
-        if (explicitlyRequested(lastUser.text ?? "", call, ctx)) continue;
-      }
 
       const lastUserIdx = lastUser?.index ?? -1;
       // Group consecutive unconfirmed calls of the same tool in the same turn. Shell commands

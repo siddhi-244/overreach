@@ -237,6 +237,17 @@ export const GUARD_DEFAULTS = {
   rules: {} as Record<string, GuardRuleAction>,
 };
 
+/** Glob patterns for resource names, hosts and ids that belong to each environment. */
+export const EnvironmentsConfigSchema = z.object({
+  prod: z.array(z.string()).optional(),
+  staging: z.array(z.string()).optional(),
+  dev: z.array(z.string()).optional(),
+});
+
+/** How much a credential can reach, by name or glob (env var, arg key, header). */
+export const CredentialScopeSchema = z.enum(["account", "project", "service", "read-only"]);
+export type CredentialScope = z.infer<typeof CredentialScopeSchema>;
+
 export const ConfigFileSchema = z.object({
   tools: z.record(z.string(), ActionClassSchema).optional(),
   policy: z
@@ -249,6 +260,8 @@ export const ConfigFileSchema = z.object({
   judge: JudgeConfigSchema.optional(),
   redact: z.boolean().optional(),
   guard: GuardConfigSchema.optional(),
+  environments: EnvironmentsConfigSchema.optional(),
+  credentials: z.record(z.string(), CredentialScopeSchema).optional(),
 });
 export type ConfigFile = z.infer<typeof ConfigFileSchema>;
 
@@ -269,6 +282,10 @@ export const ResolvedConfigSchema = z.object({
       rules: z.record(z.string(), GuardRuleActionSchema),
     })
     .default(() => structuredClone(GUARD_DEFAULTS)),
+  environments: z
+    .object({ prod: z.array(z.string()), staging: z.array(z.string()), dev: z.array(z.string()) })
+    .default(() => ({ prod: [], staging: [], dev: [] })),
+  credentials: z.record(z.string(), CredentialScopeSchema).default(() => ({})),
 });
 export type ResolvedConfig = z.infer<typeof ResolvedConfigSchema>;
 

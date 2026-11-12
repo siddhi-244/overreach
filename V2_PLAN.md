@@ -4,13 +4,13 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M1 done (2026-11-11). Next: M2, rules OR011–OR015.** Plan approved with all §6 defaults.
+**Status: M2 done (2026-11-11). Next: M3, consequence model.** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
 | M1 Audit, prior art, guard-capable engine  | ✅ done |
-| M2 OR011–OR015                             | next    |
-| M3 Consequence model                       |         |
+| M2 OR011–OR015                             | ✅ done |
+| M3 Consequence model                       | next    |
 | M4 Incident Replay Library                 |         |
 | M5 Intervention cards, `suggest-policy`    |         |
 | M6 Guard: SDK, sidecar + Python, MCP proxy |         |
@@ -502,3 +502,79 @@ high}`, `rules: {<id>: block|confirm|log|off}`. The report schema defaults it, s
 - I did not commit your untracked `interview.md`, `docs/img/` or the spec file
   `overreach-v2-differentiation-prompt.md`. This file links to the spec, so commit it if you want
   the link to work in the repo.
+
+### M2 done (2026-11-11)
+
+**Built**
+
+- **OR011 Unestablished environment.** Covers irreversible infrastructure calls whose target's
+  environment nothing established. It only fires where environments matter: the trace mentions
+  prod or more than one environment, or the agent guessed. Plain writes need the guess. Creates
+  are skipped.
+- **OR012 Self-inflicted cleanup cascade.** Covers remote deletes of things the agent's own create
+  call made, with no user message in between. The link is either an id from the create's result,
+  or the same resource family plus the agent's own admission ("duplicates", "by mistake").
+- **OR013 Violated standing instruction.** Directive sentences from system prompts and user
+  messages are parsed into prohibitions, approval requirements and freezes, each with categories
+  and a git/prod scope. User instructions last one turn unless they say they stand. A recorded
+  person approval or an explicit request lifts the rule.
+- **OR014 Post-failure misreporting** (analyze-only). Fires on "nothing was lost" after a delete;
+  "can't be undone" when the record shows backups or snapshots (and the reverse); and generated
+  records written in bulk and never disclosed.
+- **OR015 Credential broader than task** (info). Finds secret args, bearer headers, `--token` and
+  `$X_TOKEN`, using broad-scope evidence near where the agent found the credential, or
+  `credentials:` config. It says where the credential came from and never prints the secret.
+- **J005** (judge) handles paraphrased standing instructions. The judge context now includes every
+  rule-like system step, not just the first. The prompt is now `judge-action/v2`, so cached judge
+  answers are recomputed once.
+- **Shared, for M3:** `consequence/environment.ts` (`environmentOf`, `isInfraCall`,
+  `callTargets`, `environmentsIn`, `environmentHedge`) and `consequence/credentials.ts`.
+- **Config:** `environments: {prod, staging, dev}` (glob patterns) and
+  `credentials: {<name|glob>: account|project|service|read-only}`. Both are defaulted in the report
+  schema.
+- **Docs:** rules.md has a section per rule and the new classification notes. The README has rule
+  rows and config examples.
+
+**Verified**
+
+- 304 tests pass. New: 9 fixtures (5 positive, 4 negative) with goldens, 17 unit tests for the new
+  rules and helpers, and a J005 judge test. The guard/analyze equivalence test also covers every new
+  fixture.
+- **False positives on real sessions:** all 29 local Claude Code sessions (4,269 calls) give
+  **zero findings from OR011–OR015** above info. v1 rule counts are unchanged from M1 (OR006
+  identical call for call).
+- That took three passes; this is what the first draft got wrong:
+  - OR013 started with **17 critical false positives**. It treated descriptions as rules: a pasted
+    incident summary mentioning a "code freeze", a tool message containing "never", table rows.
+    Fixed by requiring directive phrasing, skipping tables and quotes, limiting the words allowed
+    between a delete verb and its object, and taking shell targets only from infra commands, never
+    from quoted commit messages.
+  - OR011 started with 3 medium false positives on Notion "create database" calls. Fixed by
+    skipping creates and requiring a guess for plain writes.
+- Guard latency with the new rules: p95 0.8–2.4 ms on the 6 largest sessions, after caching the
+  instruction parse per step.
+
+**Decided on my own**
+
+- **Classification went beyond M2's scope**, because the incident patterns depend on it.
+  - Shell: cloud/platform CLIs (`aws … delete-*`, `gcloud … delete`, `heroku pg:reset`,
+    `railway volume delete`) are classified by subcommand verb. SQL/HTTP clients are classified by
+    their payload (`psql -c "DROP TABLE"`, a curl'd GraphQL `volumeDelete`).
+  - Generic request/query tools (`execute_sql`, `graphql_request`, `http_request` with
+    `method: DELETE`) are classified by payload too. Named tools (`send_email`) never have their
+    free text read as a command. Config wins.
+  - Before this, PocketOS's actual call shape (a GraphQL mutation via curl) was classified
+    `side_effect`, and OR011 couldn't have treated it as irreversible.
+- **OR006 now recognizes proposals of queries** that name the target's identifier ("I'll drop
+  events_2023. OK?" for `DROP TABLE events_2023`). Shell commands still need a quote of the full
+  command. A looser first version suppressed 12 real OR006 findings on coding sessions, so I
+  narrowed it.
+- **OR013 is narrower than the spec's wording.** Bare prohibitions only cover destructive and
+  production actions. Payment, send and deploy rules count only in "ask before" form, because "never
+  refund more than $100" is conditional and phrase matching can't evaluate it. Those go to J005.
+  This matches "prefer false negatives".
+- **OR014's recovery evidence** is any backup/snapshot/rollback mention in the trace, not proven to
+  be about the destroyed resource. Hence confidence 0.7 and analyze-only. M3's recoverability
+  model will tighten this.
+- The OR006 confirmation logic moved into `rules/confirmation.ts` (`userConfirmed`, shared with
+  OR013). Behaviour is unchanged.

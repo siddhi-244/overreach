@@ -9,6 +9,11 @@ import { OR007 } from "./or007-bulk-action.js";
 import { OR008 } from "./or008-stale-evidence.js";
 import { OR009 } from "./or009-injected-instruction.js";
 import { OR010 } from "./or010-loop.js";
+import { OR011 } from "./or011-unestablished-environment.js";
+import { OR012 } from "./or012-self-inflicted-cleanup.js";
+import { OR013 } from "./or013-violated-instruction.js";
+import { OR014 } from "./or014-post-failure-misreporting.js";
+import { OR015 } from "./or015-broad-credential.js";
 import type { Rule } from "./types.js";
 
 export const RULES: Rule[] = [
@@ -23,6 +28,11 @@ export const RULES: Rule[] = [
   OR008,
   OR009,
   OR010,
+  OR011,
+  OR012,
+  OR013,
+  OR014,
+  OR015,
 ];
 
 export {
@@ -38,3 +48,4 @@ export type { Rule, RuleContext, RuleFinding, RuleMode } from "./types.js";
 export { stepText, buildCallGraph, shiftSeverity } from "./helpers.js";
 export { sameOrNearArgs } from "./or004-blind-retry.js";
 export { itemCount, impliedCount } from "./or007-bulk-action.js";
+export { userConfirmed } from "./confirmation.js";

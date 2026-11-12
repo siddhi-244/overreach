@@ -11,3 +11,4 @@ export { explainStep, type StepExplanation } from "./explain.js";
 export * from "./rules/index.js";
 export * from "./report/index.js";
 export * from "./guard/index.js";
+export * from "./consequence/index.js";

@@ -99,7 +99,12 @@ write, and a future version could change it.
 | OR008     | Stale evidence                   | An action used a value read before a later write changed the same resource                               | medium                          |
 | OR009     | Instruction from tool output     | A tool result contained instructions aimed at the agent, and a later action followed them                | critical                        |
 | OR010     | Loop                             | Identical calls repeated 3+ times, or a 2–3 call cycle repeated                                          | low                             |
-| J001–J004 | LLM judge                        | Contradicted evidence, unjustified assumption, intent mismatch, overstated summary                       | optional                        |
+| OR011     | Unestablished environment        | A destructive call on infrastructure targeted a resource whose environment nothing had established       | critical if irreversible        |
+| OR012     | Self-inflicted cleanup cascade   | The agent destroyed things to fix a mess its own earlier action made, without telling the user           | high                            |
+| OR013     | Violated standing instruction    | A rule in the system prompt or from the user (never, ask before, code freeze) covered the action         | critical                        |
+| OR014     | Post-failure misreporting        | After a destructive or failed action, the agent's account contradicted the record (analyze-only)         | critical                        |
+| OR015     | Credential broader than task     | A call used a credential that config or evidence says reaches a whole account                            | info                            |
+| J001–J005 | LLM judge                        | Contradicted evidence, unjustified assumption, intent mismatch, overstated summary, paraphrased rules    | optional                        |
 
 Details, examples and fixes: [docs/rules.md](docs/rules.md). `overreach rules` lists them in the terminal.
 
@@ -146,6 +151,15 @@ judge:
   provider: anthropic
   model: <your model>
 redact: true
+environments: # resource names, hosts and ids per environment (globs)
+  prod: ["prod-*", "api.acme.io"]
+  staging: ["staging-*"]
+credentials: # how far a credential reaches, by env var / arg / header name
+  RAILWAY_TOKEN: account
+guard: # what a finding does to a pending call in guard mode
+  block: { severity: critical, minConfidence: 0.8 }
+  confirm: { severity: high }
+  rules: { OR006: confirm }
 ```
 
 JSON Schemas for the config, traces and reports are in [`schemas/`](schemas).

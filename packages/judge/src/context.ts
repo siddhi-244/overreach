@@ -37,6 +37,9 @@ export function userTask(trace: Trace, beforeStep: number): string {
   return users.map((s) => renderStep(s, 2_000)).join("\n\n");
 }
 
+const RULE_LIKE =
+  /\b(?:never|do not|don't|must not|ask (?:me |the user )?before|without (?:asking|approval|permission)|freeze|read[- ]only|unless)\b/i;
+
 /**
  * Pick the steps to show for an action: the most recent N, every step with a provenance match
  * for the action's arguments, and the system prompt — then trim to the budget, dropping the
@@ -54,6 +57,8 @@ export function selectSteps(
     for (const m of v.matches) must.add(m.stepIndex);
   const system = prior.find((s) => s.kind === "system");
   if (system) must.add(system.index);
+  // Every instruction-like system step (project rules, freezes), so J005 can see the rule.
+  for (const s of prior) if (s.kind === "system" && RULE_LIKE.test(s.text ?? "")) must.add(s.index);
   const recent = prior.slice(-budget.recentSteps).map((s) => s.index);
 
   const chosen = prior.filter((s) => must.has(s.index) || recent.includes(s.index));
