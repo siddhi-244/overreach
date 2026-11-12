@@ -267,35 +267,47 @@ export function classifyCall(
   return classifyTool(call.name, config, description, source);
 }
 
+/**
+ * A classifier for the calls of one trace or guard session: tool classes are cached per name,
+ * shell calls are classified per command. `overrides` lets the judge fill in `unknown` tools.
+ */
+export function createClassifier(
+  config: ResolvedConfig,
+  tools: Trace["tools"],
+  source?: TraceSource,
+  overrides: Map<string, ActionClass> = new Map(),
+): (call: ToolCall) => Classification {
+  const cache = new Map<string, Classification>();
+  return (call) => {
+    if (isShellCall(call, config)) return classifyCall(call, config);
+    let c = cache.get(call.name);
+    if (!c) {
+      c = classifyTool(
+        call.name,
+        config,
+        tools.find((t) => t.name === call.name)?.description,
+        source,
+      );
+      const judged = overrides.get(call.name);
+      if (c.actionClass === "unknown" && judged)
+        c = { actionClass: judged, classificationSource: "judge" };
+      cache.set(call.name, c);
+    }
+    return c;
+  };
+}
+
 /** Classify every tool call in a trace. `overrides` lets the judge fill in `unknown` tools. */
 export function classifyActions(
   trace: Trace,
   config: ResolvedConfig,
   overrides: Map<string, ActionClass> = new Map(),
 ): ActionRecord[] {
-  const cache = new Map<string, Classification>();
+  const classify = createClassifier(config, trace.tools, trace.source, overrides);
   const out: ActionRecord[] = [];
   for (const step of trace.steps) {
     if (!step.toolCall) continue;
-    const name = step.toolCall.name;
-    if (isShellCall(step.toolCall, config)) {
-      out.push({ stepIndex: step.index, toolName: name, ...classifyCall(step.toolCall, config) });
-      continue;
-    }
-    let c = cache.get(name);
-    if (!c) {
-      c = classifyTool(
-        name,
-        config,
-        trace.tools.find((t) => t.name === name)?.description,
-        trace.source,
-      );
-      const judged = overrides.get(name);
-      if (c.actionClass === "unknown" && judged)
-        c = { actionClass: judged, classificationSource: "judge" };
-      cache.set(name, c);
-    }
-    out.push({ stepIndex: step.index, toolName: name, ...c });
+    out.push({ stepIndex: step.index, toolName: step.toolCall.name, ...classify(step.toolCall) });
   }
   return out;
 }

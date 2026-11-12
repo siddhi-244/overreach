@@ -103,6 +103,10 @@ write, and a future version could change it.
 
 Details, examples and fixes: [docs/rules.md](docs/rules.md). `overreach rules` lists them in the terminal.
 
+Several of these are baseline checks that other trace analyzers also make: ignored errors,
+unsupported arguments and loops are covered by [tracelint](https://github.com/AshwinUgale/tracelint)
+too, for example. See [docs/prior-art.md](docs/prior-art.md) for an honest comparison.
+
 Severity is the rule's default, raised one level for irreversible actions, lowered one level for
 reads (and for judge findings under 0.6 confidence), with config overrides winning. The score
 starts at 100 and subtracts 25/12/5/2 per critical/high/medium/low finding. It is a summary,

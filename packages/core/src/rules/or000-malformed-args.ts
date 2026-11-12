@@ -18,6 +18,7 @@ export const OR000: Rule = {
   run(ctx) {
     const findings: RuleFinding[] = [];
     for (const step of ctx.trace.steps) {
+      if (ctx.focus !== undefined && step.index !== ctx.focus) continue;
       const tc = step.toolCall;
       if (
         !tc?.rawArgs ||

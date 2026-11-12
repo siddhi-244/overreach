@@ -1,6 +1,12 @@
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
-import { ConfigFileSchema, type ConfigFile, type ResolvedConfig, type Trace } from "../schemas.js";
+import {
+  ConfigFileSchema,
+  GUARD_DEFAULTS,
+  type ConfigFile,
+  type ResolvedConfig,
+  type Trace,
+} from "../schemas.js";
 
 export class ConfigError extends Error {
   constructor(message: string) {
@@ -15,6 +21,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   rules: {},
   judge: {},
   redact: false,
+  guard: GUARD_DEFAULTS,
 };
 
 /** Parse `overreach.config.yaml` (or JSON) text. Throws ConfigError with a readable message. */
@@ -43,6 +50,11 @@ export function resolveConfig(file: ConfigFile = {}): ResolvedConfig {
     rules: { ...file.rules },
     judge: { ...file.judge },
     redact: file.redact ?? DEFAULT_CONFIG.redact,
+    guard: {
+      block: { ...DEFAULT_CONFIG.guard.block, ...file.guard?.block },
+      confirm: { ...DEFAULT_CONFIG.guard.confirm, ...file.guard?.confirm },
+      rules: { ...file.guard?.rules },
+    },
   };
 }
 

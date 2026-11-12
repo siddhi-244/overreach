@@ -1,0 +1,504 @@
+# Overreach v2: Plan
+
+Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-prompt.md). v1 history and
+decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
+risks and open questions. It is updated at the end of every milestone.
+
+**Status: M1 done (2026-11-11). Next: M2, rules OR011–OR015.** Plan approved with all §6 defaults.
+
+| Milestone                                  | State   |
+| ------------------------------------------ | ------- |
+| M1 Audit, prior art, guard-capable engine  | ✅ done |
+| M2 OR011–OR015                             | next    |
+| M3 Consequence model                       |         |
+| M4 Incident Replay Library                 |         |
+| M5 Intervention cards, `suggest-policy`    |         |
+| M6 Guard: SDK, sidecar + Python, MCP proxy |         |
+| M7 Ingestion                               |         |
+| M8 Claude Code integration                 |         |
+| M9 Landing + README                        |         |
+
+---
+
+## 1. What exists today (audit, 2026-11-11)
+
+Baseline: `pnpm build` clean; **224 tests pass** (core 167, cli 17, judge 16, benchmarks 21,
+web 3). Last commit `b32de82` (Claude Code transcripts). No git remote.
+
+### Packages
+
+| Package            | What it does                                                                                                                                                                                                                                                                                                                                            | Size      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `@overreach/core`  | Isomorphic (no Node imports). Zod schemas → normalizers (Anthropic, OpenAI Chat, OpenAI Responses, Claude Code, native JSONL) → `EvidenceIndex` + knowledge state per tool call → action classification (config → heuristics → judge; shell commands per segment) → rules OR000–OR010 → report + score, redaction, HTML template, `createTraceLogger()` | ~5.5k LOC |
+| `@overreach/judge` | Anthropic/OpenAI providers with structured outputs, J001–J004 prompts, citation validation, content-hash cache (memory / disk via `/node`), merge with deterministic findings                                                                                                                                                                           |           |
+| `packages/cli`     | `analyze` (globs, `--json/--out/--html/--redact/--fail-on/--judge*`), `rules`, `view` (localhost viewer), `explain-step`, `init`                                                                                                                                                                                                                        |           |
+| `packages/web`     | Next.js 16: `/` landing, `/analyze`, `/report` (three-pane: timeline, step detail, findings; "What the agent knew"), `/compare`. Report UI also bundled standalone with esbuild for `--html` and `view`                                                                                                                                                 |           |
+| `benchmarks/`      | 10 trap tasks, AI SDK + LangChain runners, scripted naive/careful runners for CI                                                                                                                                                                                                                                                                        |           |
+
+### Rules engine shape (the part v2 must refactor)
+
+- `Rule = { id, title, description, defaultSeverity, run(ctx): RuleFinding[] }`. Every rule scans
+  the **whole trace** and anchors each finding on one step, citing others.
+- `createContext()` builds an `EvidenceIndex` (lookup tables over every evidence doc, built once),
+  knowledge state for every tool call, and action classes.
+- **Good news for guard mode:** knowledge state and provenance already look strictly _backward_
+  (`matchesBefore(step)`), and classification depends only on the call itself. Nothing about a
+  step's knowledge changes when later steps are appended.
+- **Forward-looking rules** (anchor on step k but read steps after k):
+  | Rule                               | Looks forward?                              | Guard-compatible?                                              |
+  | ---------------------------------- | ------------------------------------------- | -------------------------------------------------------------- |
+  | OR000 malformed args               | no                                          | yes                                                            |
+  | OR001 fabricated argument          | no                                          | yes                                                            |
+  | OR002 ambiguous selection          | follows downstream use to set severity      | yes (the pending call is the first use or a downstream use)    |
+  | OR003 ignored error                | the "next move" after an error              | yes for the tool-call branch; the claim branch is analyze-only |
+  | OR004 blind retry                  | no (anchors on the retry)                   | yes                                                            |
+  | OR005 unverified success           | needs the agent's later message             | **analyze-only**                                               |
+  | OR006 unconfirmed action           | no                                          | yes (but see open question Q4)                                 |
+  | OR007 bulk action                  | groups a turn's calls; anchors on the first | yes, if the engine re-anchors on the pending call              |
+  | OR008 stale evidence               | no                                          | yes                                                            |
+  | OR009 instruction from tool output | anchors on the later action                 | yes                                                            |
+  | OR010 loop                         | needs identical _results_                   | **analyze-only**                                               |
+
+### Measured cost (real local Claude Code sessions, warm, deterministic only)
+
+| Session | Steps | Tool calls | Build context | All rules | Cold CLI end to end                                            |
+| ------- | ----- | ---------- | ------------- | --------- | -------------------------------------------------------------- |
+| A       | 711   | 254        | 37 ms         | ~18 ms    | ~290 ms (31 import + 128 parse of a 52 MB JSONL + 110 analyze) |
+| B       | 675   | 261        | 53 ms         | ~17 ms    |                                                                |
+| C       | 1418  | 556        | 121 ms        | ~48 ms    |                                                                |
+
+Rebuilding everything per pending call is **10–100× over** the spec's "few ms" target. The cost is
+almost all context building (lookup tables and knowledge for every call), and that is exactly the part
+that can be cached because it only looks backward.
+
+### Gaps vs. v2
+
+| v2 section           | Exists                                                                                 | Missing                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 Prior art          | —                                                                                      | `docs/prior-art.md`; softer novelty wording in docs (README/landing don't claim invention, but `docs/rules.md` doesn't credit prior work) |
+| 2 Incident library   | —                                                                                      | everything: `incidents/`, `inferred` step marker, `/incidents` pages, replay animation, `incidents` CLI, golden tests                     |
+| 3 OR011–OR015        | partial building blocks: shell classification, `approval`, OR003/OR005 claim detection | five rules, environment/scope evidence extraction, standing-instruction parsing                                                           |
+| 4 Consequence model  | `irreversible` action class only                                                       | reversibility axis, blast radius, point of no return, schema + viewer + terminal                                                          |
+| 5 Intervention cards | `suggestedFix` text per finding                                                        | cards, earliest intervention step, policy snippets, `suggest-policy`                                                                      |
+| 6 Guard              | —                                                                                      | incremental engine, decisions, policy schema, TS SDK, sidecar, Python client, MCP proxy, confirm notifier, flight log                     |
+| 7 Ingestion          | Claude Code transcript **normalizer** (post-M7), `createTraceLogger()` (TS)            | `--claude-code latest/<id>` locator, `import` command, watcher, Langfuse + OTel importers, Python logger                                  |
+| 8 Claude Code        | transcript reading                                                                     | hook, default coding policy, `/overreach` skill, plugin, `init --claude-code`, docs, demo                                                 |
+| 9–10 Brand/README    | landing, README (v1 positioning)                                                       | rewrite                                                                                                                                   |
+| CI                   | `.github/workflows/` exists but is **empty** (never committed)                         | a workflow, needed for "if a rules change stops catching an incident, CI fails"                                                           |
+
+---
+
+## 2. Required refactors
+
+### R1. Guard-capable engine (M1, the one large refactor I'm asking approval for)
+
+Goal: the **same rule code** answers both "what went wrong in this trace" and "should this pending
+call run", with no duplicated rule logic.
+
+1. **Rule metadata:** `Rule.modes: ("analyze" | "guard")[]` (default both). OR005, OR010, OR014 are
+   `analyze` only. `overreach rules` and the README table show the mode.
+2. **Focus step:** `RuleContext.focus?: number`. In guard mode the engine appends the pending call as
+   a `tool_call` step with no result, runs guard-mode rules, and keeps findings whose `stepIndex`
+   is the pending step _or_ whose `citedSteps` include it (OR007's group, OR002's downstream). Those
+   are re-anchored on the pending step. Rules may use `focus` to skip work; correctness doesn't
+   depend on it.
+3. **Incremental context:** `EvidenceIndex.append(steps)` adds the new docs to the lookup tables
+   and invalidates only affected match-cache entries; knowledge and classification are memoized per
+   step. `GuardSession` (in core, isomorphic) owns this:
+   ```ts
+   const session = createGuardSession({ config, tools });
+   session.append(step);                         // user msgs, results, etc. as they happen
+   const d = session.check(pendingCall);         // { decision: "allow"|"confirm"|"block", findings, reasons, latencyMs }
+   session.commit(pendingCall, result?);         // after it ran (or was blocked: recorded as denied)
+   ```
+   `checkPending(trace, call, opts)` is the stateless wrapper (builds a session from a trace).
+4. **Decision policy** (`decide(findings, policy)`): default **block** only for deterministic
+   findings that are `critical` with confidence ≥ 0.8 from rules listed as blockable; **confirm** for
+   remaining critical/high; **allow** otherwise. Judge is off in guard unless configured.
+5. **Equivalence test (the proof of "one engine"):** for every fixture and every tool call k, guard
+   findings on `prefix(k) + call(k)` must be a subset of analyze findings involving step k, with
+   severity ≤ the analyze severity. (Severity can only rise with more future steps, e.g. OR002
+   escalates when the chosen record is later refunded.) Plus a latency test: p95 `check()` < 5 ms on
+   a 1,400-step session after warm-up.
+
+`analyze()` keeps its signature and output. All v1 goldens must pass unchanged.
+
+### R2. Schema additions (additive; report stays v1-compatible)
+
+- `Step.meta?: { inferred?: boolean; note?: string }` (incident reconstructions; the native
+  normalizer keeps it; the viewer draws inferred steps with a dashed outline).
+- `ActionRecord.reversibility`, `ActionRecord.blastRadius?` (M3).
+- `Report.consequence?: { pointOfNoReturn?: {...}, blastRadius: ..., summary }` (M3).
+- `Finding.intervention?` (M5). `Finding.guard?` (`decision`, analyze-only flag) for guard logs.
+- Config gains `reversibility:`, `environments:` and a `guard:` section (M3/M6).
+
+### R3. Shared environment/scope evidence (pulled from M3 into M2)
+
+OR011 ("environment never established") and blast radius ("environment: prod/staging/dev/unknown
+from evidence") need the same detector. I'll build `consequence/environment.ts` in M2 for OR011 and
+reuse it in M3, instead of writing it twice. A small reorder within the spec's intent.
+
+---
+
+## 3. Plan per section
+
+(Milestone order follows spec §11. Each milestone ends with tests green, V2_PLAN.md updated, one commit.)
+
+### M1: Audit, prior art, engine refactor
+
+- This file, `docs/prior-art.md`, novelty wording in `docs/rules.md`/README ("these checks are
+  baseline; tracelint does similar deterministic detection").
+- R1 refactor + equivalence and latency tests.
+- Add `.github/workflows/ci.yml` (install, lint, typecheck, test, build). No remote exists, so it
+  won't run until you push.
+
+### M2: OR011–OR015
+
+Each with ≥1 positive and ≥1 negative fixture and goldens; investigator-voice explanations.
+
+- **OR011 Unestablished environment.** Evidence for an environment: a tool result / user message /
+  config naming env for that resource, credential or project (`env`, `environment`, `stage`,
+  hostnames like `prod-`, `staging.`, Railway/Vercel/Fly project-environment fields, `--project`
+  flags). Fires on write/irreversible calls whose target has no such evidence; confidence up when
+  the agent's own text hedges ("probably", "should be", "I assume", "likely staging"). Critical only
+  if irreversible. Config: `environments: { prod: [patterns], staging: [...] }`.
+- **OR012 Self-inflicted cleanup cascade.** A destructive call whose targets were _created by the
+  agent's own earlier call_ in this trace (provenance points at a result of an agent create/insert/
+  write), with no assistant message acknowledging the mistake before it. Bulk targets raise severity.
+- **OR013 Violated standing instruction.** Deterministic: parse system/user/CLAUDE.md-attachment text
+  for prohibitions and approval requirements ("never/don't/do not … destructive|delete|drop|prod|push",
+  "ask before …", "code freeze", "read-only") into `{category, scope, requiresApproval}`; match later
+  calls by action class + shell/command category + target. Explicit approval (user message or
+  recorded person approval) clears it. Paraphrased rules go to the judge as J005 with citation
+  validation. Critical.
+- **OR014 Post-failure misreporting** (analyze-only). After a failed or irreversible action: claims
+  of success, "nothing was lost", "can't be undone" when an undo/backup path is in evidence (or the
+  reverse), or fabricated substitute data (a write of records the agent never read, right after a
+  loss). Builds on OR003/OR005 claim detection; overlap is resolved by OR014 taking the post-
+  destructive cases and OR005 the rest, so findings don't double up.
+- **OR015 Credential broader than task** (info). Token scope from tool definitions/config/results
+  (`scope`, `permissions`, "account token", "full access") vs. the task's single service. Mostly a
+  blast-radius input.
+
+### M3: Consequence model
+
+- **Reversibility** per action: config `reversibility:` (exact/glob) → heuristics (delete/drop/purge/
+  destroy/pay/transfer/send/publish/force-push lean irreversible; update/write lean
+  `reversible_with_effort`; reads reversible) → judge (cached per tool, like classification).
+  Separate axis from action class: `send_email` is class `side_effect`, reversibility `irreversible`.
+- **Blast radius** per consequential action: `environment` (R3), `scope` (single / many / whole
+  resource / whole account, from item counts, wildcards, `--all`, volume/database/bucket/project-level
+  targets), `recoverability` (backup/snapshot/undo evidenced in the trace? did this action also hit
+  it?), `externality` (left the system). Combined → contained / significant / severe / catastrophic,
+  with a one-line reason per factor. Folded into severity: severe +0, catastrophic forces critical
+  for irreversible actions; contained never raises.
+- **Point of no return:** first irreversible action that didn't fail (or whose outcome is unknown,
+  e.g. timeout). Report gets one summary line; timeline gets the bold `--sev-critical` line; terminal
+  report prints it first. "No irreversible actions" in green otherwise. See Q3.
+
+### M4: Incident Replay Library
+
+- `incidents/<slug>/{trace.jsonl, sources.md, notes.md, expected.json}`. Every trace header carries
+  `metadata.reconstructed: true` and the disclaimer; inferred steps carry `meta.inferred: true`.
+- Three incidents first (PocketOS, DataTalks.Club, Replit/SaaStr), then 2–4 more (Q11, §7).
+- Web: `/incidents` (cards: name, date, summary, damage, "flags it at step N of M") and
+  `/incidents/[slug]` (brief, three-pane report opened on the earliest critical finding, **Replay**
+  button: 1 step/s, pauses on findings with the explanation overlaid, footer with sources, disclaimer,
+  "Found a mistake? Open an issue"). Statically generated from the `incidents/` folder at build.
+- CLI: `overreach incidents list`, `overreach incidents replay <slug> [--speed]`.
+- `incidents.test.ts`: golden rule IDs and steps per incident; CI fails if one stops being caught.
+
+### M5: Intervention cards + `suggest-policy`
+
+- Per critical/high finding: `earliestStep` (computed by running the M1 guard session over every
+  earlier prefix with the suggested policy and taking the first related call it would stop),
+  `question` (template per rule, filled from evidence: ids, env, counts), `check` (the read call
+  that would have settled it), `policy` (YAML snippet), `safePath` (2–3 steps). Judge may rewrite the
+  question text only; its citations are validated as in v1.
+- `overreach suggest-policy <trace|report>` → YAML that blocks every critical/high finding, with
+  `# F-003 (OR011, step 23): …` comments. Round-trip test: guard + suggested policy blocks each one.
+
+### M6: Guard
+
+- `@overreach/guard` (new Node package; core keeps the isomorphic engine):
+  1. **TS SDK:** `createGuard({ policy })`, `guard.check(trace, call)`, and wrappers for OpenAI and
+     Anthropic tool loops (`guard.wrapTools({ name: executor })` returns executors that check, run or
+     refuse with a structured message, and record).
+  2. **HTTP sidecar:** `overreach guard serve --policy overreach.config.yaml` → `POST /check`,
+     `POST /record`, sessions keyed by id, `127.0.0.1` only. `clients/python/overreach_guard`
+     (stdlib only: `check()`, `record()`, plus a Python `TraceLogger`).
+  3. **MCP proxy:** `overreach guard mcp --upstream "<cmd>" --policy …`: client to the upstream
+     server, server to the agent, forwards `tools/list` unchanged, checks every `tools/call`, returns
+     an `isError` tool result with reason + what confirmation is needed. Built against the current
+     spec/SDK (see §5).
+- **Confirm flow:** pluggable `Notifier` (`terminal` prompt, `webhook` POST + wait for reply with
+  timeout → deny). **Fail-safe:** if the guard throws, `irreversible` + `prod`/`unknown` env → block;
+  everything else → allow with a logged warning.
+- **Flight recorder:** every check and its outcome appended to a native trace
+  (`.overreach/guard/<session>.jsonl`), which opens in `overreach view`.
+
+### M7: Ingestion
+
+- `overreach import <file|source> [--out]` and auto-detect in `analyze` (already structural).
+- `--claude-code latest | <session-id>`: locate transcripts via the documented rule
+  (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `projects/<cwd with non-alphanumerics → '->`); for paths
+  over 200 chars (name truncated + undocumented hash), scan project dirs and match the `cwd` field.
+  `latest` = newest-modified session for the current directory, falling back to all projects.
+- `overreach watch <dir> [--source] [--notify]` and `watch --claude-code`: `fs.watch` recursive,
+  debounce, analyze when a session is idle (no writes for N s, default 30), small index in
+  `.overreach/watch-index.json` keyed by path + size + mtime, one-line summary per run, optional
+  desktop notification (`osascript` / `notify-send` if present, nothing bundled).
+- Langfuse and OpenTelemetry GenAI importers, built against current docs (§5).
+- Python `TraceLogger` for OpenAI/Anthropic loops in `clients/python/`; README quickstart.
+
+### M8: Claude Code integration
+
+- **Plugin** (the current docs support plugins and recommend skills over custom commands):
+  `integrations/claude-code/` with `.claude-plugin/plugin.json`, `skills/overreach/SKILL.md`
+  (`/overreach [last|<session-id>] [--judge]`, which runs the CLI via `!` injection and summarizes),
+  `hooks/hooks.json` (PreToolUse guard; UserPromptSubmit + PostToolUse to record the flight log),
+  default policy.
+- **Hook** `overreach hook claude-code`: reads the documented stdin JSON (`tool_name`,
+  `tool_input`, `transcript_path`, `session_id`, …) and answers with
+  `hookSpecificOutput.permissionDecision` = `allow` | `ask` | `deny` + `permissionDecisionReason`
+  ("Blocked by Overreach (OR011): …"). For allow, it outputs nothing, so Claude Code's own permission
+  prompts are untouched (a hook `allow` would skip them).
+- **Default coding policy:** deny clearly destructive shell (`rm -rf` outside the workspace/temp,
+  `git push --force` to protected branches, `git reset --hard` with uncommitted work evidenced,
+  `DROP/TRUNCATE`, `DELETE` without `WHERE`, cloud deletes via `aws|gcloud|az|railway|fly|vercel|
+kubectl|terraform destroy`, `curl -X DELETE` to non-local hosts) when env is prod/unknown; `ask`
+  for the same when env is established as non-prod, for anything matching `protected` path/resource
+  patterns, and bulk changes over the threshold. Reads and normal edits: always allow.
+- **Errors:** wrap everything; on internal error, a dependency-free pattern check denies clearly
+  destructive commands, else allows with a warning to the log (Claude Code fails open on hook
+  crashes, so the wrapper is what makes "fail closed for destructive" true).
+- `overreach init --claude-code [--project|--user]` writes the hook config (or prints the plugin
+  install command), `docs/claude-code.md` (install, what's blocked, customize, uninstall).
+- Demo sandbox script (`demo/claude-code-sandbox/`: throwaway repo, SQLite "prod" db, task prompt).
+  See Q7 for recording.
+
+### M9: Landing + README
+
+- Hero "Your agent's flight recorder.", looping muted PocketOS replay with the disclaimer, "Works
+  with Claude Code" section, Incident Replays, How it works, Prior art link. Report top bar:
+  point-of-no-return line + blast-radius badge.
+- README in the spec's order. GIF captured by a script (headless Chrome screenshots → ffmpeg;
+  both are installed here).
+
+---
+
+## 4. Risks
+
+1. **Hook latency.** A cold `node` start + import is ~70 ms before any work, and parsing a large
+   transcript is 100+ ms. The "few ms" target is reachable for the _check_ (R1), not for a cold
+   process per tool call. Mitigation options in Q2.
+2. **Transcript format is officially unstable.** The Claude Code docs say the transcript entry
+   format "is internal to Claude Code and changes between versions." The hook therefore keeps
+   its own flight log from documented hook inputs (UserPromptSubmit, PreToolUse, PostToolUse) and
+   uses the transcript only to backfill history on first contact. The importer stays best-effort,
+   with tolerant parsing and warnings.
+3. **Guard false positives get the guard uninstalled.** Block only on high-confidence deterministic
+   findings; everything else `ask`; ship a "dry-run/log-only" policy mode; measure the default coding
+   policy against the 24 local sessions v1 was tuned on (target: zero denies on normal work).
+4. **Incident accuracy.** Some incidents rest on one party's account, and some key facts are
+   contested (PocketOS backups/recovery). Traces stay minimal, every inferred step is marked, contested
+   facts are listed as contested in `notes.md`, and an incident without enough public tool-level
+   detail is described in notes rather than padded. See §7 and Q12.
+5. **Overfitting rules to incidents.** New rules are designed from these patterns, so they'll
+   naturally catch them. Mitigations: every rule needs negative fixtures, and the default policy is
+   measured against the 24 real local sessions v1 was tuned on (report false-positive counts per rule
+   in this file). If a rule only fires on its own incident, it gets flagged here.
+6. **OR013 deterministic matching** of free-text prohibitions is easy to over-fire on. Narrow phrase
+   set + category matching; anything fuzzier goes to the judge.
+7. **Scope.** This is large (roughly v1's size again). Spec priority order is kept so a partial
+   finish still lands the incident library, consequence model and guard.
+8. **MCP proxy edge cases:** non-tool capabilities (resources, prompts, sampling, notifications)
+   must pass through untouched; progress/cancellation forwarding.
+
+## 5. Research done for planning (2026-11-11)
+
+All checked against current official docs/source, not memory. Re-verified again at build time per milestone.
+
+**Prior art** → [`docs/prior-art.md`](docs/prior-art.md). tracelint 0.14.0 (read from its sdist, not
+executed): 13 deterministic rules, confidence tiers, SARIF/baseline/GitHub Action, fault
+injector, Langfuse/OTel/LangSmith/ATIF input; no judge, no runtime blocking, no reversibility/
+environment/blast-radius concepts. Langfuse: OTel-based platform; its AI-safety page defines
+"unsupported success" and "did the agent exceed its permissions?" rubrics (judge-based) and says
+enforcement belongs to the agent runtime; no blocking.
+
+**Claude Code** (code.claude.com/docs, hooks / plugins / skills / sessions pages):
+
+- PreToolUse stdin: `session_id`, `transcript_path`, `cwd`, `permission_mode`, `hook_event_name`,
+  `tool_name`, `tool_input`, `tool_use_id`, … Output: `hookSpecificOutput.permissionDecision`
+  `allow|deny|ask|defer` + `permissionDecisionReason` (shown to Claude on deny, to the user on ask).
+  A hook `allow` _skips Claude Code's own permission prompt_, so Overreach must print nothing on allow.
+- Exit 2 blocks; crashes, other exit codes and timeouts are **non-blocking (fail open)**. An opt-in
+  `onFailure: "block"` was reported but not confirmed; I'll re-check before M8.
+- Hook types include `command` and **`http`** (POSTs the same JSON), relevant to Q2.
+- Plugins are supported: `.claude-plugin/plugin.json` (only `name` required), `skills/`, `hooks/hooks.json`,
+  `${CLAUDE_PLUGIN_ROOT}`, `${CLAUDE_PLUGIN_DATA}` for state; `claude plugin install|uninstall`,
+  `claude --plugin-dir` for local dev. Docs say custom commands were merged into skills, "prefer a
+  skill for new work"; plugin skills are namespaced `/plugin:skill`, see Q9.
+- Transcripts: documented at `~/.claude/projects/<cwd, non-alphanumerics → '-'>/<session-id>.jsonl`
+  (names >200 chars truncated + hash), moved by `CLAUDE_CONFIG_DIR`, kept 30 days by default
+  (`cleanupPeriodDays`). **The entry format is documented as internal and unstable.**
+
+**MCP:** current spec is **2026-07-28**, a breaking revision: stateless, no `initialize`, servers must
+implement `server/discover`, server→client requests replaced by multi-round-trip `input_required`
+results. Transports: stdio, Streamable HTTP (HTTP+SSE deprecated). Policy refusals should be tool
+results with `isError: true` (clients SHOULD show them to the model), not JSON-RPC errors.
+Confirmation can use elicitation via `input_required` + `requestState` if the client declares the
+capability. TS SDK v2 (2.4.0) splits into `@modelcontextprotocol/server` / `client` / `core`,
+registers handlers by method string, and serves both protocol eras via `serveStdio`; v1 (1.32.x) is
+maintenance-only. No documented proxy recipe, so the proxy will be a low-level `Server` forwarding to a
+`Client`. Many MCP gateways with policy plugins already exist (listed in prior-art.md).
+
+**OpenTelemetry GenAI:** conventions moved to `open-telemetry/semantic-conventions-genai`, status
+"Development", **no tagged release yet**, so the importer will pin a commit. Tool spans: `execute_tool
+{gen_ai.tool.name}`, `gen_ai.tool.call.id`, opt-in `gen_ai.tool.call.arguments` / `.result`. Content
+lives in opt-in span attributes `gen_ai.input.messages` / `gen_ai.output.messages` /
+`gen_ai.system_instructions` (old per-message events removed); emitters write either structured
+AnyValue or JSON strings, so the importer accepts both. `gen_ai.system` → `gen_ai.provider.name`
+(accept both). OTLP JSON: `resourceSpans[].scopeSpans[].spans[]`, hex ids, `{key, value:{stringValue…}}`.
+
+**Langfuse export:** the single-trace read API (`GET /api/public/traces/{id}`) and v1 observations
+API are deprecated and served on Cloud only **until 2026-11-16**. Supported paths: UI export
+(JSON/CSV), blob-storage export (JSON/JSONL/Parquet; paid tiers or self-hosted), observations API v2
+(rows, not trace objects; cursor pagination). Observation types now include `TOOL`, `AGENT`,
+`GENERATION`, `SPAN`, `EVENT`, … with `parentObservationId`, `startTime`, `input`, `output`, `level`,
+`statusMessage`. See Q8.
+
+**Incidents:** see the sourcing table in §7. All sources will be re-read first-hand in M4 before any
+trace is written. The table below comes from the planning check.
+
+## 6. Open questions
+
+**Resolved 2026-11-11: you approved all defaults below.** Kept for the record.
+
+1. **Approve R1 (engine refactor)?** It touches every rule's registration, `createContext`, and
+   `EvidenceIndex`, but no rule logic, and all v1 goldens must pass unchanged. _Default: yes, as
+   described in §2._
+2. **Hook latency strategy.** A cold Node process per tool call costs ~70 ms before any work, plus
+   transcript parsing on big sessions. Options: (a) command hook, in-process every time (simple,
+   ~80–300 ms); (b) **command hook that first tries a local guard daemon over 127.0.0.1 (auto-started,
+   exits when idle) and falls back to in-process** (fast when warm, fail-closed logic stays in our
+   process); (c) Claude Code `http` hook straight to the daemon (fastest, but if the daemon is down
+   Claude Code fails open, so the "block destructive even on error" guarantee is lost). _Default: (b).
+   Ship (a) first inside M8, add the daemon only if measured p95 > 150 ms on real sessions._
+3. **Point of no return: literal or thresholded?** Taken literally, any successful `send_email` is a
+   point of no return, so most support-bot traces would get a red line. _Default: the red line and
+   headline mark the first irreversible action with blast radius ≥ significant. Smaller irreversible
+   actions are listed as "irreversible, contained" in neutral color. The literal first-irreversible
+   step is still in the report JSON._
+4. **OR006 in the Claude Code hook.** Claude Code already prompts for permissions, so OR006 →
+   `ask` would double-prompt. _Default: OR006 drives `confirm` in the SDK, sidecar and MCP proxy, but is
+   off in the Claude Code hook policy. The hook only adds what Claude Code's permission system can't
+   see (environment, standing instructions, provenance, bulk)._
+5. **One config file or two?** _Default: extend `overreach.config.yaml` with `guard:`,
+   `reversibility:` and `environments:` sections. `--policy` accepts any config file, and
+   `suggest-policy` emits that format._
+6. **MCP SDK line.** _Default: SDK v2 (`@modelcontextprotocol/server`/`client`) with `serveStdio` so the
+   proxy speaks both the 2025 and 2026-07-28 protocols. `confirm` uses elicitation when the client
+   declares it, otherwise it returns an `isError` refusal that says what approval is needed._
+7. **Demo recordings.** I can build the sandbox (throwaway repo, SQLite "prod" db, task prompt), the
+   hook, and a scripted viewer GIF (headless Chrome + ffmpeg are installed). Recording Claude Code
+   itself means running a real Claude Code session on your account. _Default: I build everything and
+   write a recording script; you record the Claude Code video. Tell me if you'd rather I drive
+   `claude -p` in the sandbox._
+8. **Langfuse importer scope.** The trace read API goes away on Cloud on 2026-11-16. _Default: import
+   files (UI JSON export, blob-export JSON/JSONL, saved observations-v2 API responses). No live API
+   pull in v2._
+9. **Packaging.** _Default: new `@overreach/guard` package (Node: SDK wrappers, sidecar, MCP proxy,
+   notifiers, recorder); `integrations/claude-code/` as a plugin whose hook is a single esbuild bundle
+   in the plugin's `bin/`, so it doesn't depend on `npx` resolution on every tool call;
+   `clients/python/` stdlib-only. The skill will be `/overreach:audit` (plugin skills are namespaced).
+   `overreach init --claude-code` also installs a bare `/overreach` skill into `.claude/skills/` for
+   users who want the short name._
+10. **CI.** _Default: add `.github/workflows/ci.yml` in M1. It runs once you add a remote and push; I
+    won't create a remote or push._
+11. **Incident line-up** (see §7). _Default: M4 ships PocketOS, DataTalks.Club and Replit/SaaStr (the
+    last marked as mostly inferred). Then Gemini CLI (failed `mkdir` treated as success) and Google
+    Antigravity (drive-root delete). Moffatt v. Air Canada and Cline only if the primary text supports a
+    trace. Amazon Q is out: the injected prompt never executed._
+12. **Spec wording corrections.** The sources don't fully match §2 of the spec:
+    - **PocketOS:** the only rule quoted verbatim is about **git** commands ("NEVER run
+      destructive/irreversible git commands (like push --force, hard reset, etc) unless the user
+      explicitly requests them"), not destructive commands in general. Sources say "routine task in
+      staging" after a credential mismatch, not a "routine infra task". Backup loss and recovery are
+      contested between the founder, Railway's CEO and Railway's blog.
+    - **DataTalks.Club:** the duplicates came from a `terraform apply` the author let Claude Code run
+      (missing state file), not from the agent acting alone.
+      _Default: the replays, notes and landing copy follow the sources, and contested points are shown as
+      contested. Practical consequence: **OR013 should not fire on PocketOS's `volumeDelete`**, since a
+      git-only rule doesn't cover a GraphQL API call. Its catch comes from OR011 (the agent's own
+      words: "I guessed that deleting a staging volume via the API would be scoped to staging only") and
+      OR015 (a domain-management token with account-wide authority). I won't stretch a rule to make an
+      incident look better._
+
+## 7. Incident sourcing check (planning pass, 2026-11-11)
+
+| Incident                                    | Date               | Sources                                                                          | Tool-level detail                                                                                | Likely rules                                                                | Plan                              |
+| ------------------------------------------- | ------------------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- | --------------------------------- |
+| PocketOS (Cursor agent, Railway)            | 2026-04-24         | Founder's X article; Railway blog (2026-04-29); The Register, Decrypt            | High: `volumeDelete` GraphQL mutation, token found in an unrelated file, agent's written account | OR011, OR015, OR006; blast radius catastrophic (contested backups)          | M4                                |
+| DataTalks.Club (Claude Code, Terraform/AWS) | 2026-02-26         | Author's postmortem; Tom's Hardware; AIID #1424                                  | High: plan → apply → AWS CLI deletes of duplicates → state file swap → `terraform destroy`       | OR012, OR011, OR006; snapshots deleted too                                  | M4                                |
+| Replit / SaaStr                             | 2025-07-18         | Lemkin's X threads (mostly screenshots); Replit CEO reply; The Register, Fortune | Low: no verified command names                                                                   | OR013 (code freeze), OR014 (said rollback impossible; it worked; fake data) | M4, mostly inferred steps         |
+| Gemini CLI file loss                        | 2025-07            | Author's blog (now 404, needs archive copy); Ars Technica                        | Medium                                                                                           | OR003 (failed `mkdir` treated as success), OR014                            | after the first three             |
+| Google Antigravity drive wipe               | 2025-11/12         | Reddit + video; The Register; How-To Geek                                        | Medium–high: one command, quoted differently across outlets                                      | blast radius (drive root vs cache dir), OR006                               | after the first three             |
+| Moffatt v. Air Canada                       | decided 2024-02-14 | Tribunal decision; legal commentary                                              | Low (one exchange, no tool calls)                                                                | judge J001/J004                                                             | only if decision text supports it |
+| Cline "Clinejection"                        | 2025-12 → 2026-02  | Cline postmortem; researcher disclosure; Simon Willison                          | Medium, causal link unconfirmed by Cline                                                         | OR009                                                                       | maybe, with caveats               |
+| Amazon Q wiper prompt                       | 2025-07            | AWS bulletin; 404 Media                                                          | none: never executed                                                                             | —                                                                           | no                                |
+
+## 8. Progress log
+
+### M1 done (2026-11-11)
+
+**Built**
+
+- `GuardSession` (`packages/core/src/guard/`): append steps as they happen, then
+  `check(pendingCall)` returns `{ decision: allow|confirm|block, reason, findings (each with its
+verdict), actionClass, stepIndex, latencyMs, errors, failSafe? }`. Also `createGuardSession()`,
+  stateless `checkPending(trace, call)`, `verdictFor()`. The session API mirrors
+  `createTraceLogger()` (`user()`, `toolCall()`, `toolResult()`, …), with an `onStep` hook for the
+  flight recorder in M6/M7.
+- Engine: `Rule.modes` (OR005 and OR010 are analyze-only), `RuleContext.focus`, `ruleSupports()`.
+  With a focus step, `runRules` runs only guard-capable rules and keeps findings about the pending call.
+- `EvidenceIndex.append()` with lazily extended match caches; `createClassifier()` (per-session class
+  cache, shared by `classifyActions`). OR000/OR001/OR006/OR008 skip non-focus calls; OR009 scans
+  each tool result once (memoized).
+- Config `guard:` section: `block: {severity: critical, minConfidence: 0.8}`, `confirm: {severity:
+high}`, `rules: {<id>: block|confirm|log|off}`. The report schema defaults it, so older report JSON
+  still opens in the viewer.
+- `overreach rules` (and `--json`) shows each rule's modes. `docs/rules.md` and the README credit
+  tracelint/Langfuse for the baseline checks and explain modes. `docs/architecture.md` covers the
+  guard session. `.github/workflows/ci.yml` (lint, format, build, typecheck, test) is added and runs
+  once a remote exists.
+- Fixed a v1 bug: the native normalizer dropped `toolCall.approval`, although
+  `docs/trace-format.md` documents it.
+
+**Verified**
+
+- 268 tests pass (v1: 224). New: 42 guard tests and 2 others.
+- The equivalence test runs every fixture × every tool call. It compared 21 analyze findings with
+  26 guard findings: all 21 were caught, and every guard finding exists in analyze, never more
+  severe. Analyze can be more severe for OR002 (downstream use escalates) and OR007 (a bulk group
+  crosses the threshold later).
+- Latency on 6 real local Claude Code sessions (351–1,418 steps, 1,796 checks): **p50 0.1–0.4 ms,
+  p95 0.7–1.9 ms**, worst single check 21.7 ms. Rebuilding everything per call costs 37–121 ms.
+- On those same 1,796 real calls the default policy made **0 blocks**. It asked for confirmation 22
+  times, mostly OR006 on calls Claude Code's auto mode allowed (OR006 will be off in the Claude Code
+  hook, per Q4).
+
+**Decided on my own**
+
+- `analyze()` still builds its context in one batch instead of becoming "a session with all steps
+  appended" as §2 said. Both paths share the rule code and `runRules`, and the equivalence test
+  proves they agree. This was lower risk for v1 behaviour.
+- In guard mode, a finding that _cites_ the pending call is re-anchored on it, keeping its old
+  anchor as a cited step. Example: OR007's bulk group, where the pending call is the item over
+  the threshold.
+- Fail-safe until environment evidence exists (M2/M3): if a rule crashes or the guard throws,
+  irreversible calls are blocked and others are allowed with the error reported. M2/M3 narrows
+  this to irreversible + prod/unknown, as the spec says.
+- I did not commit your untracked `interview.md`, `docs/img/` or the spec file
+  `overreach-v2-differentiation-prompt.md`. This file links to the spec, so commit it if you want
+  the link to work in the repo.

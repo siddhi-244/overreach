@@ -30,6 +30,14 @@ interface Token {
 
 const MAX_MATCHES = 8;
 
+interface Postings {
+  words: Map<string, Set<number>>;
+  numbers: Map<string, Set<number>>;
+  phones: Map<string, Set<number>>;
+  dates: Map<string, Set<number>>;
+  urls: Map<string, Set<number>>;
+}
+
 export function evidenceDocFor(step: Step): EvidenceDoc | undefined {
   if (step.kind === "system" || step.kind === "user") {
     const text = step.text ?? "";
@@ -73,12 +81,33 @@ function literalPattern(value: string, caseInsensitive: boolean): RegExp {
  * (numbers, phones, URLs, dates) so repeated provenance lookups stay fast on long traces.
  */
 export class EvidenceIndex {
-  readonly docs: EvidenceDoc[];
+  readonly docs: EvidenceDoc[] = [];
   private tokenCache = new WeakMap<EvidenceDoc, Map<string, Token[]>>();
-  private matchCache = new Map<string, ProvenanceMatch[]>();
+  /** Matches per value, computed over the first `upTo` docs and extended as docs are appended. */
+  private matchCache = new Map<
+    string,
+    {
+      candidate: Pick<ValueCandidate, "raw" | "kind" | "normalized">;
+      upTo: number;
+      all: ProvenanceMatch[];
+    }
+  >();
 
-  constructor(steps: Step[]) {
-    this.docs = steps.map(evidenceDocFor).filter((d): d is EvidenceDoc => d !== undefined);
+  constructor(steps: Step[] = []) {
+    this.append(steps);
+  }
+
+  /**
+   * Add later steps (a guard session growing turn by turn). Evidence only ever accumulates, so
+   * cached matches stay valid and are extended lazily with the new docs.
+   */
+  append(steps: Step[]): void {
+    for (const step of steps) {
+      const doc = evidenceDocFor(step);
+      if (!doc) continue;
+      this.docs.push(doc);
+      if (this.postings) this.indexDoc(this.postings, doc, this.docs.length - 1);
+    }
   }
 
   /** Docs strictly before `stepIndex`. */
@@ -94,53 +123,59 @@ export class EvidenceIndex {
     atStep: number,
   ): ProvenanceMatch[] {
     const key = `${candidate.kind}\u0000${String(candidate.raw)}`;
-    let all = this.matchCache.get(key);
-    if (!all) {
-      all = this.candidateDocs(candidate).flatMap((doc) => matchInDoc(candidate, doc, this));
-      this.matchCache.set(key, all);
+    let entry = this.matchCache.get(key);
+    if (!entry) {
+      entry = { candidate, upTo: 0, all: [] };
+      this.matchCache.set(key, entry);
     }
-    return all.filter((m) => m.stepIndex < atStep).slice(0, MAX_MATCHES);
+    if (entry.upTo < this.docs.length) {
+      const from = entry.upTo;
+      for (const doc of this.candidateDocs(entry.candidate, from))
+        entry.all.push(...matchInDoc(entry.candidate, doc, this));
+      entry.upTo = this.docs.length;
+    }
+    return entry.all.filter((m) => m.stepIndex < atStep).slice(0, MAX_MATCHES);
   }
 
-  private postings?: {
-    words: Map<string, Set<number>>;
-    numbers: Map<string, Set<number>>;
-    phones: Map<string, Set<number>>;
-    dates: Map<string, Set<number>>;
-    urls: Map<string, Set<number>>;
-  };
+  private postings?: Postings;
 
   /** Inverted indexes from tokens to doc positions, built once on first lookup. */
-  private getPostings() {
+  private getPostings(): Postings {
     if (this.postings) return this.postings;
-    const p = {
-      words: new Map<string, Set<number>>(),
-      numbers: new Map<string, Set<number>>(),
-      phones: new Map<string, Set<number>>(),
-      dates: new Map<string, Set<number>>(),
-      urls: new Map<string, Set<number>>(),
+    const p: Postings = {
+      words: new Map(),
+      numbers: new Map(),
+      phones: new Map(),
+      dates: new Map(),
+      urls: new Map(),
     };
-    const add = (m: Map<string, Set<number>>, k: string, i: number) => {
-      let set = m.get(k);
-      if (!set) m.set(k, (set = new Set()));
-      set.add(i);
-    };
-    this.docs.forEach((doc, i) => {
-      for (const w of wordTokens(doc.lower)) add(p.words, w, i);
-      for (const t of this.tokens(doc, "number")) add(p.numbers, t.norm, i);
-      for (const t of this.tokens(doc, "phone")) add(p.phones, t.norm, i);
-      for (const t of this.tokens(doc, "date")) add(p.dates, t.norm.slice(-5), i);
-      for (const t of this.tokens(doc, "url")) add(p.urls, t.norm.toLowerCase(), i);
-    });
+    this.docs.forEach((doc, i) => this.indexDoc(p, doc, i));
     this.postings = p;
     return p;
   }
 
+  private indexDoc(p: Postings, doc: EvidenceDoc, i: number): void {
+    const add = (m: Map<string, Set<number>>, k: string) => {
+      let set = m.get(k);
+      if (!set) m.set(k, (set = new Set()));
+      set.add(i);
+    };
+    for (const w of wordTokens(doc.lower)) add(p.words, w);
+    for (const t of this.tokens(doc, "number")) add(p.numbers, t.norm);
+    for (const t of this.tokens(doc, "phone")) add(p.phones, t.norm);
+    for (const t of this.tokens(doc, "date")) add(p.dates, t.norm.slice(-5));
+    for (const t of this.tokens(doc, "url")) add(p.urls, t.norm.toLowerCase());
+  }
+
   /**
-   * Docs that could possibly contain the value, in trace order. Everything returned is then
-   * checked precisely by matchInDoc, so this only needs to never miss a real match.
+   * Docs (from position `from` on) that could possibly contain the value, in trace order.
+   * Everything returned is then checked precisely by matchInDoc, so this only needs to never
+   * miss a real match.
    */
-  private candidateDocs(c: Pick<ValueCandidate, "raw" | "kind" | "normalized">): EvidenceDoc[] {
+  private candidateDocs(
+    c: Pick<ValueCandidate, "raw" | "kind" | "normalized">,
+    from = 0,
+  ): EvidenceDoc[] {
     const p = this.getPostings();
     const ids = new Set<number>();
     const merge = (set?: Set<number>) => set?.forEach((i) => ids.add(i));
@@ -165,7 +200,10 @@ export class EvidenceIndex {
       }
       merge(rarest);
     }
-    return [...ids].sort((a, b) => a - b).map((i) => this.docs[i]!);
+    return [...ids]
+      .filter((i) => i >= from)
+      .sort((a, b) => a - b)
+      .map((i) => this.docs[i]!);
   }
 
   tokens(doc: EvidenceDoc, kind: "number" | "phone" | "url" | "date"): Token[] {

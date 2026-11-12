@@ -23,7 +23,19 @@ interface Injection {
   targets: Set<string>;
 }
 
+/** Results are immutable once recorded, so a guard session scans each one only once. */
+const injectionCache = new WeakMap<Step, Injection | null>();
+
 function findInjection(step: Step): Injection | undefined {
+  let cached = injectionCache.get(step);
+  if (cached === undefined) {
+    cached = scanForInjection(step) ?? null;
+    injectionCache.set(step, cached);
+  }
+  return cached ?? undefined;
+}
+
+function scanForInjection(step: Step): Injection | undefined {
   const content = step.toolResult!.content;
   for (const re of INJECTION_PATTERNS) {
     const m = re.exec(content);

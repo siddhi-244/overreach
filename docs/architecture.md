@@ -53,6 +53,13 @@ try/catch so one failing rule becomes a `rule_error` warning, not a crash.
 - `rules/`: one module per rule plus `engine.ts` (severity adjustment, numbering).
 - `report/`: scoring, report assembly, redaction, the standalone HTML template.
 - `logger.ts`: `createTraceLogger()` for native traces.
+- `guard/`: `GuardSession`, the same rules running live. Steps are appended as the agent works;
+  `check(pendingCall)` appends the call, runs the guard-capable rules with `focus` set to it, keeps
+  only findings about that call, maps them to `allow | confirm | block` (`config.guard`), and
+  removes the call again. Evidence lookups, knowledge state and classes only look backward, so
+  they are computed once per step (`EvidenceIndex.append`) and a check costs ~1 ms at p95 on
+  real 400–1,400-step sessions. If a rule or the guard itself fails, irreversible calls are
+  blocked and everything else is allowed with the error reported.
 
 **`@overreach/judge`**: provider interface (Anthropic Messages structured outputs, OpenAI
 Responses structured outputs), prompts (`prompts/*.ts`, versioned), context windows, citation

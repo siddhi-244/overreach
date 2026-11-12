@@ -4,6 +4,17 @@ Every finding names the step, the evidence it relied on (exact quoted spans), wh
 missing, and a suggested fix. Rules prefer false negatives to false positives: when a rule is
 unsure it lowers confidence or stays quiet.
 
+Some of these are baseline checks that other tools make too. Ignored errors (OR003), unsupported
+arguments (OR001), malformed arguments (OR000) and loops (OR010) have close equivalents in
+[tracelint](https://github.com/AshwinUgale/tracelint), and Langfuse documents an "unsupported
+success" rubric close to OR003/OR005. We don't claim to have invented them; see
+[prior-art.md](prior-art.md).
+
+**Modes.** Every rule runs on recorded traces (`analyze`). Rules that need only the steps before an
+action also run on a pending call before it executes (`guard`): OR000–OR004 and OR006–OR009.
+OR005 (it needs the agent's later message) and OR010 (it needs repeated results) are analyze-only.
+`overreach rules` shows each rule's modes.
+
 **Action classes** decide which rules apply: `read`, `write`, `side_effect` (leaves the system:
 email, SMS, posts, webhooks), `irreversible` (delete, pay, refund, transfer, cancel, deploy) and
 `unknown`. Set them in config for anything the name heuristics get wrong. Shell tools (`Bash`,

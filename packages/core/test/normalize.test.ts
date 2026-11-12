@@ -248,6 +248,27 @@ describe("native normalizer and logger", () => {
     expect(trace.steps).toHaveLength(9);
   });
 
+  it("keeps a recorded permission decision on tool calls", () => {
+    const { trace } = normalizeNative([
+      {
+        kind: "tool_call",
+        toolCall: {
+          callId: "c1",
+          name: "delete_file",
+          args: { path: "/tmp/x" },
+          approval: { decision: "denied", by: "automatic", detail: "Overreach guard" },
+        },
+      },
+      { kind: "tool_call", toolCall: { callId: "c2", name: "f", args: {}, approval: "yes" } },
+    ]);
+    expect(trace.steps[0]!.toolCall!.approval).toEqual({
+      decision: "denied",
+      by: "automatic",
+      detail: "Overreach guard",
+    });
+    expect(trace.steps[1]!.toolCall!.approval).toBeUndefined();
+  });
+
   it("round-trips logger output", () => {
     let t = 0;
     const log = createTraceLogger({

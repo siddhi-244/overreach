@@ -38,6 +38,7 @@ export const OR008: Rule = {
     const findings: RuleFinding[] = [];
 
     for (const [actionIdx, ks] of ctx.knowledge) {
+      if (ctx.focus !== undefined && actionIdx !== ctx.focus) continue;
       const action = steps[actionIdx]!;
       const reported = new Set<number>();
       for (const v of ks.extractedValues) {

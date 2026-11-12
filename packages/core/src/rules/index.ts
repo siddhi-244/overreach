@@ -31,9 +31,10 @@ export {
   adjustSeverity,
   sortFindings,
   numberFindings,
+  ruleSupports,
   type EngineResult,
 } from "./engine.js";
-export type { Rule, RuleContext, RuleFinding } from "./types.js";
+export type { Rule, RuleContext, RuleFinding, RuleMode } from "./types.js";
 export { stepText, buildCallGraph, shiftSeverity } from "./helpers.js";
 export { sameOrNearArgs } from "./or004-blind-retry.js";
 export { itemCount, impliedCount } from "./or007-bulk-action.js";

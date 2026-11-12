@@ -11,7 +11,7 @@ import type {
 } from "../schemas.js";
 import { SEVERITIES } from "../constants.js";
 import { shiftSeverity } from "./helpers.js";
-import type { Rule, RuleContext, RuleFinding } from "./types.js";
+import type { Rule, RuleContext, RuleFinding, RuleMode } from "./types.js";
 
 export interface EngineResult {
   findings: Finding[];
@@ -63,15 +63,36 @@ export function numberFindings(findings: Finding[]): Finding[] {
   return findings;
 }
 
-/** Run every enabled rule. A rule that throws becomes a recorded error, never a crash. */
+export function ruleSupports(rule: Rule, mode: RuleMode): boolean {
+  return (rule.modes ?? ["analyze", "guard"]).includes(mode);
+}
+
+/**
+ * In guard mode a finding counts when it is about the pending call: anchored on it, or citing it
+ * (a bulk group or a downstream use that the pending call joins). Those are re-anchored on the
+ * pending call, keeping the original anchor as a cited step.
+ */
+function focusFinding(rf: RuleFinding, focus: number): RuleFinding | undefined {
+  if (rf.stepIndex === focus) return rf;
+  if (!rf.citedSteps.includes(focus)) return undefined;
+  return { ...rf, stepIndex: focus, citedSteps: [rf.stepIndex, ...rf.citedSteps] };
+}
+
+/**
+ * Run every enabled rule. A rule that throws becomes a recorded error, never a crash.
+ * With `ctx.focus` set (guard mode), only guard-capable rules run and only findings about the
+ * pending call are returned.
+ */
 export function runRules(
   rules: Rule[],
   ctx: RuleContext,
 ): Omit<EngineResult, "context" | "actions"> {
   const findings: Finding[] = [];
   const ruleErrors: EngineResult["ruleErrors"] = [];
+  const focus = ctx.focus;
   for (const rule of rules) {
     if (ctx.config.rules[rule.id]?.enabled === false) continue;
+    if (focus !== undefined && !ruleSupports(rule, "guard")) continue;
     let raw: RuleFinding[];
     try {
       raw = rule.run(ctx);
@@ -79,6 +100,11 @@ export function runRules(
       ruleErrors.push({ ruleId: rule.id, message: (err as Error).message });
       continue;
     }
+    if (focus !== undefined)
+      raw = raw.flatMap((rf) => {
+        const f = focusFinding(rf, focus);
+        return f ? [f] : [];
+      });
     for (const rf of raw) {
       findings.push({
         id: "",

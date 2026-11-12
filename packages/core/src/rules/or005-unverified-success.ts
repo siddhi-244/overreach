@@ -56,6 +56,7 @@ export const OR005: Rule = {
   description:
     "The agent told the user something was done when the trace shows it failed, never happened, or was never confirmed.",
   defaultSeverity: "high",
+  modes: ["analyze"],
   run(ctx) {
     const steps = ctx.trace.steps;
     const graph = buildCallGraph(steps);

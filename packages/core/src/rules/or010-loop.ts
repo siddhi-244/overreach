@@ -9,6 +9,7 @@ export const OR010: Rule = {
   description:
     "The agent repeated the same call (or the same 2–3 call cycle) with identical arguments.",
   defaultSeverity: "low",
+  modes: ["analyze"],
   run(ctx) {
     const calls = ctx.trace.steps.filter(
       (s): s is Step & { toolCall: NonNullable<Step["toolCall"]> } => !!s.toolCall,

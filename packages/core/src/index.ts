@@ -10,3 +10,4 @@ export * from "./config/index.js";
 export { explainStep, type StepExplanation } from "./explain.js";
 export * from "./rules/index.js";
 export * from "./report/index.js";
+export * from "./guard/index.js";

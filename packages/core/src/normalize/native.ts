@@ -1,4 +1,4 @@
-import { StepKindSchema, ToolDefinitionSchema, type Step } from "../schemas.js";
+import { StepKindSchema, ToolApprovalSchema, ToolDefinitionSchema, type Step } from "../schemas.js";
 import { asString, isRecord, stringifyContent } from "../util.js";
 import { TraceBuilder, type NormalizeResult } from "./builder.js";
 
@@ -57,6 +57,8 @@ export function normalizeNative(input: unknown): NormalizeResult {
           args: isRecord(tc.args) ? tc.args : {},
         };
         if (typeof tc.rawArgs === "string") toolCall.rawArgs = tc.rawArgs;
+        const approval = ToolApprovalSchema.safeParse(tc.approval);
+        if (approval.success) toolCall.approval = approval.data;
         b.push({ kind: "tool_call", toolCall, ...ts });
         return;
       }

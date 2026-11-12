@@ -123,6 +123,13 @@ describe("rules", () => {
     for (const id of ["OR001", "OR002", "OR003", "OR004", "OR005", "OR006"])
       expect(stdout).toContain(id);
   });
+
+  it("marks analyze-only rules", async () => {
+    const { stdout } = await cli(["rules", "--json"]);
+    const rows = JSON.parse(stdout) as Array<{ id: string; modes: string[] }>;
+    expect(rows.find((r) => r.id === "OR005")!.modes).toEqual(["analyze"]);
+    expect(rows.find((r) => r.id === "OR001")!.modes).toEqual(["analyze", "guard"]);
+  });
 });
 
 describe("redaction", () => {

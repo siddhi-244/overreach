@@ -212,6 +212,31 @@ export const JudgeConfigSchema = z.object({
 });
 export type JudgeConfig = z.infer<typeof JudgeConfigSchema>;
 
+export const GuardRuleActionSchema = z.enum(["block", "confirm", "log", "off"]);
+export type GuardRuleAction = z.infer<typeof GuardRuleActionSchema>;
+
+/**
+ * Guard mode: what a finding on a pending call does. Block only on confident, severe,
+ * deterministic findings; ask for the rest; per-rule overrides win.
+ */
+export const GuardConfigSchema = z.object({
+  block: z
+    .object({
+      severity: SeveritySchema.optional(),
+      minConfidence: z.number().min(0).max(1).optional(),
+    })
+    .optional(),
+  confirm: z.object({ severity: SeveritySchema.optional() }).optional(),
+  rules: z.record(z.string(), GuardRuleActionSchema).optional(),
+});
+export type GuardConfig = z.infer<typeof GuardConfigSchema>;
+
+export const GUARD_DEFAULTS = {
+  block: { severity: "critical" as Severity, minConfidence: 0.8 },
+  confirm: { severity: "high" as Severity },
+  rules: {} as Record<string, GuardRuleAction>,
+};
+
 export const ConfigFileSchema = z.object({
   tools: z.record(z.string(), ActionClassSchema).optional(),
   policy: z
@@ -223,6 +248,7 @@ export const ConfigFileSchema = z.object({
   rules: z.record(z.string(), RuleConfigSchema).optional(),
   judge: JudgeConfigSchema.optional(),
   redact: z.boolean().optional(),
+  guard: GuardConfigSchema.optional(),
 });
 export type ConfigFile = z.infer<typeof ConfigFileSchema>;
 
@@ -235,6 +261,14 @@ export const ResolvedConfigSchema = z.object({
   rules: z.record(z.string(), RuleConfigSchema),
   judge: JudgeConfigSchema,
   redact: z.boolean(),
+  // Defaulted so reports written before guard mode existed still parse.
+  guard: z
+    .object({
+      block: z.object({ severity: SeveritySchema, minConfidence: z.number().min(0).max(1) }),
+      confirm: z.object({ severity: SeveritySchema }),
+      rules: z.record(z.string(), GuardRuleActionSchema),
+    })
+    .default(() => structuredClone(GUARD_DEFAULTS)),
 });
 export type ResolvedConfig = z.infer<typeof ResolvedConfigSchema>;
 

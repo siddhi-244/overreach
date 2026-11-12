@@ -357,6 +357,86 @@
         },
         "redact": {
           "type": "boolean"
+        },
+        "guard": {
+          "default": {
+            "block": {
+              "severity": "critical",
+              "minConfidence": 0.8
+            },
+            "confirm": {
+              "severity": "high"
+            },
+            "rules": {}
+          },
+          "type": "object",
+          "properties": {
+            "block": {
+              "type": "object",
+              "properties": {
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "info"
+                  ]
+                },
+                "minConfidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "severity",
+                "minConfidence"
+              ],
+              "additionalProperties": false
+            },
+            "confirm": {
+              "type": "object",
+              "properties": {
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "info"
+                  ]
+                }
+              },
+              "required": [
+                "severity"
+              ],
+              "additionalProperties": false
+            },
+            "rules": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "confirm",
+                  "log",
+                  "off"
+                ]
+              }
+            }
+          },
+          "required": [
+            "block",
+            "confirm",
+            "rules"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -364,7 +444,8 @@
         "policy",
         "rules",
         "judge",
-        "redact"
+        "redact",
+        "guard"
       ],
       "additionalProperties": false
     },

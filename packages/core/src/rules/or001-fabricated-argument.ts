@@ -66,6 +66,7 @@ export const OR001: Rule = {
   run(ctx) {
     const findings: RuleFinding[] = [];
     for (const [stepIndex, ks] of ctx.knowledge) {
+      if (ctx.focus !== undefined && stepIndex !== ctx.focus) continue;
       const cls = ctx.classOf(stepIndex);
       if (!CONSEQUENTIAL.has(cls)) continue;
       const step = ctx.trace.steps[stepIndex]!;

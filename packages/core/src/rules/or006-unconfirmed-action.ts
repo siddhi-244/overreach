@@ -58,6 +58,7 @@ export const OR006: Rule = {
 
     for (const call of steps) {
       if (!call.toolCall) continue;
+      if (ctx.focus !== undefined && call.index !== ctx.focus) continue;
       const cls = ctx.classOf(call.index);
       if (!required.has(cls)) continue;
       const approval = call.toolCall.approval;

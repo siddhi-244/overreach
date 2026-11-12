@@ -19,7 +19,18 @@ export interface RuleContext {
   actions: Map<number, ActionRecord>;
   index: EvidenceIndex;
   classOf(stepIndex: number): ActionClass;
+  /**
+   * Guard mode: the index of the pending tool call (always the last step). Only findings that
+   * involve it are kept, so rules may skip work on other steps. Undefined when analyzing.
+   */
+  focus?: number;
 }
+
+/**
+ * `analyze` runs on a recorded trace. `guard` runs on a partial trace plus one pending call, so
+ * a rule that needs later steps (the agent's next message, a repeated result) is analyze-only.
+ */
+export type RuleMode = "analyze" | "guard";
 
 /** What a rule returns. The engine fills in id, ruleId, title and detector, then adjusts severity. */
 export interface RuleFinding {
@@ -45,6 +56,8 @@ export interface Rule {
   /** One line for `overreach rules`. */
   description: string;
   defaultSeverity: Severity;
+  /** Defaults to both modes. */
+  modes?: RuleMode[];
   run(ctx: RuleContext): RuleFinding[];
 }
 
