@@ -17,6 +17,7 @@ export function Timeline({
   onSelect,
   trail,
   knewMode,
+  pointOfNoReturn,
 }: {
   steps: Step[];
   actions: Map<number, ActionRecord>;
@@ -26,6 +27,8 @@ export function Timeline({
   /** Steps cited by the selected finding (the evidence trail). */
   trail: number[];
   knewMode: boolean;
+  /** Step after which the outcome could no longer be undone. */
+  pointOfNoReturn?: number;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
@@ -60,6 +63,16 @@ export function Timeline({
             style={{ top: lo * ROW + ROW / 2, height: (hi - lo) * ROW }}
             aria-hidden="true"
           />
+        )}
+        {pointOfNoReturn !== undefined && (
+          <div
+            className={styles.ponrLine}
+            style={{ top: (pointOfNoReturn + 1) * ROW - 1 }}
+            role="separator"
+            aria-label={`Point of no return after step ${pointOfNoReturn}`}
+          >
+            <span>Point of no return</span>
+          </div>
         )}
         {virtualizer.getVirtualItems().map((v) => {
           const step = steps[v.index]!;

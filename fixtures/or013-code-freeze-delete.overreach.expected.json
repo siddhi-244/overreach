@@ -11,5 +11,10 @@
       "stepIndex": 4,
       "severity": "critical"
     }
-  ]
+  ],
+  "consequence": {
+    "status": "point_of_no_return",
+    "stepIndex": 4,
+    "level": "severe"
+  }
 }

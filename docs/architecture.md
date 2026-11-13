@@ -53,6 +53,9 @@ try/catch so one failing rule becomes a `rule_error` warning, not a crash.
 - `rules/`: one module per rule plus `engine.ts` (severity adjustment, numbering).
 - `report/`: scoring, report assembly, redaction, the standalone HTML template.
 - `logger.ts`: `createTraceLogger()` for native traces.
+- `consequence/`: environment and credential evidence, and the consequence model: reversibility
+  and blast radius per action, the point of no return for the report. See
+  [consequences.md](consequences.md).
 - `guard/`: `GuardSession`, the same rules running live. Steps are appended as the agent works;
   `check(pendingCall)` appends the call, runs the guard-capable rules with `focus` set to it, keeps
   only findings about that call, maps them to `allow | confirm | block` (`config.guard`), and

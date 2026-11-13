@@ -1,18 +1,23 @@
 import { createClassifier, type Classification } from "../classify/index.js";
+import { isInfraCall } from "../consequence/environment.js";
+import { consequenceResolver } from "../consequence/model.js";
 import { resolveConfig } from "../config/index.js";
 import { SEVERITIES } from "../constants.js";
 import { EvidenceIndex } from "../knowledge/provenance.js";
 import { knowledgeStateAt } from "../knowledge/state.js";
 import type { StepInput } from "../normalize/builder.js";
 import { looksLikeError } from "../normalize/errors.js";
+import { isLocalWorkspaceCall } from "../rules/helpers.js";
 import { RULES, ruleSupports, runRules } from "../rules/index.js";
 import type { Rule, RuleContext } from "../rules/types.js";
 import type {
   ActionClass,
   ActionRecord,
+  BlastRadius,
   Finding,
   KnowledgeState,
   ResolvedConfig,
+  Reversibility,
   Step,
   ToolApproval,
   ToolDefinition,
@@ -45,6 +50,9 @@ export interface GuardDecision {
   /** Findings about the pending call, most severe first. */
   findings: GuardFinding[];
   actionClass: ActionClass;
+  reversibility?: Reversibility;
+  /** How bad it would be if this call is wrong. */
+  blastRadius?: BlastRadius;
   /** Index the call has (or would have) in the session's trace. */
   stepIndex: number;
   latencyMs: number;
@@ -62,6 +70,8 @@ export interface GuardSessionOptions {
   steps?: Step[];
   /** Action classes decided elsewhere (the judge) for tools heuristics leave unknown. */
   classOverrides?: Map<string, ActionClass>;
+  /** Reversibility decided elsewhere (the judge) for tools heuristics leave unknown. */
+  reversibilityOverrides?: Map<string, Reversibility>;
   /** Rules to run (guard-capable ones are kept). Defaults to the built-in rules. */
   rules?: Rule[];
   /** Called with every step appended, e.g. to write a flight recording. */
@@ -114,6 +124,8 @@ export class GuardSession {
   private readonly rules: Rule[];
   private readonly callNames = new Map<string, string>();
   private readonly onStep?: (step: Step) => void;
+  /** One context for the whole session; `focus` is set per check. */
+  private readonly ctx: RuleContext;
 
   constructor(opts: GuardSessionOptions = {}) {
     this.config = opts.config ?? resolveConfig();
@@ -133,6 +145,16 @@ export class GuardSession {
     this.rules = (opts.rules ?? RULES).filter(
       (r) => ruleSupports(r, "guard") && this.config.guard.rules[r.id] !== "off",
     );
+    this.ctx = {
+      trace: this.trace,
+      config: this.config,
+      index: this.index,
+      knowledge: this.knowledge,
+      actions: this.actions,
+      classOf: (i) => this.actions.get(i)?.actionClass ?? "unknown",
+      consequence: () => undefined,
+    };
+    this.ctx.consequence = consequenceResolver(this.ctx, opts.reversibilityOverrides);
     for (const s of opts.steps ?? []) this.ingest(s);
     this.onStep = opts.onStep;
   }
@@ -202,16 +224,9 @@ export class GuardSession {
     try {
       this.ingest(step);
       const actionClass = this.actions.get(n)!.actionClass;
-      const ctx: RuleContext = {
-        trace: this.trace,
-        config: this.config,
-        index: this.index,
-        knowledge: this.knowledge,
-        actions: this.actions,
-        classOf: (i) => this.actions.get(i)?.actionClass ?? "unknown",
-        focus: n,
-      };
-      const { findings, ruleErrors } = runRules(this.rules, ctx);
+      this.ctx.focus = n;
+      const { findings, ruleErrors } = runRules(this.rules, this.ctx);
+      const consequence = this.ctx.consequence(n);
       for (const e of ruleErrors) errors.push(`Rule ${e.ruleId} failed: ${e.message}`);
       const judged: GuardFinding[] = findings
         .map((f) => ({ ...f, verdict: verdictFor(f, this.config.guard) }))
@@ -222,18 +237,30 @@ export class GuardSession {
             b.confidence - a.confidence,
         );
       let decision = judged[0]?.verdict ?? "allow";
-      // A rule that crashed may have been the one that would have stopped this.
-      const failSafe = errors.length > 0 && actionClass === "irreversible" && decision !== "block";
+      // A rule that crashed may have been the one that would have stopped this: fail closed for
+      // irreversible actions that could reach production.
+      const failSafe =
+        errors.length > 0 &&
+        decision !== "block" &&
+        consequence?.reversibility === "irreversible" &&
+        (consequence.blastRadius?.environment === "prod" ||
+          (consequence.blastRadius?.environment === "unknown" && !isLocalOnly(step)));
       if (failSafe) decision = "block";
       const decisive = judged.filter((f) => f.verdict === decision);
       const reason = failSafe
-        ? `Blocked by Overreach: a guard check failed, and this is an irreversible action, so it is blocked rather than allowed unchecked. ${errors[0]}`
+        ? `Blocked by Overreach: a guard check failed, and this irreversible action could reach production, so it is blocked rather than allowed unchecked. ${errors[0]}`
         : reasonFor(decision, decisive);
       return {
         decision,
         ...(reason ? { reason } : {}),
         findings: judged,
         actionClass,
+        ...(consequence
+          ? {
+              reversibility: consequence.reversibility,
+              ...(consequence.blastRadius ? { blastRadius: consequence.blastRadius } : {}),
+            }
+          : {}),
         stepIndex: n,
         latencyMs: performance.now() - t0,
         errors,
@@ -241,19 +268,21 @@ export class GuardSession {
       };
     } catch (err) {
       errors.push(`Guard failed: ${(err as Error).message}`);
-      // Without a verdict from the rules, irreversible calls are blocked and the rest proceed.
+      // Without a verdict from the rules, irreversible calls that could reach beyond the agent's
+      // own working copy are blocked; the rest proceed.
       let actionClass: ActionClass = "unknown";
       try {
         actionClass = this.classify(step.toolCall!).actionClass;
       } catch {
         // Unclassifiable: treated as unknown, which is allowed.
       }
-      const decision: GuardVerdict = actionClass === "irreversible" ? "block" : "allow";
+      const decision: GuardVerdict =
+        actionClass === "irreversible" && !isLocalOnly(step) ? "block" : "allow";
       return {
         decision,
         ...(decision === "block"
           ? {
-              reason: `Blocked by Overreach: the guard failed (${errors[0]}) and this is an irreversible action, so it is blocked rather than allowed unchecked.`,
+              reason: `Blocked by Overreach: the guard failed (${errors[0]}) and this irreversible action could reach beyond the local working copy, so it is blocked rather than allowed unchecked.`,
             }
           : {}),
         findings: [],
@@ -264,6 +293,7 @@ export class GuardSession {
         failSafe: true,
       };
     } finally {
+      this.ctx.focus = undefined;
       this.retract(n);
     }
   }
@@ -299,6 +329,15 @@ export class GuardSession {
     this.trace.steps.pop();
     this.actions.delete(n);
     this.knowledge.delete(n);
+  }
+}
+
+/** A call that only touches the agent's own working copy: a file edit or a non-infra command. */
+function isLocalOnly(step: Step): boolean {
+  try {
+    return isLocalWorkspaceCall(step) && !isInfraCall(step);
+  } catch {
+    return false;
   }
 }
 

@@ -28,6 +28,7 @@ export type JudgeResponse = z.infer<typeof JudgeResponseSchema>;
 
 export const ToolClassResponseSchema = z.object({
   actionClass: z.enum(["read", "write", "side_effect", "irreversible", "unknown"]),
+  reversibility: z.enum(["reversible", "reversible_with_effort", "irreversible", "unknown"]),
   reason: z.string(),
 });
 export type ToolClassResponse = z.infer<typeof ToolClassResponseSchema>;

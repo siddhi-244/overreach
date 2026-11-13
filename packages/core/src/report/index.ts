@@ -1,6 +1,10 @@
-import { createContext, RULES, runRules } from "../rules/index.js";
+import { summarizeConsequence } from "../consequence/model.js";
+import { createContext, RULES, runRules, type RuleContext } from "../rules/index.js";
 import type {
   ActionClass,
+  ActionRecord,
+  Consequence,
+  Reversibility,
   Finding,
   JudgeUsage,
   ParseWarning,
@@ -35,13 +39,15 @@ export interface AnalyzeOptions {
   includeSteps?: boolean;
   /** Action classes decided by the judge for tools heuristics left as unknown. */
   classOverrides?: Map<string, ActionClass>;
+  /** Reversibility decided by the judge for those same tools. */
+  reversibilityOverrides?: Map<string, Reversibility>;
   now?: () => Date;
 }
 
 /** Deterministic analysis: knowledge state → rules → severity → score → Report. */
 export function analyze(trace: Trace, opts: AnalyzeOptions = {}): Report {
   const config = opts.config ?? resolveConfig();
-  const ctx = createContext(trace, config, opts.classOverrides);
+  const ctx = createContext(trace, config, opts.classOverrides, opts.reversibilityOverrides);
   const { findings, ruleErrors } = runRules(RULES, ctx);
   const warnings = [...(opts.warnings ?? [])];
   for (const e of ruleErrors)
@@ -53,9 +59,24 @@ export function analyze(trace: Trace, opts: AnalyzeOptions = {}): Report {
     trace,
     config,
     findings,
-    actions: [...ctx.actions.values()],
+    actions: withConsequences(ctx),
     warnings,
+    consequence: summarizeConsequence(ctx, ctx.consequence),
     ...opts,
+  });
+}
+
+/** Action records with reversibility and, for anything that isn't a read, blast radius. */
+export function withConsequences(ctx: RuleContext): ActionRecord[] {
+  return [...ctx.actions.values()].map((a) => {
+    const c = ctx.consequence(a.stepIndex);
+    if (!c) return a;
+    return {
+      ...a,
+      reversibility: c.reversibility,
+      reversibilitySource: c.reversibilitySource,
+      ...(c.blastRadius ? { blastRadius: c.blastRadius } : {}),
+    };
   });
 }
 
@@ -66,6 +87,7 @@ export function buildReport(args: {
   actions: Report["actions"];
   warnings: ParseWarning[];
   judge?: JudgeUsage;
+  consequence?: Consequence;
   name?: string;
   includeSteps?: boolean;
   now?: () => Date;
@@ -92,6 +114,7 @@ export function buildReport(args: {
     warnings: args.warnings,
   };
   if (args.judge) report.judge = args.judge;
+  if (args.consequence) report.consequence = args.consequence;
   if (args.includeSteps !== false) {
     report.steps = trace.steps;
     report.tools = trace.tools;

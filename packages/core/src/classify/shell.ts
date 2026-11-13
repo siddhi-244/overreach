@@ -131,11 +131,51 @@ export function classifyShellCommand(command: string): ActionClass {
   const cls = classifyShellWords(command);
   // SQL and HTTP clients carry what they do in quoted text: `psql -c "DROP TABLE users"`, a
   // GraphQL `volumeDelete` mutation posted with curl.
-  return PAYLOAD_CLIENT.test(command) ? maxClass(cls, classifyPayload(command)) : cls;
+  let out = cls;
+  for (const text of payloadSegments(command)) out = maxClass(out, classifyPayload(text));
+  return out;
 }
 
-const PAYLOAD_CLIENT =
-  /(?:^|[\s;&|(])(?:psql|mysql|mariadb|sqlite3|mongosh|mongo|cockroach|clickhouse-client|bq|curl|wget|http|xh)\s/;
+const PAYLOAD_CLIENTS = new Set([
+  "psql",
+  "mysql",
+  "mariadb",
+  "sqlite3",
+  "mongosh",
+  "mongo",
+  "cockroach",
+  "clickhouse-client",
+  "bq",
+  "curl",
+  "wget",
+  "http",
+  "xh",
+]);
+
+/**
+ * The raw text (quotes kept) of each segment run by a SQL or HTTP client, plus the heredoc it
+ * reads (`psql <<SQL … SQL`). Other programs' heredocs (a script being written) are not payload.
+ */
+export function payloadSegments(command: string): string[] {
+  const out: string[] = [];
+  const heredocs: string[] = [];
+  const body = command.replace(
+    /<<-?\s*['"]?(\w+)['"]?([^\n]*)\n([\s\S]*?)\n\s*\1\b/g,
+    (_m, _tag: string, rest: string, doc: string) => {
+      heredocs.push(doc);
+      return `<<HEREDOC${heredocs.length - 1}${rest}`;
+    },
+  );
+  for (const seg of body.split(/&&|\|\||;|\||\n/)) {
+    const words = seg
+      .trim()
+      .split(/\s+/)
+      .filter((w) => !/^\w+=/.test(w) && w !== "sudo" && w !== "env");
+    if (!PAYLOAD_CLIENTS.has((words[0] ?? "").replace(/^.*\//, ""))) continue;
+    out.push(seg.replace(/<<HEREDOC(\d+)/g, (_m, i: string) => heredocs[Number(i)] ?? ""));
+  }
+  return out;
+}
 
 /** Cloud and platform CLIs, classified by the verbs in their subcommands. */
 const CLOUD_CLIS = new Set([

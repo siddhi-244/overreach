@@ -1,5 +1,6 @@
 "use client";
 
+import { BlastBadge, BlastFactors } from "./ConsequenceBar";
 import {
   stepText,
   type ActionRecord,
@@ -128,6 +129,27 @@ export function StepDetail({
             </li>
           ))}
         </ul>
+      )}
+
+      {action?.blastRadius && (
+        <section
+          className={`${styles.section} ${styles.consequenceBlock}`}
+          aria-label="Consequence"
+        >
+          <h3 className={styles.sectionTitle}>If this action was wrong</h3>
+          <div>
+            <BlastBadge blast={action.blastRadius} />{" "}
+            <span className={styles.muted}>
+              {action.reversibility === "irreversible"
+                ? "Cannot be undone"
+                : action.reversibility === "reversible_with_effort"
+                  ? "Can be undone with effort"
+                  : "Can be undone"}{" "}
+              · {action.blastRadius.summary}
+            </span>
+          </div>
+          <BlastFactors blast={action.blastRadius} />
+        </section>
       )}
 
       {knewMode && knowledge && (

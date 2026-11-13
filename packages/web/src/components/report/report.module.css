@@ -783,3 +783,127 @@
     overflow-x: auto;
   }
 }
+
+/* ---------- Consequence: point of no return and blast radius ---------- */
+.consequence {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 7px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 13px;
+}
+.consequenceOk {
+  color: var(--ok-text);
+  font-weight: 600;
+}
+.consequenceQuiet {
+  color: var(--text-muted);
+}
+.ponrLink {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--sev-critical-text);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ponrLabel {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  max-width: 48ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ponrSummary {
+  color: var(--text-muted);
+}
+.blastBadge {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+}
+.blast_contained {
+  color: var(--text-muted);
+}
+.blast_significant {
+  border-color: var(--sev-medium);
+  color: var(--sev-medium-text);
+}
+.blast_severe,
+.blast_catastrophic {
+  border-color: var(--sev-high);
+  color: var(--sev-high-text);
+}
+.blast_catastrophic {
+  background: color-mix(in srgb, var(--sev-high) 12%, transparent);
+}
+.ponrLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 3px solid var(--sev-critical);
+  z-index: 2;
+  pointer-events: none;
+}
+.ponrLine span {
+  position: absolute;
+  right: 8px;
+  top: -10px;
+  padding: 0 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--surface);
+  background: var(--sev-critical);
+  border-radius: 3px;
+}
+.consequenceBlock {
+  display: grid;
+  gap: 8px;
+}
+.blastFactors {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+}
+.blastFactors div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 8px;
+}
+.blastFactors dt {
+  color: var(--text-muted);
+}
+.blastFactors dd {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .blastFactors div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .ponrLabel {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

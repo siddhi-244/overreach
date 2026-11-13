@@ -156,6 +156,8 @@ environments: # resource names, hosts and ids per environment (globs)
   staging: ["staging-*"]
 credentials: # how far a credential reaches, by env var / arg / header name
   RAILWAY_TOKEN: account
+reversibility: # when the heuristics get it wrong
+  "crm.archive_*": reversible_with_effort
 guard: # what a finding does to a pending call in guard mode
   block: { severity: critical, minConfidence: 0.8 }
   confirm: { severity: high }

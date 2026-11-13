@@ -1,3 +1,4 @@
+import type { ActionConsequence } from "../consequence/model.js";
 import type { EvidenceIndex } from "../knowledge/provenance.js";
 import type {
   ActionClass,
@@ -19,6 +20,8 @@ export interface RuleContext {
   actions: Map<number, ActionRecord>;
   index: EvidenceIndex;
   classOf(stepIndex: number): ActionClass;
+  /** Reversibility and blast radius of a tool call (cached; computed on first use). */
+  consequence(stepIndex: number): ActionConsequence | undefined;
   /**
    * Guard mode: the index of the pending tool call (always the last step). Only findings that
    * involve it are kept, so rules may skip work on other steps. Undefined when analyzing.

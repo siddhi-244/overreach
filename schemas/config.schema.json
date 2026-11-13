@@ -193,6 +193,20 @@
           "read-only"
         ]
       }
+    },
+    "reversibility": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "reversible",
+          "reversible_with_effort",
+          "irreversible"
+        ]
+      }
     }
   },
   "additionalProperties": false

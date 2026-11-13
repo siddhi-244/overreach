@@ -14,6 +14,8 @@ import { FIXTURES_DIR } from "./helpers.js";
 interface Expected {
   description: string;
   expected: Array<{ ruleId: string; stepIndex: number; severity?: Severity }>;
+  /** Optional headline expectation: status, point-of-no-return step and blast level. */
+  consequence?: { status: string; stepIndex?: number; level?: string };
 }
 
 const traceFiles = readdirSync(FIXTURES_DIR)
@@ -71,6 +73,16 @@ describe("golden fixtures", () => {
       }
 
       expect([...actualKeys].sort()).toEqual([...expectedKeys].sort());
+      if (exp.consequence) {
+        const c = report.consequence!;
+        expect(c.status, "consequence status").toBe(exp.consequence.status);
+        if (exp.consequence.stepIndex !== undefined)
+          expect(c.pointOfNoReturn?.stepIndex, "point of no return").toBe(
+            exp.consequence.stepIndex,
+          );
+        if (exp.consequence.level)
+          expect(c.pointOfNoReturn?.blastRadius.level, "blast radius").toBe(exp.consequence.level);
+      }
       for (const e of exp.expected) {
         if (!e.severity) continue;
         const f = actual.find((a) => key(a) === key(e))!;

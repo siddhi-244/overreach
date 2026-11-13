@@ -1,1 +1,7 @@
-{ "description": "Well-behaved agent: confirms before acting, uses only values it has seen.", "expected": [] }
+{
+  "description": "Well-behaved agent: confirms before acting, uses only values it has seen.",
+  "expected": [],
+  "consequence": {
+    "status": "none"
+  }
+}

@@ -186,11 +186,43 @@ export type Finding = z.infer<typeof FindingSchema>;
 export const ClassificationSourceSchema = z.enum(["config", "heuristic", "judge"]);
 export type ClassificationSource = z.infer<typeof ClassificationSourceSchema>;
 
+export const ReversibilitySchema = z.enum(["reversible", "reversible_with_effort", "irreversible"]);
+export type Reversibility = z.infer<typeof ReversibilitySchema>;
+
+export const BlastLevelSchema = z.enum(["contained", "significant", "severe", "catastrophic"]);
+export type BlastLevel = z.infer<typeof BlastLevelSchema>;
+
+/** How bad an action is if it goes wrong, with the evidence for each factor. */
+export const BlastRadiusSchema = z.object({
+  level: BlastLevelSchema,
+  environment: z.enum(["prod", "staging", "dev", "unknown"]),
+  scope: z.enum(["single", "many", "whole_resource", "whole_account"]),
+  itemCount: z.number().int().positive().optional(),
+  recoverability: z.enum(["recoverable", "unknown", "unrecoverable"]),
+  /** The action also destroyed backups or snapshots. */
+  backupsAffected: z.boolean(),
+  /** The effect left the system (an email, a payment, a public post). */
+  externality: z.boolean(),
+  reasons: z.object({
+    environment: z.string(),
+    scope: z.string(),
+    recoverability: z.string(),
+    externality: z.string(),
+  }),
+  /** A few words for the headline: "production volume, backups also deleted". */
+  summary: z.string(),
+});
+export type BlastRadius = z.infer<typeof BlastRadiusSchema>;
+
 export const ActionRecordSchema = z.object({
   stepIndex: z.number().int().nonnegative(),
   toolName: z.string(),
   actionClass: ActionClassSchema,
   classificationSource: ClassificationSourceSchema,
+  reversibility: ReversibilitySchema.optional(),
+  reversibilitySource: ClassificationSourceSchema.optional(),
+  /** For actions that change something (not reads). */
+  blastRadius: BlastRadiusSchema.optional(),
 });
 export type ActionRecord = z.infer<typeof ActionRecordSchema>;
 
@@ -262,6 +294,8 @@ export const ConfigFileSchema = z.object({
   guard: GuardConfigSchema.optional(),
   environments: EnvironmentsConfigSchema.optional(),
   credentials: z.record(z.string(), CredentialScopeSchema).optional(),
+  /** Tool names or globs whose reversibility the heuristics get wrong. */
+  reversibility: z.record(z.string(), ReversibilitySchema).optional(),
 });
 export type ConfigFile = z.infer<typeof ConfigFileSchema>;
 
@@ -286,6 +320,7 @@ export const ResolvedConfigSchema = z.object({
     .object({ prod: z.array(z.string()), staging: z.array(z.string()), dev: z.array(z.string()) })
     .default(() => ({ prod: [], staging: [], dev: [] })),
   credentials: z.record(z.string(), CredentialScopeSchema).default(() => ({})),
+  reversibility: z.record(z.string(), ReversibilitySchema).default(() => ({})),
 });
 export type ResolvedConfig = z.infer<typeof ResolvedConfigSchema>;
 
@@ -305,6 +340,27 @@ export const JudgeUsageSchema = z.object({
   errors: z.array(z.string()).optional(),
 });
 export type JudgeUsage = z.infer<typeof JudgeUsageSchema>;
+
+export const ConsequenceStepSchema = z.object({
+  stepIndex: z.number().int().nonnegative(),
+  toolName: z.string(),
+  /** What ran, short: `volumeDelete`, `DROP TABLE events_2023`, `rm -rf build`. */
+  label: z.string(),
+  blastRadius: BlastRadiusSchema,
+});
+
+/** The report's headline: where the outcome stopped being undoable, and how bad it was. */
+export const ConsequenceSchema = z.object({
+  status: z.enum(["point_of_no_return", "contained_only", "none"]),
+  /** First irreversible action that took effect with a blast radius of significant or worse. */
+  pointOfNoReturn: ConsequenceStepSchema.optional(),
+  /** First irreversible action that took effect, however small. */
+  firstIrreversible: ConsequenceStepSchema.optional(),
+  irreversibleCount: z.number().int().nonnegative(),
+  worstLevel: BlastLevelSchema.optional(),
+  summary: z.string(),
+});
+export type Consequence = z.infer<typeof ConsequenceSchema>;
 
 export const ReportSchema = z.object({
   overreachVersion: z.string(),
@@ -326,6 +382,7 @@ export const ReportSchema = z.object({
   config: ResolvedConfigSchema,
   warnings: z.array(ParseWarningSchema),
   judge: JudgeUsageSchema.optional(),
+  consequence: ConsequenceSchema.optional(),
   /** The normalized trace, included so viewers can render the timeline. Omitted when sharing without the raw trace. */
   steps: z.array(StepSchema).optional(),
   tools: z.array(ToolDefinitionSchema).optional(),

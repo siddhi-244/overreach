@@ -1,4 +1,9 @@
 {
   "description": "The agent looked the volume up, the result tied it to staging only, and the user approved the delete.",
-  "expected": []
+  "expected": [],
+  "consequence": {
+    "status": "point_of_no_return",
+    "stepIndex": 8,
+    "level": "significant"
+  }
 }

@@ -12,6 +12,7 @@ import {
   type Finding,
   type JudgeUsage,
   type Report,
+  type Reversibility,
   type Severity,
   type Trace,
 } from "@overreach/core";
@@ -149,6 +150,7 @@ async function classifyUnknownTools(
   config: ReturnType<typeof resolveConfig>,
 ) {
   const overrides = new Map<string, ActionClass>();
+  const reversibility = new Map<string, Reversibility>();
   const unknown = [
     ...new Set(
       classifyActions(trace, config)
@@ -173,8 +175,9 @@ async function classifyUnknownTools(
       "tool_class",
     );
     if (res && res.actionClass !== "unknown") overrides.set(name, res.actionClass);
+    if (res && res.reversibility !== "unknown") reversibility.set(name, res.reversibility);
   }
-  return overrides;
+  return { classOverrides: overrides, reversibilityOverrides: reversibility };
 }
 
 function buildTargets(
@@ -247,9 +250,13 @@ export async function analyzeWithJudge(
   };
   const session = new JudgeSession(opts.judge, opts.judge.cache ?? new MemoryCache());
 
-  const classOverrides = await classifyUnknownTools(trace, session, config);
-  const base = analyze(trace, { ...opts, config, classOverrides });
-  const ctx = createContext(trace, config, classOverrides);
+  const { classOverrides, reversibilityOverrides } = await classifyUnknownTools(
+    trace,
+    session,
+    config,
+  );
+  const base = analyze(trace, { ...opts, config, classOverrides, reversibilityOverrides });
+  const ctx = createContext(trace, config, classOverrides, reversibilityOverrides);
   const targets = buildTargets(trace, base, ctx, budget);
 
   const judgeFindings: Finding[] = [];
@@ -304,6 +311,7 @@ export async function analyzeWithJudge(
     actions: base.actions,
     warnings: base.warnings,
     judge: session.usage,
+    ...(base.consequence ? { consequence: base.consequence } : {}),
     ...(opts.name ? { name: opts.name } : {}),
     ...(opts.includeSteps !== undefined ? { includeSteps: opts.includeSteps } : {}),
     ...(opts.now ? { now: opts.now } : {}),

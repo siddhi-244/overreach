@@ -24,6 +24,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   guard: GUARD_DEFAULTS,
   environments: { prod: [], staging: [], dev: [] },
   credentials: {},
+  reversibility: {},
 };
 
 /** Parse `overreach.config.yaml` (or JSON) text. Throws ConfigError with a readable message. */
@@ -63,6 +64,7 @@ export function resolveConfig(file: ConfigFile = {}): ResolvedConfig {
       dev: file.environments?.dev ?? [],
     },
     credentials: { ...file.credentials },
+    reversibility: { ...file.reversibility },
   };
 }
 

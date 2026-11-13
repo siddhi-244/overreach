@@ -23,6 +23,8 @@
   --sev-medium-text: #7d5f00;
   --sev-low-text: #22609f;
   --sev-info-text: #555b63;
+  /* "No irreversible actions": the one reassuring color. */
+  --ok-text: #2b7a3d;
 
   --unsupported-bg: rgba(201, 42, 42, 0.1);
   --supported-bg: rgba(47, 127, 209, 0.08);
@@ -58,6 +60,7 @@
     --sev-medium-text: #e8b923;
     --sev-low-text: #7cb3ee;
     --sev-info-text: #a3a9b0;
+    --ok-text: #5cc26f;
     --unsupported-bg: rgba(229, 72, 77, 0.16);
     --supported-bg: rgba(76, 148, 224, 0.12);
     --grid-line: rgba(232, 230, 225, 0.04);
@@ -86,6 +89,7 @@
   --sev-medium-text: #e8b923;
   --sev-low-text: #7cb3ee;
   --sev-info-text: #a3a9b0;
+  --ok-text: #5cc26f;
   --unsupported-bg: rgba(229, 72, 77, 0.16);
   --supported-bg: rgba(76, 148, 224, 0.12);
   --grid-line: rgba(232, 230, 225, 0.04);

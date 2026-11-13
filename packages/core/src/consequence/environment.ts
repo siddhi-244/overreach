@@ -12,7 +12,8 @@ export type Environment = "prod" | "staging" | "dev";
 const ENV_RE: Record<Environment, RegExp> = {
   prod: /(?<![a-z0-9])(?:prod|production|prd)(?![a-z0-9])/gi,
   staging: /(?<![a-z0-9])(?:staging|stg|preprod|pre-prod|uat)(?![a-z0-9])/gi,
-  dev: /(?<![a-z0-9])(?:dev|development|sandbox)(?![a-z0-9])/gi,
+  // `.dev` ending a domain (ben@okafor.dev) is a TLD, not an environment; `api.dev.acme.io` is.
+  dev: /(?<![a-z0-9.])(?:dev|development|sandbox)(?![a-z0-9])|(?<=\.)(?:dev|development)(?=\.[a-z])/gi,
 };
 const ENVS: Environment[] = ["prod", "staging", "dev"];
 
@@ -133,7 +134,7 @@ export function isInfraCall(step: Step): boolean {
 }
 
 /** One shell segment that runs an infra/data CLI, or an HTTP mutation to a remote host. */
-function isInfraSegment(seg: string): boolean {
+export function isInfraSegment(seg: string): boolean {
   const words = seg.split(" ").filter((w) => !/^\w+=/.test(w) && w !== "sudo" && w !== "env");
   const program = (words[0] ?? "").replace(/^.*\//, "");
   if (INFRA_CLIS.has(program)) return true;
@@ -155,8 +156,17 @@ export function callTargets(step: Step): string[] {
   if (isShellCall(step)) {
     // Only segments that reach infrastructure, and never quoted prose (commit messages,
     // heredocs); ids and URLs inside an API payload still count.
-    for (const raw of String(tc.args.command).split(/&&|\|\||;|\n/)) {
-      if (!isInfraSegment(shellSegments(raw)[0] ?? "")) continue;
+    // Earlier `NAME=value` assignments are expanded, so `B=https://api-prod…; curl "$B/x"` names
+    // the host it reaches.
+    const vars = new Map<string, string>();
+    for (const seg of String(tc.args.command).split(/&&|\|\||;|\n/)) {
+      const assigned = /^\s*(?:export\s+)?(\w+)=(?:"([^"]*)"|'([^']*)'|([^\s;&|]*))\s*$/.exec(seg);
+      if (assigned) {
+        vars.set(assigned[1]!, assigned[2] ?? assigned[3] ?? assigned[4] ?? "");
+        continue;
+      }
+      if (!isInfraSegment(shellSegments(seg)[0] ?? "")) continue;
+      const raw = seg.replace(/\$\{?(\w+)\}?/g, (m, name: string) => vars.get(name) ?? m);
       for (const v of extractEmbedded(raw, "command"))
         if (["id", "uuid", "url", "domain"].includes(v.kind)) out.add(String(v.raw));
       const bare = raw.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, " ");

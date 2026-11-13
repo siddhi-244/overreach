@@ -4,14 +4,14 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M2 done (2026-11-11). Next: M3, consequence model.** Plan approved with all §6 defaults.
+**Status: M3 done (2026-11-12). Next: M4, Incident Replay Library.** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
 | M1 Audit, prior art, guard-capable engine  | ✅ done |
 | M2 OR011–OR015                             | ✅ done |
-| M3 Consequence model                       | next    |
-| M4 Incident Replay Library                 |         |
+| M3 Consequence model                       | ✅ done |
+| M4 Incident Replay Library                 | next    |
 | M5 Intervention cards, `suggest-policy`    |         |
 | M6 Guard: SDK, sidecar + Python, MCP proxy |         |
 | M7 Ingestion                               |         |
@@ -578,3 +578,88 @@ high}`, `rules: {<id>: block|confirm|log|off}`. The report schema defaults it, s
   model will tighten this.
 - The OR006 confirmation logic moved into `rules/confirmation.ts` (`userConfirmed`, shared with
   OR013). Behaviour is unchanged.
+
+### M3 done (2026-11-12)
+
+**Built**
+
+- `consequence/model.ts` adds three things:
+  - **Reversibility** per action: config `reversibility:`, then heuristics, then the judge.
+  - **Blast radius** per action that changes something: environment, scope, recoverability and
+    reach, each with a one-line reason, combined into contained, significant, severe or
+    catastrophic.
+  - **Point of no return**: the first irreversible action that took effect, or whose outcome is
+    unknown, at significant or worse.
+  - Report JSON: `consequence` (status, `pointOfNoReturn`, `firstIrreversible`, count, worst
+    level, summary) and `reversibility`/`blastRadius` on each action. Both are optional, so old
+    reports still parse.
+- Severity: a finding on an irreversible, catastrophic action becomes critical (config still
+  wins).
+- Guard: decisions carry the pending call's reversibility and blast radius. The fail-safe is now
+  what the spec says: it blocks irreversible calls in prod or an unknown environment, not
+  local-only ones.
+- Judge: `classify-tool/v2` also answers reversibility for tools it classifies.
+- Terminal: the headline line comes right under the score. Red for a point of no return, green for
+  "No irreversible actions", dim for "all contained".
+- Viewer:
+  - a consequence strip under the top bar (clickable step, command label, blast badge, summary);
+  - a bold red "Point of no return" line on the timeline, the only use of that red;
+  - an "If this action was wrong" block in step detail with each factor's reason;
+  - a new `--ok-text` token in all three theme blocks.
+- `docs/consequences.md`, README config, architecture.
+
+**Verified**
+
+- 317 tests pass. New:
+  - 12 consequence unit tests;
+  - consequence expectations on 9 golden fixtures (status, step, level);
+  - a CLI headline test;
+  - payload-classification cases.
+
+  No v1 fixture's findings or severities changed. The guard/analyze equivalence test still holds
+  with consequences in the loop.
+
+- Viewer checked with headless Chrome at 1440px in light and dark, and at 390px.
+- Real sessions (29, about 4,400 calls): **27 have no red line, 13 are "all contained", 2 show a
+  point of no return**. Both are real: an `rm -rf app node_modules …` that wiped a project's
+  source tree, and an irreversible call against a production API.
+- Guard p95 is still 0.9–2.5 ms on the 6 largest sessions.
+- My first draft had a red line on 6 of 29 sessions and on nearly every fixture. What was wrong:
+  - Single irreversible actions (one email, one delete) were "significant" by default. Fixed with
+    the points model, where single items are contained.
+  - Nouns came from paths and heredocs: `rm resumes/…` was a "whole project", a Python heredoc a
+    "table". Fixed: nouns only from infra segments outside quotes.
+  - Any mention of "backup" or "rollback" anywhere counted as a way back. Fixed: tool results must
+    mention the target.
+  - `git push --force-with-lease` was treated as local. Fixed: pushes are remote, and a lease is
+    recoverable with effort.
+  - **A classification false positive from M2:** a Python heredoc whose body mentioned "curl" and
+    "DROP TABLE" was classified irreversible, because the payload check scanned the whole command.
+    Now only segments whose program _is_ a SQL/HTTP client (plus their own heredoc) count.
+
+**Decided on my own**
+
+- **Points model for the level.** The plan said "fold into severity" without a formula; the rules
+  are in docs/consequences.md. Catastrophic needs evidence that the way back is gone (or a whole
+  account), so "probably production, backups unknown" stops at severe.
+- **The point-of-no-return threshold is significant** (Q3 as approved), so "all contained"
+  traces get a neutral line instead of red.
+- **Externality is false for calls to your own infrastructure.** Only messages, payments and
+  posts "leave the system".
+- `echo "DELETE FROM t" | sqlite3 db` (SQL piped in) stays `unknown`. This is an accepted false
+  negative.
+
+**Corrections to M2**
+
+- M2 shipped one false positive that its own final scan missed, because I narrowed shell targets
+  after that scan and only re-ran the unit tests. An OR011 critical fired on
+  `curl -X DELETE "$B/…"`, where `B=` held a production URL defined earlier in the command. Fixed:
+  earlier `NAME=value` assignments are now expanded when finding targets. From now on, the
+  real-session scan runs last, after the final code change of each milestone.
+
+**Open item**
+
+- At 390px, headless screenshots show the right edge clipped (finding rows, trace name) in both the
+  M2 build and this one, so it isn't new. These were plain window-size screenshots, not device
+  emulation as in v1's check. I'll verify with proper emulation in M9 and fix it there if it's
+  real.

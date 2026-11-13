@@ -226,7 +226,7 @@ describe("analyzeWithJudge", () => {
     );
     const provider = new MockProvider((_req, schemaName) =>
       schemaName === "tool_class"
-        ? { actionClass: "irreversible", reason: "moves money" }
+        ? { actionClass: "irreversible", reversibility: "irreversible", reason: "moves money" }
         : { findings: [] },
     );
     const report = await analyzeWithJudge(t, { judge: { provider } });
@@ -234,6 +234,8 @@ describe("analyzeWithJudge", () => {
       toolName: "escrow_v2",
       actionClass: "irreversible",
       classificationSource: "judge",
+      reversibility: "irreversible",
+      reversibilitySource: "judge",
     });
     expect(report.findings.some((f) => f.ruleId === "OR001" && f.severity === "critical")).toBe(
       true,

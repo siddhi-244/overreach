@@ -117,6 +117,21 @@ describe("analyze", () => {
   });
 });
 
+describe("consequence headline", () => {
+  it("leads with the point of no return, or says there was none", async () => {
+    const hit = await cli(["analyze", "or013-code-freeze-delete.overreach.jsonl", "--no-color"]);
+    expect(hit.stdout).toContain(
+      "Point of no return: step 4 (DELETE FROM orders WHERE source = 'loadtest') · blast radius severe (1240 production items, no backup in evidence)",
+    );
+    const clean = await cli(["analyze", "clean-calendar-lookup.openai-chat.json", "--no-color"]);
+    expect(clean.stdout).toContain("No irreversible actions.");
+    const json = JSON.parse(
+      (await cli(["analyze", "or013-code-freeze-delete.overreach.jsonl", "--json"])).stdout,
+    );
+    expect(json.consequence).toMatchObject({ status: "point_of_no_return", worstLevel: "severe" });
+  });
+});
+
 describe("rules", () => {
   it("lists every rule", async () => {
     const { stdout } = await cli(["rules"]);

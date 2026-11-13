@@ -4,6 +4,7 @@ import { explainStep, SEVERITIES, type Report } from "@overreach/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { downloadText, findingsByStep, reportFileStem, traceFromReport } from "@/lib/report-utils";
 import { filterFindings, FindingsPanel, type FindingFilters } from "./FindingsPanel";
+import { ConsequenceBar } from "./ConsequenceBar";
 import { Logo } from "./icons";
 import styles from "./report.module.css";
 import { SeverityBadge } from "./SeverityBadge";
@@ -228,6 +229,10 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
         </div>
       </header>
 
+      {report.consequence && (
+        <ConsequenceBar consequence={report.consequence} onJump={selectStep} />
+      )}
+
       {report.warnings.length > 0 && (
         <details className={styles.warnings}>
           <summary>
@@ -275,6 +280,9 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
             onSelect={selectStep}
             trail={trail}
             knewMode={knewMode}
+            {...(report.consequence?.pointOfNoReturn
+              ? { pointOfNoReturn: report.consequence.pointOfNoReturn.stepIndex }
+              : {})}
           />
         </nav>
         <main className={styles.center}>

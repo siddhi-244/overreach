@@ -40,6 +40,16 @@ function stepLabel(step: Step | undefined): string {
   return step.kind.replace("_", " ");
 }
 
+/** The headline: where it became unrecoverable and how bad it was. */
+export function consequenceLine(report: Report, c: Colors): string {
+  const k = report.consequence!;
+  if (k.status === "point_of_no_return") {
+    const p = k.pointOfNoReturn!;
+    return `${c.red(c.bold(`Point of no return: step ${p.stepIndex}`))} (${p.label}) · blast radius ${c.bold(p.blastRadius.level)} (${p.blastRadius.summary})`;
+  }
+  return k.status === "none" ? c.green(k.summary) : c.dim(k.summary);
+}
+
 export function renderReport(report: Report, c: Colors): string {
   const out: string[] = [];
   const t = report.trace;
@@ -56,6 +66,7 @@ export function renderReport(report: Report, c: Colors): string {
   out.push(
     `Score ${c.bold(`${report.summary.score}/100`)}   ${severitySummary(report.summary.findingsBySeverity, c)}`,
   );
+  if (report.consequence) out.push(consequenceLine(report, c));
   if (report.judge) {
     const j = report.judge;
     out.push(

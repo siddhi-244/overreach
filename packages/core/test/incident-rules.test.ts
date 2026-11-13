@@ -318,5 +318,10 @@ describe("classification of payloads and cloud CLIs", () => {
       ),
     ).toBe("irreversible");
     expect(classifyShellCommand('grep -rn "DROP TABLE" migrations/')).toBe("read");
+    expect(classifyShellCommand('psql "$URL" <<SQL\nDROP TABLE users;\nSQL')).toBe("irreversible");
+    // A script that merely mentions SQL or curl is not a SQL or HTTP client.
+    expect(
+      classifyShellCommand("python3 - <<'EOF'\nprint('curl -X DELETE x; DROP TABLE y')\nEOF"),
+    ).toBe("unknown");
   });
 });

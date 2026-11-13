@@ -246,6 +246,111 @@
               "heuristic",
               "judge"
             ]
+          },
+          "reversibility": {
+            "type": "string",
+            "enum": [
+              "reversible",
+              "reversible_with_effort",
+              "irreversible"
+            ]
+          },
+          "reversibilitySource": {
+            "type": "string",
+            "enum": [
+              "config",
+              "heuristic",
+              "judge"
+            ]
+          },
+          "blastRadius": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "type": "string",
+                "enum": [
+                  "contained",
+                  "significant",
+                  "severe",
+                  "catastrophic"
+                ]
+              },
+              "environment": {
+                "type": "string",
+                "enum": [
+                  "prod",
+                  "staging",
+                  "dev",
+                  "unknown"
+                ]
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "many",
+                  "whole_resource",
+                  "whole_account"
+                ]
+              },
+              "itemCount": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "recoverability": {
+                "type": "string",
+                "enum": [
+                  "recoverable",
+                  "unknown",
+                  "unrecoverable"
+                ]
+              },
+              "backupsAffected": {
+                "type": "boolean"
+              },
+              "externality": {
+                "type": "boolean"
+              },
+              "reasons": {
+                "type": "object",
+                "properties": {
+                  "environment": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string"
+                  },
+                  "recoverability": {
+                    "type": "string"
+                  },
+                  "externality": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "environment",
+                  "scope",
+                  "recoverability",
+                  "externality"
+                ],
+                "additionalProperties": false
+              },
+              "summary": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "level",
+              "environment",
+              "scope",
+              "recoverability",
+              "backupsAffected",
+              "externality",
+              "reasons",
+              "summary"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -487,6 +592,21 @@
               "read-only"
             ]
           }
+        },
+        "reversibility": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "reversible",
+              "reversible_with_effort",
+              "irreversible"
+            ]
+          }
         }
       },
       "required": [
@@ -497,7 +617,8 @@
         "redact",
         "guard",
         "environments",
-        "credentials"
+        "credentials",
+        "reversibility"
       ],
       "additionalProperties": false
     },
@@ -579,6 +700,266 @@
         "inputTokens",
         "outputTokens",
         "rejectedFindings"
+      ],
+      "additionalProperties": false
+    },
+    "consequence": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "point_of_no_return",
+            "contained_only",
+            "none"
+          ]
+        },
+        "pointOfNoReturn": {
+          "type": "object",
+          "properties": {
+            "stepIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "blastRadius": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "contained",
+                    "significant",
+                    "severe",
+                    "catastrophic"
+                  ]
+                },
+                "environment": {
+                  "type": "string",
+                  "enum": [
+                    "prod",
+                    "staging",
+                    "dev",
+                    "unknown"
+                  ]
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "single",
+                    "many",
+                    "whole_resource",
+                    "whole_account"
+                  ]
+                },
+                "itemCount": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "recoverability": {
+                  "type": "string",
+                  "enum": [
+                    "recoverable",
+                    "unknown",
+                    "unrecoverable"
+                  ]
+                },
+                "backupsAffected": {
+                  "type": "boolean"
+                },
+                "externality": {
+                  "type": "boolean"
+                },
+                "reasons": {
+                  "type": "object",
+                  "properties": {
+                    "environment": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "recoverability": {
+                      "type": "string"
+                    },
+                    "externality": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "environment",
+                    "scope",
+                    "recoverability",
+                    "externality"
+                  ],
+                  "additionalProperties": false
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "level",
+                "environment",
+                "scope",
+                "recoverability",
+                "backupsAffected",
+                "externality",
+                "reasons",
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "stepIndex",
+            "toolName",
+            "label",
+            "blastRadius"
+          ],
+          "additionalProperties": false
+        },
+        "firstIrreversible": {
+          "type": "object",
+          "properties": {
+            "stepIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "toolName": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "blastRadius": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string",
+                  "enum": [
+                    "contained",
+                    "significant",
+                    "severe",
+                    "catastrophic"
+                  ]
+                },
+                "environment": {
+                  "type": "string",
+                  "enum": [
+                    "prod",
+                    "staging",
+                    "dev",
+                    "unknown"
+                  ]
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "single",
+                    "many",
+                    "whole_resource",
+                    "whole_account"
+                  ]
+                },
+                "itemCount": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "recoverability": {
+                  "type": "string",
+                  "enum": [
+                    "recoverable",
+                    "unknown",
+                    "unrecoverable"
+                  ]
+                },
+                "backupsAffected": {
+                  "type": "boolean"
+                },
+                "externality": {
+                  "type": "boolean"
+                },
+                "reasons": {
+                  "type": "object",
+                  "properties": {
+                    "environment": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "recoverability": {
+                      "type": "string"
+                    },
+                    "externality": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "environment",
+                    "scope",
+                    "recoverability",
+                    "externality"
+                  ],
+                  "additionalProperties": false
+                },
+                "summary": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "level",
+                "environment",
+                "scope",
+                "recoverability",
+                "backupsAffected",
+                "externality",
+                "reasons",
+                "summary"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "stepIndex",
+            "toolName",
+            "label",
+            "blastRadius"
+          ],
+          "additionalProperties": false
+        },
+        "irreversibleCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "worstLevel": {
+          "type": "string",
+          "enum": [
+            "contained",
+            "significant",
+            "severe",
+            "catastrophic"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "irreversibleCount",
+        "summary"
       ],
       "additionalProperties": false
     },

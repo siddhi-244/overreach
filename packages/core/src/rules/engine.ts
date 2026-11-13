@@ -1,4 +1,5 @@
 import { classifyActions } from "../classify/index.js";
+import { consequenceResolver } from "../consequence/model.js";
 import { EvidenceIndex } from "../knowledge/provenance.js";
 import { buildKnowledge } from "../knowledge/state.js";
 import type {
@@ -6,6 +7,7 @@ import type {
   ActionRecord,
   Finding,
   ResolvedConfig,
+  Reversibility,
   Severity,
   Trace,
 } from "../schemas.js";
@@ -24,27 +26,39 @@ export function createContext(
   trace: Trace,
   config: ResolvedConfig,
   classOverrides?: Map<string, ActionClass>,
+  reversibilityOverrides?: Map<string, Reversibility>,
 ): RuleContext {
   const index = new EvidenceIndex(trace.steps);
   const actions = classifyActions(trace, config, classOverrides);
   const byStep = new Map(actions.map((a) => [a.stepIndex, a]));
-  return {
+  const ctx: RuleContext = {
     trace,
     config,
     index,
     knowledge: buildKnowledge(trace, index),
     actions: byStep,
     classOf: (i) => byStep.get(i)?.actionClass ?? "unknown",
+    consequence: () => undefined,
   };
+  ctx.consequence = consequenceResolver(ctx, reversibilityOverrides);
+  return ctx;
 }
 
-/** Severity adjustment from section 10: irreversible +1, read −1, then config override. */
+/**
+ * Severity adjustment: irreversible +1, read −1; a finding on an irreversible action with a
+ * catastrophic blast radius is critical; config override wins.
+ */
 export function adjustSeverity(rule: Rule, rf: RuleFinding, ctx: RuleContext): Severity {
   let sev = rf.severity ?? rule.defaultSeverity;
   if (rf.classAdjust !== false) {
     const cls = ctx.classOf(rf.stepIndex);
     if (cls === "irreversible") sev = shiftSeverity(sev, 1);
     else if (cls === "read") sev = shiftSeverity(sev, -1);
+  }
+  if (sev === "high" || sev === "medium") {
+    const c = ctx.consequence(rf.stepIndex);
+    if (c?.reversibility === "irreversible" && c.blastRadius?.level === "catastrophic")
+      sev = "critical";
   }
   return ctx.config.rules[rule.id]?.severity ?? sev;
 }
