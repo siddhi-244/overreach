@@ -1,5 +1,6 @@
 "use client";
 
+import { InterventionCard } from "./InterventionCard";
 import { SEVERITIES, type Finding, type Severity, type Step } from "@overreach/core";
 import { forwardRef } from "react";
 import { SEVERITY_LABEL, stepTitle } from "@/lib/report-utils";
@@ -187,6 +188,9 @@ export const FindingsPanel = forwardRef<
                             <h4 className={styles.cardLabel}>Suggested fix</h4>
                             <p className={styles.cardText}>{f.suggestedFix}</p>
                           </div>
+                        )}
+                        {f.intervention && (
+                          <InterventionCard intervention={f.intervention} onJump={onJump} />
                         )}
                         <p className={styles.cardFoot}>
                           {f.detector === "judge" ? "LLM judge" : "Deterministic"}

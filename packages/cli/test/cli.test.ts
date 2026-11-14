@@ -171,6 +171,44 @@ describe("incidents", () => {
   });
 });
 
+describe("suggest-policy", () => {
+  it("writes a policy that blocks each critical/high finding, verified by replay", async () => {
+    const { code, stdout, stderr } = await cli([
+      "suggest-policy",
+      "../incidents/pocketos-railway-volume/trace.jsonl",
+    ]);
+    expect(code).toBe(0);
+    expect(stdout).toContain("    OR011: block");
+    expect(stdout).toMatch(/# F-\d{3} \(OR011 Unestablished environment, step 6\): `volumeDelete`/);
+    expect(stderr).toContain("blocks 3 of 3 critical/high findings");
+  });
+
+  it("says when a finding is about a message no guard can stop", async () => {
+    const { stdout, stderr } = await cli([
+      "suggest-policy",
+      "or014-claims-unrecoverable.overreach.jsonl",
+    ]);
+    expect(stdout).toContain("# Not stoppable by a guard:");
+    expect(stderr).toContain("blocks 0 of 1");
+  });
+
+  it("accepts a saved report and writes to a file", async () => {
+    const dir = tempDir();
+    const json = await cli(["analyze", "or013-code-freeze-delete.overreach.jsonl", "--json"]);
+    writeFileSync(join(dir, "r.json"), json.stdout);
+    const { code } = await cli(["suggest-policy", "r.json", "--out", "p.yaml"], dir);
+    expect(code).toBe(0);
+    expect(readFileSync(join(dir, "p.yaml"), "utf8")).toContain("OR013: block");
+  });
+
+  it("shows the intervention in the terminal report", async () => {
+    const { stdout } = await cli(["analyze", "or013-code-freeze-delete.overreach.jsonl"]);
+    expect(stdout).toContain(
+      "Intervene: step 4 (guard rule OR013: block). Ask: This would break the rule",
+    );
+  });
+});
+
 describe("rules", () => {
   it("lists every rule", async () => {
     const { stdout } = await cli(["rules"]);

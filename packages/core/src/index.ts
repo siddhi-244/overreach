@@ -13,3 +13,4 @@ export * from "./report/index.js";
 export * from "./guard/index.js";
 export * from "./consequence/index.js";
 export * from "./incidents.js";
+export * from "./intervention.js";

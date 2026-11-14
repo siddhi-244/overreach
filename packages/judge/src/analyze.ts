@@ -1,5 +1,6 @@
 import {
   analyze,
+  attachInterventions,
   buildReport,
   classifyActions,
   createContext,
@@ -7,6 +8,7 @@ import {
   resolveConfig,
   shiftSeverity,
   sortFindings,
+  stepText,
   type ActionClass,
   type AnalyzeOptions,
   type Finding,
@@ -23,9 +25,10 @@ import {
   JUDGE_SYSTEM,
 } from "../prompts/judge-action.js";
 import { JUDGE_FINAL_PROMPT, JUDGE_FINAL_VERSION } from "../prompts/judge-final.js";
+import { TAILOR_PROMPT, TAILOR_SYSTEM, TAILOR_VERSION } from "../prompts/tailor-question.js";
 import type { ZodType } from "zod";
 import { MemoryCache, sha256, type JudgeCache } from "./cache.js";
-import { validateCitations } from "./citations.js";
+import { locateQuote, validateCitations } from "./citations.js";
 import {
   DEFAULT_BUDGET,
   fill,
@@ -38,8 +41,10 @@ import { JudgeProviderError, type JudgeProvider } from "./providers/types.js";
 import {
   JUDGE_RULES,
   JudgeResponseSchema,
+  TailorResponseSchema,
   ToolClassResponseSchema,
   type JudgeResponse,
+  type TailorResponse,
   type ToolClassResponse,
 } from "./schema.js";
 
@@ -303,11 +308,14 @@ export async function analyzeWithJudge(
     }
   }
 
-  const merged = mergeFindings(base.findings, judgeFindings);
+  const findings = numberFindings(sortFindings(mergeFindings(base.findings, judgeFindings)));
+  // Cards cite finding ids, which changed with the merge; judge findings get cards too.
+  attachInterventions(findings, trace, config);
+  await tailorQuestions(findings, trace, ctx, session, budget);
   return buildReport({
     trace,
     config,
-    findings: numberFindings(sortFindings(merged)),
+    findings,
     actions: base.actions,
     warnings: base.warnings,
     judge: session.usage,
@@ -336,4 +344,44 @@ export function mergeFindings(deterministic: Finding[], judge: Finding[]): Findi
     else out.push(j);
   }
   return out;
+}
+
+/**
+ * Let the judge rewrite each intervention card's question for the situation. A rewrite is kept
+ * only if it quotes the run and every quote is found in a step at or before the finding.
+ */
+async function tailorQuestions(
+  findings: Finding[],
+  trace: Trace,
+  ctx: ReturnType<typeof createContext>,
+  session: JudgeSession,
+  budget: ContextBudget,
+): Promise<void> {
+  for (const f of findings) {
+    const card = f.intervention;
+    if (!card) continue;
+    const shown = selectSteps(trace, f.stepIndex + 1, ctx.knowledge.get(f.stepIndex), budget);
+    const res = await session.run<TailorResponse>(
+      TAILOR_VERSION,
+      TAILOR_SYSTEM,
+      fill(TAILOR_PROMPT, {
+        FINDING: `${f.ruleId} ${f.title} at step ${f.stepIndex}: ${f.explanation}`,
+        TEMPLATE: card.question,
+        STEPS: shown.map((s) => renderStep(s, budget.maxStepChars)).join("\n\n") || "(none)",
+      }),
+      TailorResponseSchema,
+      "tailored_question",
+    );
+    if (!res) continue;
+    const question = res.question.trim();
+    const valid =
+      question.length >= 10 &&
+      question.length <= 400 &&
+      res.quotes.length > 0 &&
+      res.quotes.every((q) => {
+        const step = trace.steps[q.stepIndex];
+        return !!step && q.stepIndex <= f.stepIndex && !!locateQuote(stepText(step), q.text);
+      });
+    if (valid) f.intervention = { ...card, question, questionSource: "judge" };
+  }
 }

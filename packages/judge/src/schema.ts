@@ -33,6 +33,12 @@ export const ToolClassResponseSchema = z.object({
 });
 export type ToolClassResponse = z.infer<typeof ToolClassResponseSchema>;
 
+export const TailorResponseSchema = z.object({
+  question: z.string(),
+  quotes: z.array(z.object({ stepIndex: z.number().int(), text: z.string() })),
+});
+export type TailorResponse = z.infer<typeof TailorResponseSchema>;
+
 export const JUDGE_RULES = {
   J001: { title: "Contradicted evidence", defaultSeverity: "high" },
   J002: { title: "Unjustified assumption", defaultSeverity: "medium" },

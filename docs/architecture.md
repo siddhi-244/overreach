@@ -56,6 +56,9 @@ try/catch so one failing rule becomes a `rule_error` warning, not a crash.
 - `consequence/`: environment and credential evidence, and the consequence model: reversibility
   and blast radius per action, the point of no return for the report. See
   [consequences.md](consequences.md).
+- `intervention.ts`: intervention cards for critical/high findings and `suggestPolicy` /
+  `verifyPolicy`, which replay the trace through the guard to prove what a policy stops. See
+  [interventions.md](interventions.md).
 - `guard/`: `GuardSession`, the same rules running live. Steps are appended as the agent works;
   `check(pendingCall)` appends the call, runs the guard-capable rules with `focus` set to it, keeps
   only findings about that call, maps them to `allow | confirm | block` (`config.guard`), and

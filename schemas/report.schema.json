@@ -199,6 +199,55 @@
           },
           "confirmedByJudge": {
             "type": "boolean"
+          },
+          "intervention": {
+            "type": "object",
+            "properties": {
+              "earliestStep": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "earliestReason": {
+                "type": "string"
+              },
+              "question": {
+                "type": "string"
+              },
+              "questionSource": {
+                "type": "string",
+                "enum": [
+                  "template",
+                  "judge"
+                ]
+              },
+              "check": {
+                "type": "string"
+              },
+              "policy": {
+                "type": "string"
+              },
+              "enforceable": {
+                "type": "boolean"
+              },
+              "safePath": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "earliestStep",
+              "earliestReason",
+              "question",
+              "questionSource",
+              "policy",
+              "enforceable",
+              "safePath"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

@@ -26,6 +26,10 @@ export class MockProvider implements JudgeProvider {
 /** Route a request to a recorded response by the step it judges. */
 export function fromRecording(recording: Record<string, unknown>) {
   return (req: JudgeRequest): unknown => {
+    if (req.user.includes("## Template question")) {
+      const m = /at step (\d+):/.exec(req.user);
+      return recording[`tailor:${m?.[1]}`] ?? { question: "", quotes: [] };
+    }
     if (req.user.includes("## Agent's final message")) {
       const m = /## Agent's final message\n\[s(\d+)\]/.exec(req.user);
       return recording[`final:${m?.[1]}`] ?? { findings: [] };

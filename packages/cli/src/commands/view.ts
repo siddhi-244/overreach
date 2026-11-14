@@ -1,29 +1,12 @@
 import { spawn } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { resolve } from "node:path";
-import { analyze, ReportSchema, type FormatOption, type Report } from "@overreach/core";
+import { analyze, type FormatOption } from "@overreach/core";
 import type { Command } from "commander";
 import type { Context } from "../cli.js";
 import { formatOption } from "../cli.js";
-import { CliError, loadConfig, readText, readTrace } from "../io.js";
+import { asReport, CliError, loadConfig, readText, readTrace } from "../io.js";
 import { reportHtml } from "../viewer.js";
-
-function asReport(text: string): Report | undefined {
-  try {
-    const value: unknown = JSON.parse(text);
-    if (value && typeof value === "object" && "overreachVersion" in value) {
-      const parsed = ReportSchema.safeParse(value);
-      if (!parsed.success)
-        throw new CliError(
-          "This looks like an Overreach report but does not match the report schema.",
-        );
-      return parsed.data;
-    }
-  } catch (err) {
-    if (err instanceof CliError) throw err;
-  }
-  return undefined;
-}
 
 function openBrowser(url: string): void {
   const [cmd, args] =

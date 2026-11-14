@@ -14,6 +14,7 @@ import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
 import { registerRules } from "./commands/rules.js";
 import { registerIncidents } from "./commands/incidents.js";
+import { registerSuggestPolicy } from "./commands/suggest-policy.js";
 import { registerView } from "./commands/view.js";
 import { renderExplanation } from "./render/explain.js";
 import { makeColors, type Colors } from "./render/style.js";
@@ -76,6 +77,7 @@ export function createProgram(ctx: Context): Command {
   registerRules(program, ctx);
   registerView(program, ctx);
   registerIncidents(program, ctx);
+  registerSuggestPolicy(program, ctx);
 
   program
     .command("explain-step")

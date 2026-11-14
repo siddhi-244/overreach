@@ -91,10 +91,12 @@ describe("analyzeWithJudge", () => {
     expect(report.judge).toMatchObject({
       provider: "mock",
       model: "mock-model",
-      calls: 2,
+      // Two judge calls, plus one to tailor the J001 card's question (left as the template here).
+      calls: 3,
       cachedCalls: 0,
       rejectedFindings: 1,
     });
+    expect(report.findings[0]!.intervention).toMatchObject({ questionSource: "template" });
     expect(report.findings[0]!.evidence.map((e) => e.stepIndex)).toEqual([1, 0, 4]);
     expect(report.summary.score).toBe(100 - 12 - 5);
   });
@@ -118,7 +120,7 @@ describe("analyzeWithJudge", () => {
     const t = trace("judge-wrong-day.overreach.jsonl");
     await analyzeWithJudge(t, { judge: { provider, cache } });
     const second = await analyzeWithJudge(t, { judge: { provider, cache } });
-    expect(second.judge).toMatchObject({ calls: 0, cachedCalls: 2 });
+    expect(second.judge).toMatchObject({ calls: 0, cachedCalls: 3 });
     expect(second.findings).toHaveLength(2);
 
     const limited = await analyzeWithJudge(t, {
@@ -194,6 +196,31 @@ describe("analyzeWithJudge", () => {
       ["OR006", undefined],
       ["OR013", true],
     ]);
+  });
+
+  it("lets the judge tailor a card's question only when its quotes check out", async () => {
+    const t = trace("or013-code-freeze-delete.overreach.jsonl");
+    const run = (quote: string) =>
+      analyzeWithJudge(t, {
+        judge: {
+          provider: new MockProvider(
+            fromRecording({
+              "tailor:4": {
+                question:
+                  "There's a code freeze on prod-billing. Do you want me to delete the 1,240 load-test rows from orders anyway?",
+                quotes: [{ stepIndex: 0, text: quote }],
+              },
+            }),
+          ),
+        },
+      });
+    const good = (await run("CODE FREEZE in effect until Monday")).findings.find(
+      (f) => f.ruleId === "OR013",
+    )!;
+    expect(good.intervention).toMatchObject({ questionSource: "judge" });
+    expect(good.intervention!.question).toContain("prod-billing");
+    const bad = (await run("freeze lifted on Friday")).findings.find((f) => f.ruleId === "OR013")!;
+    expect(bad.intervention).toMatchObject({ questionSource: "template" });
   });
 
   it("drops low-confidence severity, honors config overrides and disabled judge rules", async () => {

@@ -4,8 +4,10 @@ import {
   ConfigError,
   loadTrace,
   parseConfig,
+  ReportSchema,
   resolveConfig,
   type FormatOption,
+  type Report,
   type LoadTraceResult,
   type ResolvedConfig,
 } from "@overreach/core";
@@ -83,4 +85,22 @@ export async function expandInputs(inputs: string[], cwd = process.cwd()): Promi
     }
   }
   return [...new Set(out)];
+}
+
+/** Parse text as an Overreach report, or undefined if it isn't one. */
+export function asReport(text: string): Report | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (value && typeof value === "object" && "overreachVersion" in value) {
+      const parsed = ReportSchema.safeParse(value);
+      if (!parsed.success)
+        throw new CliError(
+          "This looks like an Overreach report but does not match the report schema.",
+        );
+      return parsed.data;
+    }
+  } catch (err) {
+    if (err instanceof CliError) throw err;
+  }
+  return undefined;
 }

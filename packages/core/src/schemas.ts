@@ -176,6 +176,30 @@ export type KnowledgeState = z.infer<typeof KnowledgeStateSchema>;
 
 export const DetectorSchema = z.enum(["deterministic", "judge"]);
 
+/**
+ * For a critical or high finding: where a guard could have stepped in, what the agent should have
+ * asked or checked, the policy that blocks it, and what a careful agent would have done instead.
+ */
+export const InterventionSchema = z.object({
+  /** Earliest step where a guard running the suggested policy stops the chain. */
+  earliestStep: z.number().int().nonnegative(),
+  /** Why that step: the call itself, or the action a later misreport was about. */
+  earliestReason: z.string(),
+  /** What the agent should have asked the user, in its own voice. */
+  question: z.string(),
+  /** Who wrote the question: the rule's template, or the judge tailoring it (citations checked). */
+  questionSource: z.enum(["template", "judge"]),
+  /** A verification the agent could have run instead of guessing. */
+  check: z.string().optional(),
+  /** Overreach config (YAML) that blocks this in guard mode, with a comment citing the finding. */
+  policy: z.string(),
+  /** False when the rule is analyze-only: the policy gates the action, not the message. */
+  enforceable: z.boolean(),
+  /** Two or three steps a careful agent would have taken. */
+  safePath: z.array(z.string()).min(1),
+});
+export type Intervention = z.infer<typeof InterventionSchema>;
+
 export const FindingSchema = z.object({
   id: z.string(),
   ruleId: z.string(),
@@ -190,6 +214,7 @@ export const FindingSchema = z.object({
   suggestedFix: z.string().optional(),
   detector: DetectorSchema,
   confirmedByJudge: z.boolean().optional(),
+  intervention: InterventionSchema.optional(),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 

@@ -1,6 +1,7 @@
 import {
   classifyShellCommand,
   globToRegex,
+  joinContinuations,
   payloadSegments,
   shellSegments,
   toolNameWords,
@@ -562,7 +563,16 @@ export function consequenceResolver(
 export function actionLabel(step: Step): string {
   const tc = step.toolCall!;
   if (isShellCall(step)) {
-    const seg = String(tc.args.command).replace(/^\s*cd\s+("[^"]*"|'[^']*'|\S+)\s*&&\s*/, "");
+    // What a SQL or HTTP client runs says more than the command line: `volumeDelete`.
+    const payload = payloadSegments(String(tc.args.command)).join("\n");
+    const mutation = /\bmutation\b[^{]*\{\s*(\w+)/i.exec(payload);
+    if (mutation) return mutation[1]!;
+    const sql = /\b(?:drop|truncate|delete\s+from)\b[^;"']{0,50}/i.exec(payload);
+    if (sql) return truncate(sql[0].replace(/\s+/g, " ").trim(), 50);
+    const seg = joinContinuations(String(tc.args.command)).replace(
+      /^\s*cd\s+("[^"]*"|'[^']*'|\S+)\s*&&\s*/,
+      "",
+    );
     return truncate(seg.replace(/\s+/g, " ").trim(), 60);
   }
   const body = JSON.stringify(tc.args);

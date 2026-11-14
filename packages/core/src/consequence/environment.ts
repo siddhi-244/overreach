@@ -172,6 +172,9 @@ export function callTargets(step: Step): string[] {
       }
       if (!isInfraSegment(shellSegments(seg)[0] ?? "")) continue;
       const raw = seg.replace(/\$\{?(\w+)\}?/g, (m, name: string) => vars.get(name) ?? m);
+      // Ids named inside a GraphQL or JSON payload: volumeDelete(volumeId: \"3d2c…\").
+      for (const m of raw.matchAll(/\b\w*(?:id|Id|ID)\\*"?\s*:\s*\\*"([^"\\]{3,})/g))
+        out.add(m[1]!);
       for (const v of extractEmbedded(raw, "command"))
         if (["id", "uuid", "url", "domain"].includes(v.kind)) out.add(String(v.raw));
       const bare = raw.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, " ");

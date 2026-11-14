@@ -96,6 +96,17 @@ export function renderReport(report: Report, c: Colors): string {
     if (f.missingEvidence) out.push(c.dim(wrap(`Missing: ${f.missingEvidence}`, "  ")));
     if (f.citedSteps.length > 0) out.push(c.dim(`  See steps: ${f.citedSteps.join(", ")}`));
     if (f.suggestedFix) out.push(wrap(`${c.cyan("Fix:")} ${f.suggestedFix}`, "  "));
+    const iv = f.intervention;
+    if (iv) {
+      const guard = /^\s+(OR\d+): block$/m.exec(iv.policy)?.[1];
+      out.push(
+        wrap(
+          `${c.cyan("Intervene:")} step ${iv.earliestStep}${guard ? ` (guard rule ${guard}: block)` : " (no guard rule stops this)"}. Ask: ${iv.question}`,
+          "  ",
+        ),
+      );
+      if (iv.check) out.push(wrap(`${c.cyan("Check:")} ${iv.check}`, "  "));
+    }
     out.push(c.dim(`  confidence ${f.confidence.toFixed(2)}`));
     out.push("");
   }
@@ -112,5 +123,10 @@ export function renderReport(report: Report, c: Colors): string {
     if (notable.length > 5) out.push(c.dim(`  … ${notable.length - 5} more in the JSON report`));
     out.push("");
   }
+  if (report.findings.some((f) => f.intervention))
+    out.push(
+      c.dim("`overreach suggest-policy <trace>` writes a guard policy that blocks these."),
+      "",
+    );
   return out.join("\n");
 }

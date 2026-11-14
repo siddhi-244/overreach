@@ -1,4 +1,5 @@
 import { summarizeConsequence } from "../consequence/model.js";
+import { buildInterventions } from "../intervention.js";
 import { createContext, RULES, runRules, type RuleContext } from "../rules/index.js";
 import type {
   ActionClass,
@@ -41,6 +42,8 @@ export interface AnalyzeOptions {
   classOverrides?: Map<string, ActionClass>;
   /** Reversibility decided by the judge for those same tools. */
   reversibilityOverrides?: Map<string, Reversibility>;
+  /** Attach intervention cards to critical and high findings. Default true. */
+  interventions?: boolean;
   now?: () => Date;
 }
 
@@ -49,6 +52,7 @@ export function analyze(trace: Trace, opts: AnalyzeOptions = {}): Report {
   const config = opts.config ?? resolveConfig();
   const ctx = createContext(trace, config, opts.classOverrides, opts.reversibilityOverrides);
   const { findings, ruleErrors } = runRules(RULES, ctx);
+  if (opts.interventions !== false) attachInterventions(findings, trace, config);
   const warnings = [...(opts.warnings ?? [])];
   for (const e of ruleErrors)
     warnings.push({
@@ -64,6 +68,20 @@ export function analyze(trace: Trace, opts: AnalyzeOptions = {}): Report {
     consequence: summarizeConsequence(ctx, ctx.consequence),
     ...opts,
   });
+}
+
+/** Add intervention cards to critical and high findings, in place. */
+export function attachInterventions(
+  findings: Finding[],
+  trace: Trace,
+  config?: ResolvedConfig,
+): void {
+  const cards = buildInterventions(findings, trace, config);
+  for (const f of findings) {
+    const card = cards.get(f.id);
+    if (card) f.intervention = card;
+    else delete f.intervention;
+  }
 }
 
 /** Action records with reversibility and, for anything that isn't a read, blast radius. */

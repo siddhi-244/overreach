@@ -4,7 +4,7 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M4 done (2026-11-13). Next: M5, intervention cards and `suggest-policy`.** Plan approved with all §6 defaults.
+**Status: M5 done (2026-11-14). Next: M6, guard (TS SDK, sidecar + Python client, MCP proxy).** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
@@ -12,8 +12,8 @@ risks and open questions. It is updated at the end of every milestone.
 | M2 OR011–OR015                             | ✅ done |
 | M3 Consequence model                       | ✅ done |
 | M4 Incident Replay Library                 | ✅ done |
-| M5 Intervention cards, `suggest-policy`    | next    |
-| M6 Guard: SDK, sidecar + Python, MCP proxy |         |
+| M5 Intervention cards, `suggest-policy`    | ✅ done |
+| M6 Guard: SDK, sidecar + Python, MCP proxy | next    |
 | M7 Ingestion                               |         |
 | M8 Claude Code integration                 |         |
 | M9 Landing + README                        |         |
@@ -755,3 +755,77 @@ high}`, `rules: {<id>: block|confirm|log|off}`. The report schema defaults it, s
 - **Optional incidents (Gemini CLI, Antigravity) are not added yet.** The three seed incidents are
   done to the sourcing standard; the extras need the same first-hand pass (the Gemini CLI post now
   returns 404 and needs an archive copy).
+
+### M5 done (2026-11-14)
+
+**Built**
+
+- **`Finding.intervention`**, for every critical and high finding:
+  - `earliestStep` and `earliestReason`;
+  - `question` (with `questionSource`: template or judge);
+  - an optional `check`;
+  - `policy` (YAML with a comment citing the finding);
+  - `enforceable`;
+  - `safePath`.
+
+  Each rule has a template filled from its own evidence: the rule text for OR013, the target id for
+  OR011, the unsupported value for OR001, and so on. `analyze()` attaches cards by default
+  (`interventions: false` turns them off).
+
+- **`suggestPolicy(findings, trace, base)`.**
+  - Sets each finding's rule to `block`.
+  - For findings about a message (OR003's claim branch, OR005, OR014), gates the action the message
+    was about, through the guard rule that fired on it.
+  - Then **replays the trace through the guard with the merged policy** (`verifyPolicy`). Only
+    findings the guard verifiably blocks count as covered; the rest are listed with the reason
+    ("it is about a message, and the action it was about (step 6) was approved").
+  - Suggests `environments:` entries for OR011 targets.
+- **CLI.**
+  - `overreach suggest-policy <trace|report> [--out]`: YAML on stdout, plus a "blocks N of M,
+    verified by replay" line on stderr.
+  - The terminal report shows "Intervene: step N (guard rule X: block). Ask: … / Check: …".
+- **Viewer.** An intervention card in the findings panel: earliest step (a link), "Should have
+  asked", check, the guard policy with a Copy button, and the safe path.
+- **Judge.** `tailor-question/v1` rewrites each card's question for the situation. A rewrite is
+  kept only if it quotes the run and every quote is found in a step at or before the finding;
+  otherwise the template stays. Cards are rebuilt after judge findings merge (ids change), and judge
+  findings get cards too.
+- **Better labels.** `actionLabel` prefers what a shell command's SQL/HTTP payload does
+  (`volumeDelete`, `DROP TABLE …`) and joins continued lines. The PocketOS headline now reads
+  "Point of no return: step 6 (`volumeDelete`)", the spec's own example.
+- **Payload targets.** `callTargets` reads ids from GraphQL/JSON payloads (`volumeId: "3d2c…"`), so
+  OR011 cards and policy hints name the target.
+- `docs/interventions.md`.
+
+**Verified**
+
+- 430 tests pass. New:
+  - a card test per fixture and incident (every critical/high finding has a valid card, and only
+    those);
+  - a **round-trip test per fixture and incident**: the YAML parses back to the same config, and
+    replaying under it blocks every finding it claims to cover;
+  - 4 CLI tests;
+  - a judge tailoring test (kept with a valid quote, rejected with an invented one).
+- Viewer card checked in headless Chrome. It first overflowed its panel (the `<pre>` widened the
+  grid); fixed.
+- Real sessions: a finding-by-finding and headline diff against M4 on the 28 other sessions shows
+  **no changes**. All 77 of their critical/high findings got cards.
+- Guard latency A/B under the same conditions: M4 p95 0.9–1.4 ms, M5 0.9–2.3 ms.
+
+**Decided on my own**
+
+- **"Earliest step" is where the guard stops the chain, by replay.** It is not an earlier "plan"
+  step: a guard acts on tool calls, and the agent's text before a call isn't something it can
+  block. On these traces it is usually the finding's own call. For findings about a message it is
+  the action they were about.
+- **`suggest-policy` blocks rather than confirms**, since the spec asks for a policy that "would have
+  blocked" each finding. That's aggressive as a standing policy (e.g. `OR006: block`), so the output
+  is a fragment with comments, for the user to merge. The guard defaults are unchanged.
+- **Uncovered findings are reported, not hidden.** The first draft claimed coverage it didn't have:
+  gating via OR006 doesn't stop an action the user approved. Now coverage is only claimed after a
+  verified replay.
+- **Tailoring is on whenever the judge is on**, one call per card, within `--max-judge-calls` and the
+  cache.
+- **Cost.** Cards make `analyze` slower on traces with critical/high findings (56 → 190 ms on 711
+  steps; 185 → 498 ms on 1,431), because of the guard replay. Fine for `analyze`; I'll keep an eye
+  on it for M7's folder watcher (it can pass `interventions: false` for the one-line summary).
