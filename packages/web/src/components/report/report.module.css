@@ -907,3 +907,66 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* ---------- Embedded, inferred steps, replay ---------- */
+.appEmbedded {
+  height: 100%;
+}
+.rowInferred {
+  outline: 1px dashed var(--text-muted);
+  outline-offset: -4px;
+}
+.inferredTag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px dashed var(--text-muted);
+  border-radius: 3px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.provenanceNote {
+  border-left: 3px dashed var(--border);
+  padding-left: 12px;
+  font-size: 13.5px;
+}
+.replayOverlay {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(640px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.replayHead {
+  margin: 0 0 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.replayPonr {
+  margin-left: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--sev-critical);
+  color: var(--surface);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.replayFinding p {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.replayActions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

@@ -1,4 +1,10 @@
-import { StepKindSchema, ToolApprovalSchema, ToolDefinitionSchema, type Step } from "../schemas.js";
+import {
+  StepKindSchema,
+  StepMetaSchema,
+  ToolApprovalSchema,
+  ToolDefinitionSchema,
+  type Step,
+} from "../schemas.js";
 import { asString, isRecord, stringifyContent } from "../util.js";
 import { TraceBuilder, type NormalizeResult } from "./builder.js";
 
@@ -37,7 +43,11 @@ export function normalizeNative(input: unknown): NormalizeResult {
       return;
     }
     const timestamp = asString(rec.timestamp);
-    const ts = timestamp ? { timestamp } : {};
+    const parsedMeta = StepMetaSchema.safeParse(rec.meta);
+    const ts = {
+      ...(timestamp ? { timestamp } : {}),
+      ...(parsedMeta.success && rec.meta !== undefined ? { meta: parsedMeta.data } : {}),
+    };
     switch (kind.data) {
       case "system":
       case "user":

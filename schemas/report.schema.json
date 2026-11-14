@@ -1070,6 +1070,18 @@
               "isError"
             ],
             "additionalProperties": false
+          },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "inferred": {
+                "type": "boolean"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [

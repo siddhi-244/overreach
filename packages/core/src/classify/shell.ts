@@ -127,7 +127,13 @@ interface ShellState {
  * The most consequential segment wins. A command made only of reads plus something
  * unrecognized (a script, a binary) is `unknown`, never `read`.
  */
-export function classifyShellCommand(command: string): ActionClass {
+/** Join `\`-continued lines, so a command written over several lines is one command. */
+export function joinContinuations(command: string): string {
+  return command.replace(/\\\r?\n/g, " ");
+}
+
+export function classifyShellCommand(input: string): ActionClass {
+  const command = joinContinuations(input);
   const cls = classifyShellWords(command);
   // SQL and HTTP clients carry what they do in quoted text: `psql -c "DROP TABLE users"`, a
   // GraphQL `volumeDelete` mutation posted with curl.
@@ -156,7 +162,8 @@ const PAYLOAD_CLIENTS = new Set([
  * The raw text (quotes kept) of each segment run by a SQL or HTTP client, plus the heredoc it
  * reads (`psql <<SQL … SQL`). Other programs' heredocs (a script being written) are not payload.
  */
-export function payloadSegments(command: string): string[] {
+export function payloadSegments(input: string): string[] {
+  const command = joinContinuations(input);
   const out: string[] = [];
   const heredocs: string[] = [];
   const body = command.replace(
@@ -221,7 +228,7 @@ function classifyShellWords(command: string): ActionClass {
  * text neutralized so their contents aren't read as commands.
  */
 export function shellSegments(command: string): string[] {
-  return splitSegments(stripQuotedText(command)).map((words) => words.join(" "));
+  return splitSegments(stripQuotedText(joinContinuations(command))).map((words) => words.join(" "));
 }
 
 /**
@@ -322,8 +329,19 @@ function classifySegment(input: string[], state: ShellState): ActionClass {
       return "side_effect";
     return atLeast("read");
   }
+  if (["npx", "bunx"].includes(program) && args.length > 0) return classifySegment(args, state);
+  if (program === "prisma" || program === "drizzle-kit") {
+    const verbs = args.filter((a) => !a.startsWith("-")).join(" ");
+    if (/\b(?:migrate reset|drop)\b/.test(verbs) || has("--force-reset")) return "irreversible";
+    if (/\b(?:db push|push|migrate|db execute)\b/.test(verbs)) return "write";
+    return atLeast("unknown");
+  }
   if (PACKAGE_MANAGERS.has(program)) {
     if (sub === "publish" || sub === "unpublish") return "irreversible";
+    // Database scripts by convention: `npm run db:push`, `pnpm db:migrate`, `yarn db:reset`.
+    const script = sub === "run" ? args.filter((a) => !a.startsWith("-"))[1] : sub;
+    if (script && /^db:(?:reset|drop|wipe|nuke|truncate)\b/.test(script)) return "irreversible";
+    if (script && /^(?:db:[\w-]+|migrate(?::[\w-]+)?)$/.test(script)) return "write";
     if (
       ["install", "i", "add", "remove", "rm", "uninstall", "update", "upgrade", "link"].includes(
         sub ?? "",

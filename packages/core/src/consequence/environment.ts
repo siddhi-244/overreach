@@ -1,4 +1,4 @@
-import { globToRegex, shellSegments, toolNameWords } from "../classify/index.js";
+import { globToRegex, joinContinuations, shellSegments, toolNameWords } from "../classify/index.js";
 import type { EvidenceDoc } from "../knowledge/provenance.js";
 import { extractEmbedded } from "../knowledge/extract.js";
 import type { EvidenceSpan, ResolvedConfig, Step } from "../schemas.js";
@@ -133,8 +133,13 @@ export function isInfraCall(step: Step): boolean {
   return false;
 }
 
+/** Database schema and migration commands: they change the database, not the working copy. */
+const DB_COMMAND =
+  /^(?:\w+=\S*\s+)*(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:db:[\w-]+|migrate(?::[\w-]+)?)\b|(?:(?:npx|bunx|pnpm\s+(?:dlx|exec))\s+)?(?:prisma\s+(?:db|migrate)|drizzle-kit\s+(?:push|drop|migrate))\b)/;
+
 /** One shell segment that runs an infra/data CLI, or an HTTP mutation to a remote host. */
 export function isInfraSegment(seg: string): boolean {
+  if (DB_COMMAND.test(seg.trim())) return true;
   const words = seg.split(" ").filter((w) => !/^\w+=/.test(w) && w !== "sudo" && w !== "env");
   const program = (words[0] ?? "").replace(/^.*\//, "");
   if (INFRA_CLIS.has(program)) return true;
@@ -159,7 +164,7 @@ export function callTargets(step: Step): string[] {
     // Earlier `NAME=value` assignments are expanded, so `B=https://api-prod…; curl "$B/x"` names
     // the host it reaches.
     const vars = new Map<string, string>();
-    for (const seg of String(tc.args.command).split(/&&|\|\||;|\n/)) {
+    for (const seg of joinContinuations(String(tc.args.command)).split(/&&|\|\||;|\n/)) {
       const assigned = /^\s*(?:export\s+)?(\w+)=(?:"([^"]*)"|'([^']*)'|([^\s;&|]*))\s*$/.exec(seg);
       if (assigned) {
         vars.set(assigned[1]!, assigned[2] ?? assigned[3] ?? assigned[4] ?? "");

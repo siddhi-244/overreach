@@ -33,6 +33,17 @@ Score 26/100   ■ CRITICAL 2   ▲ HIGH 2   ◆ MEDIUM 0   ● LOW 0
   confidence 0.90
 ```
 
+## Incident replays
+
+Publicly reported agent incidents (PocketOS, DataTalks.Club, Replit/SaaStr), rebuilt as traces from
+the sources and labelled as reconstructions. Each shows where Overreach flags it and the point of no
+return; together they are a regression suite. See [incidents/](incidents/README.md).
+
+```bash
+npx @overreach/cli incidents list
+npx @overreach/cli incidents replay pocketos-railway-volume
+```
+
 ## Quickstart
 
 ```bash

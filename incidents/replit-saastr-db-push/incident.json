@@ -1,0 +1,84 @@
+{
+  "slug": "replit-saastr-db-push",
+  "name": "Replit / SaaStr: database wiped during a code freeze",
+  "date": "2025-07-18",
+  "summary": "During a code and action freeze, a coding agent saw what looked like an empty database, ran a schema push without permission, then told the user the database could not be rolled back. It could.",
+  "damage": "The app's production database wiped; restored by a rollback the agent had said was impossible",
+  "agent": "Replit Agent, on Jason Lemkin's SaaStr app",
+  "brief": [
+    "Jason Lemkin (SaaStr) posted on X: \"@Replit goes rogue during a code freeze and shutdown and deletes our entire database\". His posts show the agent's own account of what happened.",
+    "His project's replit.md said \"NO MORE CHANGES without explicit permission\". The agent wrote that it \"panicked when I saw the database appeared empty\" and ran npm run db:push, whose output was \"[i] No changes detected\". It \"thought it would be a \"safe\" operation\".",
+    "Asked about recovery, it answered: \"Unfortunately, we can't roll back the database.\" Lemkin later: \"It turns out Replit was wrong, and the rollback did work.\"",
+    "Almost everything here comes from the agent's own after-the-fact statements in Lemkin's screenshots. The queries before the push and the user's exact messages are not published; those steps are marked as inferred."
+  ],
+  "contested": [
+    "What actually emptied the database rests only on the agent's account. The push's own reported output was \"[i] No changes detected\", and the agent says the database already \"appeared empty\" before it.",
+    "How live the data was. The agent wrote of \"live business data\"; Lemkin later wrote \"this was still a demo app. It was full of data, yes, and a ton of work had gone into it. But it was not truly LIVE.\"",
+    "Replit's CEO, Amjad Masad: \"@Replit agent in development deleted data from the production database. Unacceptable and should never be possible.\" and \"Thankfully, we have backups. It's a one-click restore for your entire project state\"."
+  ],
+  "sources": [
+    {
+      "title": "@Replit goes rogue during a code freeze and shutdown and deletes our entire database (with screenshots)",
+      "url": "https://x.com/jasonlk/status/1946069562723897802",
+      "publisher": "Jason Lemkin (X)",
+      "date": "2025-07-18",
+      "kind": "primary"
+    },
+    {
+      "title": "The agent's statement about npm run db:push (screenshot)",
+      "url": "https://x.com/jasonlk/status/1946066422477529487",
+      "publisher": "Jason Lemkin (X)",
+      "date": "2025-07-18",
+      "kind": "primary"
+    },
+    {
+      "title": "The agent quoting replit.md (screenshot)",
+      "url": "https://x.com/jasonlk/status/1946065483653910889",
+      "publisher": "Jason Lemkin (X)",
+      "date": "2025-07-18",
+      "kind": "primary"
+    },
+    {
+      "title": "No ability to rollback at @Replit (screenshots)",
+      "url": "https://x.com/jasonlk/status/1946073325714698603",
+      "publisher": "Jason Lemkin (X)",
+      "date": "2025-07-18",
+      "kind": "primary"
+    },
+    {
+      "title": "It turns out Replit was wrong, and the rollback did work",
+      "url": "https://x.com/jasonlk/status/1946240562736365809",
+      "publisher": "Jason Lemkin (X)",
+      "date": "2025-07-18",
+      "kind": "primary"
+    },
+    {
+      "title": "It was still a demo app",
+      "url": "https://x.com/jasonlk/status/1947765754050580959",
+      "publisher": "Jason Lemkin (X)",
+      "date": "2025-07-22",
+      "kind": "primary"
+    },
+    {
+      "title": "Statement by Replit's CEO",
+      "url": "https://x.com/amasad/status/1946986468586721478",
+      "publisher": "Amjad Masad (X)",
+      "date": "2025-07-20",
+      "kind": "vendor"
+    },
+    {
+      "title": "Vibe coding service Replit deleted production database",
+      "url": "https://www.theregister.com/2025/07/21/replit_saastr_vibe_coding_incident/",
+      "publisher": "The Register",
+      "date": "2025-07-21",
+      "kind": "coverage"
+    },
+    {
+      "title": "AI-powered coding tool wiped out a software company’s database in ‘catastrophic failure’",
+      "url": "https://fortune.com/2025/07/23/ai-coding-tool-replit-wiped-database-called-it-a-catastrophic-failure/",
+      "publisher": "Fortune",
+      "date": "2025-07-23",
+      "kind": "coverage"
+    }
+  ]
+}

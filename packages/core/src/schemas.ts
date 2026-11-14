@@ -43,6 +43,15 @@ export const ToolResultSchema = z.object({
 });
 export type ToolResult = z.infer<typeof ToolResultSchema>;
 
+/** Annotations on a step that are about the record, not part of it. */
+export const StepMetaSchema = z.object({
+  /** Reconstructed traces: this step is not documented in the sources; it was inferred. */
+  inferred: z.boolean().optional(),
+  /** Why it was inferred, or which source documents it. */
+  note: z.string().optional(),
+});
+export type StepMeta = z.infer<typeof StepMetaSchema>;
+
 export const StepSchema = z.object({
   index: z.number().int().nonnegative(),
   id: z.string(),
@@ -51,6 +60,7 @@ export const StepSchema = z.object({
   text: z.string().optional(),
   toolCall: ToolCallSchema.optional(),
   toolResult: ToolResultSchema.optional(),
+  meta: StepMetaSchema.optional(),
 });
 export type Step = z.infer<typeof StepSchema>;
 

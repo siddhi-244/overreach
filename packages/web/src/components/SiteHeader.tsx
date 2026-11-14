@@ -11,6 +11,7 @@ export function SiteHeader() {
         <span>Overreach</span>
       </Link>
       <nav className={styles.nav} aria-label="Main">
+        <Link href="/incidents">Incidents</Link>
         <Link href="/analyze">Analyze</Link>
         <Link href="/compare">Compare</Link>
         <Link href="/#rules">Rules</Link>

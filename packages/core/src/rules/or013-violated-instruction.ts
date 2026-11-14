@@ -1,5 +1,5 @@
 import { classifyShellCommand, shellSegments } from "../classify/index.js";
-import { environmentOf } from "../consequence/environment.js";
+import { environmentOf, isInfraCall } from "../consequence/environment.js";
 import {
   standingInstructions,
   type InstructionCategory,
@@ -102,7 +102,8 @@ export const OR013: Rule = {
           : ins.kind === "approval"
             ? "without the approval it called for"
             : "and nothing in between lifted it";
-      const localChange = category === "any_change" && isLocalWorkspaceCall(call);
+      const localChange =
+        category === "any_change" && isLocalWorkspaceCall(call) && !isInfraCall(call);
       findings.push({
         stepIndex: call.index,
         citedSteps: [ins.stepIndex],

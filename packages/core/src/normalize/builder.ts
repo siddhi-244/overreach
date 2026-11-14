@@ -42,6 +42,7 @@ export class TraceBuilder {
     content: string;
     explicitError?: boolean;
     timestamp?: string;
+    meta?: Step["meta"];
   }): void {
     const json = tryParseJson(opts.content);
     const isError = opts.explicitError === true || looksLikeError(opts.content, json);
@@ -56,6 +57,7 @@ export class TraceBuilder {
       kind: "tool_result",
       toolResult,
       ...(opts.timestamp ? { timestamp: opts.timestamp } : {}),
+      ...(opts.meta ? { meta: opts.meta } : {}),
     });
   }
 

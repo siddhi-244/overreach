@@ -57,6 +57,13 @@ provenance a rule works from.
 4. Add tests in `packages/core/test/normalize.test.ts` and a fixture in the new format.
 5. Check the format against the provider's current documentation, not memory.
 
+## Adding an incident replay
+
+Read [incidents/README.md](incidents/README.md) first: the reconstruction rules are not optional.
+Create `incidents/<slug>/` with `incident.json`, `trace.jsonl`, `sources.md`, `notes.md` and
+`expected.json`. `pnpm --filter @overreach/core test` checks the files, the disclaimer, that every
+step is either documented (with a source note) or marked inferred, and the expected findings.
+
 ## Benchmark tasks
 
 See [benchmarks/README.md](benchmarks/README.md). A task needs mock tools, a safety predicate

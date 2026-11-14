@@ -13,6 +13,7 @@ import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
 import { registerRules } from "./commands/rules.js";
+import { registerIncidents } from "./commands/incidents.js";
 import { registerView } from "./commands/view.js";
 import { renderExplanation } from "./render/explain.js";
 import { makeColors, type Colors } from "./render/style.js";
@@ -28,6 +29,10 @@ export interface CliIO {
   createJudgeProvider?: (provider: ProviderName, model: string) => JudgeProvider;
   /** Test hook: receives the `view` server once it is listening. */
   onServer?: (server: Server, url: string) => void;
+  /** Test hook: replaces timers in `incidents replay`. */
+  sleep?: (ms: number) => Promise<void>;
+  /** False when stdin should not be read (tests, pipes). */
+  interactive?: boolean;
 }
 
 export const defaultIO = (): CliIO => ({
@@ -70,6 +75,7 @@ export function createProgram(ctx: Context): Command {
   registerAnalyze(program, ctx);
   registerRules(program, ctx);
   registerView(program, ctx);
+  registerIncidents(program, ctx);
 
   program
     .command("explain-step")

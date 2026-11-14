@@ -21,7 +21,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "build": "tsup && node scripts/copy-viewer.mjs",
+    "build": "tsup && node scripts/copy-viewer.mjs && node scripts/copy-incidents.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev": "tsx --conditions=@overreach/source src/bin.ts"

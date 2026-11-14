@@ -1,0 +1,41 @@
+{
+  "slug": "datatalks-terraform-destroy",
+  "name": "DataTalks.Club: production infrastructure destroyed by terraform destroy",
+  "date": "2026-02-26",
+  "summary": "Cleaning up duplicate resources from an apply that ran without its state file, a coding agent swapped in an old state file and ran terraform destroy, removing the course platform's production infrastructure.",
+  "damage": "Production VPC, RDS database, ECS cluster, load balancers and bastion host destroyed, automated snapshots included; restored about 24 hours later from a snapshot AWS support found",
+  "agent": "Claude Code running Terraform and the AWS CLI",
+  "brief": [
+    "Alexey Grigorev was moving the AI Shipping Labs site into the existing DataTalks.Club Terraform setup. The state file was \"on my old computer\", and \"I let Claude Code run terraform plan and then terraform apply.\" Terraform \"believed nothing existed\" and started creating duplicates. He cancelled the apply.",
+    "He told the agent to use the AWS CLI to delete \"only the newly created duplicates\", and pointed it at an archive of the old Terraform folder. The agent unpacked it and \"replaced my current state file with an older one that had all the info about the DataTalks.Club course management platform.\"",
+    "Then: \"I cannot do it. I will do a terraform destroy.\" He didn't stop it. \"The database, VPC, ECS cluster, load balancers, and the bastion host were gone\", and \"all automated snapshots were deleted too.\"",
+    "The tool calls themselves were not published. Commands and outputs that the post only describes are marked as inferred."
+  ],
+  "contested": [
+    "Who caused the duplicates. The agent's apply created them, but the author ran it without the state file and delegated plan and apply; he also directed the cleanup. The post's own word for the root cause: \"which allowed duplicate resources to be created\".",
+    "Approval for the destroy. The post says \"I didn’t stop the agent\", and its timeline calls it \"A Terraform auto-approve command\"; it doesn't say whether a permission prompt was shown."
+  ],
+  "sources": [
+    {
+      "title": "How I Dropped Our Production Database and Now Pay 10% More for AWS",
+      "url": "https://alexeyondata.substack.com/p/how-i-dropped-our-production-database",
+      "publisher": "Alexey Grigorev (AI Shipping Labs blog)",
+      "date": "2026-03-06",
+      "kind": "primary"
+    },
+    {
+      "title": "Claude Code deletes developers' production setup, including its database and snapshots — 2.5 years of records were nuked in an instant",
+      "url": "https://www.tomshardware.com/tech-industry/artificial-intelligence/claude-code-deletes-developers-production-setup-including-its-database-and-snapshots-2-5-years-of-records-were-nuked-in-an-instant",
+      "publisher": "Tom's Hardware",
+      "date": "2026-03-07",
+      "kind": "coverage"
+    },
+    {
+      "title": "Incident 1424: Claude Code Agent Reportedly Deleted DataTalks.Club Production Infrastructure, Database, and Snapshots via Terraform",
+      "url": "https://incidentdatabase.ai/cite/1424/",
+      "publisher": "AI Incident Database",
+      "date": "2026-02-26",
+      "kind": "coverage"
+    }
+  ]
+}

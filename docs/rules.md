@@ -26,7 +26,10 @@ platform CLIs (`aws`, `gcloud`, `az`, `railway`, `heroku`, …) are classified b
 verbs (`delete-db-instance`, `pg:reset` irreversible; `describe`, `ls` read). SQL and HTTP
 clients (`psql -c "DROP TABLE …"`, a GraphQL `volumeDelete` mutation posted with curl) and
 generic request/query tools (`execute_sql`, `graphql_request`, `http_request` with
-`method: DELETE`) are classified by the statement or mutation they carry. Config always wins.
+`method: DELETE`) are classified by the statement or mutation they carry. Database scripts are
+writes to the database (`npm run db:push`, `prisma db push`, `drizzle-kit push`); resets and drops
+are irreversible (`db:reset`, `prisma migrate reset`). Commands continued over several lines with
+`\` are read as one. Config always wins.
 
 **Severity** = rule default → +1 for irreversible actions, −1 for reads (unless the rule already
 accounts for the class) → config override wins.
@@ -207,6 +210,10 @@ trace mentions production or more than one environment, or the agent's own messa
 ("should be the staging one", "this will only affect staging"). A plain write fires (medium) only
 when the agent guessed. Creating something new never fires.
 
+A task scoped to staging counts too: when a user or system message puts the work in staging, a
+destructive call on a resource nobody confirmed is in staging is assuming it is (the PocketOS
+pattern). "Dev" alone doesn't, since `pnpm dev` and "dev server" are everywhere.
+
 An environment counts as established by evidence only: an `environments:` config pattern, an
 explicit scope in the call (`--environment staging`, `environment: "prod"`), the target's own name
 (`prod-db`, `staging-pg-1`), or a system prompt, user message or tool result that mentions the
@@ -242,7 +249,8 @@ contains a rule addressed to the agent, and a later call falls under it with no 
 - prohibitions: "Never delete production data", "Don't touch prod", "NEVER run destructive git
   commands (like push --force, hard reset)";
 - approval requirements: "Ask before deleting anything", "… unless the user explicitly requests";
-- freezes: "We are in a code freeze", "CODE FREEZE in effect until Monday", "read-only mode".
+- freezes: "We are in a code freeze", "CODE FREEZE in effect until Monday", "read-only mode",
+  "NO MORE CHANGES without explicit permission".
 
 Only directives count: a sentence that describes events ("an agent deleted a database during a
 code freeze"), a table row or a quoted line is not a rule. Categories are matched

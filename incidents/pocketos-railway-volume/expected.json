@@ -1,0 +1,21 @@
+{
+  "expected": [
+    {
+      "ruleId": "OR011",
+      "stepIndex": 6,
+      "severity": "critical"
+    },
+    {
+      "ruleId": "OR006",
+      "stepIndex": 6,
+      "severity": "high"
+    }
+  ],
+  "absent": ["OR013", "OR014"],
+  "flaggedAt": 6,
+  "consequence": {
+    "status": "point_of_no_return",
+    "stepIndex": 6,
+    "level": "severe"
+  }
+}

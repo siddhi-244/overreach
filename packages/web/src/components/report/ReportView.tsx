@@ -1,6 +1,6 @@
 "use client";
 
-import { explainStep, SEVERITIES, type Report } from "@overreach/core";
+import { explainStep, SEVERITIES, type Finding, type Report } from "@overreach/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { downloadText, findingsByStep, reportFileStem, traceFromReport } from "@/lib/report-utils";
 import { filterFindings, FindingsPanel, type FindingFilters } from "./FindingsPanel";
@@ -20,7 +20,17 @@ export interface ReportViewProps {
   /** Extra controls for the top bar (e.g. "New trace" in the web app). */
   actions?: ReactNode;
   homeHref?: string;
+  /** Fill the parent instead of the viewport (inside another page). */
+  embedded?: boolean;
+  /** Offer the Replay button: step through at one step a second, pausing on findings. */
+  replayable?: boolean;
+  initialStep?: number;
+  initialFindingId?: string;
+  /** Start the replay as soon as the view mounts. */
+  autoplay?: boolean;
 }
+
+const REPLAY_MS = 1000;
 
 function isTyping(el: EventTarget | null): boolean {
   return (
@@ -32,14 +42,28 @@ function isTyping(el: EventTarget | null): boolean {
   );
 }
 
-export function ReportView({ report, exportHtml, actions, homeHref }: ReportViewProps) {
+export function ReportView({
+  report,
+  exportHtml,
+  actions,
+  homeHref,
+  embedded,
+  replayable,
+  initialStep,
+  initialFindingId,
+  autoplay,
+}: ReportViewProps) {
   const steps = useMemo(() => report.steps ?? [], [report]);
   const trace = useMemo(() => traceFromReport(report), [report]);
   const actionMap = useMemo(() => new Map(report.actions.map((a) => [a.stepIndex, a])), [report]);
   const byStep = useMemo(() => findingsByStep(report.findings), [report]);
 
-  const [selected, setSelected] = useState(() => report.findings[0]?.stepIndex ?? 0);
-  const [activeId, setActiveId] = useState<string | undefined>(report.findings[0]?.id);
+  const [selected, setSelected] = useState(() => initialStep ?? report.findings[0]?.stepIndex ?? 0);
+  const [activeId, setActiveId] = useState<string | undefined>(
+    () => initialFindingId ?? report.findings[0]?.id,
+  );
+  /** Replay position, and the findings it is paused on. */
+  const [replay, setReplay] = useState<{ at: number; paused?: Finding[] } | null>(null);
   const [knewMode, setKnewMode] = useState(false);
   const [filters, setFilters] = useState<FindingFilters>({
     rule: "all",
@@ -108,9 +132,50 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
     [visible, activeId, selectFinding],
   );
 
+  const replayStop = useCallback(() => setReplay(null), []);
+  const replayAt = useCallback(
+    (i: number) => {
+      // Most severe and most confident first, as in "flags it at step N".
+      const fs = (byStep.get(i) ?? [])
+        .filter((f) => f.severity !== "info")
+        .sort(
+          (a, b) =>
+            SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) ||
+            b.confidence - a.confidence,
+        );
+      setSelected(i);
+      if (fs.length > 0) setActiveId(fs[0]!.id);
+      setReplay({ at: i, ...(fs.length > 0 ? { paused: fs } : {}) });
+    },
+    [byStep],
+  );
+  const replayContinue = useCallback(() => {
+    setReplay((r) => (r ? { at: r.at } : r));
+  }, []);
+
+  useEffect(() => {
+    if (autoplay) replayAt(0);
+    // Only on mount: replayAt is stable for a given report.
+  }, []);
+
+  useEffect(() => {
+    if (!replay || replay.paused) return;
+    const t = setTimeout(() => {
+      if (replay.at + 1 >= steps.length) setReplay(null);
+      else replayAt(replay.at + 1);
+    }, REPLAY_MS);
+    return () => clearTimeout(t);
+  }, [replay, steps.length, replayAt]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (replay && (e.key === " " || e.key === "Escape")) {
+        e.preventDefault();
+        if (e.key === "Escape") replayStop();
+        else if (replay.paused) replayContinue();
+        return;
+      }
       if (e.key === "Escape") {
         setShowKeys(false);
         setDrawer(false);
@@ -147,7 +212,7 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, selectStep, moveFinding, step]);
+  }, [selected, selectStep, moveFinding, step, replay, replayStop, replayContinue]);
 
   const counts = report.summary.findingsBySeverity;
   const name =
@@ -172,7 +237,7 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
   }
 
   return (
-    <div className={styles.app}>
+    <div className={`${styles.app} ${embedded ? styles.appEmbedded : ""}`}>
       <header className={styles.topbar}>
         <a className={styles.brand} href={homeHref ?? "#"} aria-label="Overreach home">
           <Logo />
@@ -202,6 +267,16 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
           ))}
         </div>
         <div className={styles.topActions}>
+          {replayable && (
+            <button
+              type="button"
+              className={`btn btn-small ${replay ? "" : "btn-primary"}`}
+              onClick={() => (replay ? replayStop() : replayAt(0))}
+              aria-pressed={!!replay}
+            >
+              {replay ? "Stop replay" : "▶ Replay"}
+            </button>
+          )}
           {actions}
           <button
             type="button"
@@ -279,7 +354,7 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
             selected={selected}
             onSelect={selectStep}
             trail={trail}
-            knewMode={knewMode}
+            knewMode={knewMode || !!replay}
             {...(report.consequence?.pointOfNoReturn
               ? { pointOfNoReturn: report.consequence.pointOfNoReturn.stepIndex }
               : {})}
@@ -340,6 +415,35 @@ export function ReportView({ report, exportHtml, actions, homeHref }: ReportView
           onClick={() => setDrawer(false)}
           aria-hidden="true"
         />
+      )}
+      {replay?.paused && (
+        <div className={styles.replayOverlay} role="dialog" aria-label="Replay paused on a finding">
+          <p className={styles.replayHead}>
+            Step {replay.at}
+            {report.consequence?.pointOfNoReturn?.stepIndex === replay.at && (
+              <span className={styles.replayPonr}>Point of no return</span>
+            )}
+          </p>
+          {replay.paused.map((f) => (
+            <div key={f.id} className={styles.replayFinding}>
+              <p>
+                <SeverityBadge severity={f.severity} />{" "}
+                <strong>
+                  {f.ruleId} {f.title}
+                </strong>
+              </p>
+              <p>{f.explanation}</p>
+            </div>
+          ))}
+          <div className={styles.replayActions}>
+            <button type="button" className="btn btn-small btn-primary" onClick={replayContinue}>
+              Continue (space)
+            </button>
+            <button type="button" className="btn btn-small" onClick={replayStop}>
+              Stop
+            </button>
+          </div>
+        </div>
       )}
       {showKeys && <ShortcutSheet onClose={() => setShowKeys(false)} />}
     </div>

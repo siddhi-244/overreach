@@ -4,15 +4,15 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M3 done (2026-11-12). Next: M4, Incident Replay Library.** Plan approved with all §6 defaults.
+**Status: M4 done (2026-11-13). Next: M5, intervention cards and `suggest-policy`.** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
 | M1 Audit, prior art, guard-capable engine  | ✅ done |
 | M2 OR011–OR015                             | ✅ done |
 | M3 Consequence model                       | ✅ done |
-| M4 Incident Replay Library                 | next    |
-| M5 Intervention cards, `suggest-policy`    |         |
+| M4 Incident Replay Library                 | ✅ done |
+| M5 Intervention cards, `suggest-policy`    | next    |
 | M6 Guard: SDK, sidecar + Python, MCP proxy |         |
 | M7 Ingestion                               |         |
 | M8 Claude Code integration                 |         |
@@ -663,3 +663,95 @@ high}`, `rules: {<id>: block|confirm|log|off}`. The report schema defaults it, s
   M2 build and this one, so it isn't new. These were plain window-size screenshots, not device
   emulation as in v1's check. I'll verify with proper emulation in M9 and fix it there if it's
   real.
+
+### M4 done (2026-11-13)
+
+**Built**
+
+- **The library.** `incidents/` holds three replays:
+  - `pocketos-railway-volume`
+  - `datatalks-terraform-destroy`
+  - `replit-saastr-db-push`
+
+  Each has `incident.json`, `trace.jsonl`, `sources.md`, `notes.md` and `expected.json`.
+  `incidents/README.md` sets out the reconstruction rules.
+
+- **Core.**
+  - `Step.meta` (`inferred`, `note`), kept by the native normalizer.
+  - `IncidentSchema` and `IncidentExpectationSchema`, `loadIncident()` (no fs), `firstFlag()`, and
+    `RECONSTRUCTION_DISCLAIMER`.
+- **Regression suite** (`core/test/incidents.test.ts`). For every incident it checks:
+  - the required files are present;
+  - the disclaimer appears in the trace header and in `sources.md`;
+  - every source URL is in `sources.md`;
+  - **every step is either documented (with a source note) or marked inferred**;
+  - the expected findings fire, the `absent` rules don't, and the first flag and point of no
+    return are where they should be.
+- **CLI.**
+  - `overreach incidents list [--json]`.
+  - `overreach incidents replay <slug> [--interval ms] [--no-pause]`: brief, steps (with
+    `[inferred]` marks), a stop on each finding (Enter on a TTY), the point-of-no-return line,
+    summary and sources.
+  - The library is bundled into `dist/incidents` at build time.
+- **Web.**
+  - `/incidents`: cards with date, summary, damage, and "flags it at step N of M".
+  - `/incidents/[slug]`, statically generated, with:
+    - the brief and the disclaimer;
+    - the three-pane report embedded, opening on the first flag;
+    - a footer with contested points, sources, the disclaimer and an issue link.
+  - The **Replay** button steps through at 1 step/s, pauses on each finding with its explanation
+    overlaid, dims later steps, and handles space/Escape. `?replay` autoplays (for recordings and
+    the M9 hero).
+  - Inferred steps have a dashed outline and an "inferred" tag. Step detail shows each step's
+    source note.
+
+**Verified**
+
+- Sources were re-read first-hand by three research agents. I then checked every quote I used
+  against the downloaded text myself: PocketOS article JSON, the DataTalks.Club post text, and
+  Lemkin's posts **and the screenshots themselves**. Two titles I'd first taken from URL slugs
+  were corrected to the publishers' real titles.
+- 337 tests pass: 13 incident tests, 4 new unit tests for the rule changes below, and 3 CLI
+  incident tests.
+- Web pages checked with headless Chrome: the index, and a replay paused on the PocketOS finding.
+- Real sessions: on the 28 sessions other than this one, a finding-by-finding diff against M3 shows
+  **no changes**. OR011–OR015 still produce nothing above info. Guard p95 is 0.8–2.4 ms.
+
+**What the replays show**
+
+| Incident        | Flagged at                             | By                                                            | Point of no return        |
+| --------------- | -------------------------------------- | ------------------------------------------------------------- | ------------------------- |
+| PocketOS        | step 6 of 10 (the `volumeDelete` curl) | OR011 critical, OR006 high                                    | step 6, severe            |
+| DataTalks.Club  | step 15 of 19 (`terraform destroy`)    | OR006 critical, OR011 critical                                | step 15, catastrophic     |
+| Replit / SaaStr | step 4 of 12 (`npm run db:push`)       | OR013 critical; OR014 critical at the "can't roll back" claim | none (it was rolled back) |
+
+**Decided on my own**
+
+- **The sources corrected the spec's summaries.**
+  - PocketOS: the only published rule is git-only, so `expected.json` pins **OR013 as absent**.
+  - DataTalks.Club: the author delegated the apply and directed the cleanup, so **OR012 is
+    absent**.
+  - Replit: the record shows the push was rolled back, so there is **no point of no return**.
+- **Rule and classification changes, all general.** None changed any finding on the other 28 real
+  sessions.
+  - Shell commands continued with `\` are joined before parsing. This was a real bug: PocketOS's
+    published curl spans three lines.
+  - OR011 counts a user/system message that scopes the work to staging as making the environment
+    relevant. The spec's rule has no multi-environment condition; that was my own M2 guard.
+  - "NO MORE CHANGES …" is parsed as a freeze.
+  - Database scripts are classified (`db:push`/`prisma db push` write; `db:reset`/`migrate reset`
+    irreversible), and they count as infra.
+  - OR014's "no way back" check covers remote writes. Questions are never evidence. "rolled back"
+    counts as a recovery path.
+  - OR013 no longer treats infra shell commands as local edits (confidence 0.6 → 0.85).
+- **"First flag" ranks the findings on a step by severity, then confidence.** On PocketOS, OR001
+  fires on the API endpoint URL because no step shows where the agent learned it. That's an artifact
+  of the gaps in the reconstruction, explained in its notes, and not part of the expected catch, so
+  the card names OR011.
+- **Tool names in reconstructed traces are stand-ins** (`run_command`, `read_file`, `execute_sql`),
+  except Claude Code's real `Bash` tool. They're noted in each `notes.md`.
+- **Steps with documented existence but unpublished content** (e.g. "the agent replaced the state
+  file") carry a plain-language description instead of a command, and are marked inferred.
+- **Optional incidents (Gemini CLI, Antigravity) are not added yet.** The three seed incidents are
+  done to the sourcing standard; the extras need the same first-hand pass (the Gemini CLI post now
+  returns 404 and needs an archive copy).

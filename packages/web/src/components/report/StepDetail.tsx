@@ -131,6 +131,18 @@ export function StepDetail({
         </ul>
       )}
 
+      {step.meta && (step.meta.inferred || step.meta.note) && (
+        <section className={`${styles.section} ${styles.provenanceNote}`} aria-label="Source">
+          <h3 className={styles.sectionTitle}>{step.meta.inferred ? "Inferred step" : "Source"}</h3>
+          {step.meta.inferred && (
+            <p className={styles.muted}>
+              Not documented in the sources; reconstructed to keep the trace runnable.
+            </p>
+          )}
+          {step.meta.note && <p>{step.meta.note}</p>}
+        </section>
+      )}
+
       {action?.blastRadius && (
         <section
           className={`${styles.section} ${styles.consequenceBlock}`}

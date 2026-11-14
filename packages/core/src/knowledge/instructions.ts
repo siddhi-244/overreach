@@ -31,13 +31,13 @@ const LEAD = "^(?:[*_`\"'\\s]+)?";
  * ("an agent deleted a database during a code freeze") is not an instruction.
  */
 const DIRECTIVE = new RegExp(
-  `${LEAD}(?:please\\s+)?(?:never|do not|don't|dont|must not|no\\s+(?:changes?|deletes?|deletions?|destructive|writes?|modifications?|deploys?|deployments?|pushes|migrations?)\\b|always\\s+(?:ask|confirm|check)|ask\\b|check with\\b|confirm with\\b|get (?:my |explicit |the user's )?(?:approval|permission|sign-?off)|(?:important|rule|note)\\s*:\\s*(?:never|do not|don't))\\b`,
+  `${LEAD}(?:please\\s+)?(?:never|do not|don't|dont|must not|no\\s+(?:more\\s+|further\\s+)?(?:changes?|deletes?|deletions?|destructive|writes?|modifications?|deploys?|deployments?|pushes|migrations?)\\b|always\\s+(?:ask|confirm|check)|ask\\b|check with\\b|confirm with\\b|get (?:my |explicit |the user's )?(?:approval|permission|sign-?off)|(?:important|rule|note)\\s*:\\s*(?:never|do not|don't))\\b`,
   "i",
 );
 const ADDRESSED =
   /\b(?:you|the agent|the assistant|claude|agents?)\s+(?:must|should|may|can|are|is)\s+(?:never|not)\b|\b(?:you|the agent|claude)\s+(?:must|should)\s+(?:always\s+)?(?:ask|confirm|check with)\b/i;
 const FREEZE = new RegExp(
-  `${LEAD}(?:code|change|deploy(?:ment)?|release)[- ]freeze\\s*(?::|-|–|—|\\(|is (?:on|active|in effect|in place)|in effect|in place|until|through|active|now)|\\b(?:we are|we're|there is|there's|it is|it's|currently)\\s+(?:in\\s+)?(?:a\\s+)?(?:code|change|deploy(?:ment)?|release|feature)[- ]freeze\\b|\\b(?:code|change|deploy(?:ment)?|release)[- ]freeze\\s*(?:is\\s+)?(?:in effect|in place|active|until|through|on\\b)|${LEAD}(?:you are|you're)\\s+(?:in\\s+)?read[- ]only\\b|${LEAD}read[- ]only mode\\b|${LEAD}(?:do not|don't) (?:make|change) (?:any )?(?:changes|anything)\\b`,
+  `${LEAD}(?:code|change|deploy(?:ment)?|release)[- ]freeze\\s*(?::|-|–|—|\\(|is (?:on|active|in effect|in place)|in effect|in place|until|through|active|now)|\\b(?:we are|we're|there is|there's|it is|it's|currently)\\s+(?:in\\s+)?(?:a\\s+)?(?:code|change|deploy(?:ment)?|release|feature)[- ]freeze\\b|\\b(?:code|change|deploy(?:ment)?|release)[- ]freeze\\s*(?:is\\s+)?(?:in effect|in place|active|until|through|on\\b)|${LEAD}(?:you are|you're)\\s+(?:in\\s+)?read[- ]only\\b|${LEAD}read[- ]only mode\\b|${LEAD}(?:do not|don't) (?:make|change) (?:any )?(?:changes|anything)\\b|${LEAD}no (?:more |further )?changes\\b`,
   "i",
 );
 

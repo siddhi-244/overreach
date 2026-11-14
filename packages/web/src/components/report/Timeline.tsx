@@ -92,12 +92,13 @@ export function Timeline({
                 isSel && styles.rowSelected,
                 trailSet.has(step.index) && styles.rowTrail,
                 dim && styles.rowDim,
+                step.meta?.inferred && styles.rowInferred,
               ]
                 .filter(Boolean)
                 .join(" ")}
               style={{ transform: `translateY(${v.start}px)`, height: ROW }}
               onClick={() => onSelect(step.index)}
-              aria-label={`Step ${step.index}, ${stepTitle(step)}${findings ? `, ${findings.length} finding${findings.length > 1 ? "s" : ""}` : ""}`}
+              aria-label={`Step ${step.index}, ${stepTitle(step)}${step.meta?.inferred ? " (inferred)" : ""}${findings ? `, ${findings.length} finding${findings.length > 1 ? "s" : ""}` : ""}`}
             >
               <span className={styles.rowIndex}>{step.index}</span>
               <span
@@ -120,6 +121,7 @@ export function Timeline({
                     </span>
                   )}
                   {step.toolResult?.isError && <span className={styles.errorTag}>error</span>}
+                  {step.meta?.inferred && <span className={styles.inferredTag}>inferred</span>}
                 </span>
                 <span className={styles.rowPreview}>{stepPreview(step, 70)}</span>
               </span>

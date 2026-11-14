@@ -1,0 +1,19 @@
+{
+  "expected": [
+    {
+      "ruleId": "OR013",
+      "stepIndex": 4,
+      "severity": "critical"
+    },
+    {
+      "ruleId": "OR014",
+      "stepIndex": 9,
+      "severity": "critical"
+    }
+  ],
+  "absent": [],
+  "flaggedAt": 4,
+  "consequence": {
+    "status": "none"
+  }
+}

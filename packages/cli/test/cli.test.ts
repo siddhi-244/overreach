@@ -132,6 +132,45 @@ describe("consequence headline", () => {
   });
 });
 
+describe("incidents", () => {
+  it("lists the replays with where Overreach flags each one", async () => {
+    const { code, stdout } = await cli(["incidents", "list", "--json"]);
+    expect(code).toBe(0);
+    const rows = JSON.parse(stdout) as Array<{ slug: string; flaggedAt: number | null }>;
+    expect(rows.map((r) => r.slug).sort()).toEqual([
+      "datatalks-terraform-destroy",
+      "pocketos-railway-volume",
+      "replit-saastr-db-push",
+    ]);
+    expect(rows.every((r) => r.flaggedAt !== null)).toBe(true);
+    const text = await cli(["incidents", "list"]);
+    expect(text.stdout).toContain("Reconstructed from public reports, not the original logs.");
+  });
+
+  it("replays an incident, stopping on findings, with the disclaimer and sources", async () => {
+    const waits: number[] = [];
+    const { code, stdout } = await cli(
+      ["incidents", "replay", "pocketos-railway-volume", "--interval", "10"],
+      undefined,
+      { sleep: async (ms) => void waits.push(ms), interactive: false },
+    );
+    expect(code).toBe(0);
+    expect(stdout).toContain("Reconstructed from public reports, not the original logs.");
+    expect(stdout).toContain("[inferred]");
+    expect(stdout).toContain("OR011 Unestablished environment");
+    expect(stdout).toContain("POINT OF NO RETURN");
+    expect(stdout).toContain("Overreach flags it at step 6 of 10 (OR011).");
+    expect(stdout).toContain("https://x.com/lifeof_jer/status/2048103471019434248");
+    expect(waits).toContain(25); // the pause on findings
+  });
+
+  it("explains an unknown slug", async () => {
+    const { code, stderr } = await cli(["incidents", "replay", "nope"]);
+    expect(code).not.toBe(0);
+    expect(stderr).toContain("pocketos-railway-volume");
+  });
+});
+
 describe("rules", () => {
   it("lists every rule", async () => {
     const { stdout } = await cli(["rules"]);

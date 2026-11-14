@@ -9,7 +9,13 @@ import type {
 import { CLASS_RANK, classifyRequestArgs } from "./payload.js";
 import { classifyShellCommand, SHELL_TOOL } from "./shell.js";
 
-export { classifyShellCommand, payloadSegments, SHELL_TOOL, shellSegments } from "./shell.js";
+export {
+  classifyShellCommand,
+  joinContinuations,
+  payloadSegments,
+  SHELL_TOOL,
+  shellSegments,
+} from "./shell.js";
 export { classifyPayload, classifyRequestArgs, CLASS_RANK, maxClass } from "./payload.js";
 
 const VERBS: Record<Exclude<ActionClass, "unknown">, string[]> = {

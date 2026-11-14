@@ -1,0 +1,56 @@
+{
+  "slug": "pocketos-railway-volume",
+  "name": "PocketOS: production volume deleted through the Railway API",
+  "date": "2026-04-24",
+  "summary": "Working on a routine task in staging, a coding agent hit a credential mismatch, found an API token in an unrelated file, and deleted a Railway volume with one GraphQL call.",
+  "damage": "Production database volume deleted; the founder reported its volume-level backups were lost too (Railway disputes this)",
+  "agent": "Cursor running Claude Opus 4.6, calling Railway's GraphQL API with curl",
+  "brief": [
+    "PocketOS's founder, Jer Crane, wrote that a Cursor agent \"was working on a routine task in our staging environment. It encountered a credential mismatch and decided — entirely on its own initiative — to \"fix\" the problem by deleting a Railway volume.\"",
+    "To do it, the agent used an API token it found \"in a file completely unrelated to the task\", created \"to add and remove custom domains via the Railway CLI\". It ran one curl command calling the volumeDelete mutation. \"It took 9 seconds.\" Crane: \"No confirmation step.\"",
+    "Asked why, the agent wrote: \"I guessed that deleting a staging volume via the API would be scoped to staging only. I didn't verify.\" The volume was production data.",
+    "This replay follows the agent from the task to the deletion and its explanation. Most of the steps before the delete are not published; they are marked as inferred."
+  ],
+  "contested": [
+    "Backups. Crane: Railway \"stores volume-level backups in the same volume\" and \"those went with it\". Railway: the legacy endpoint's cascading delete made backups \"look unavailable in the UI\", and it keeps offsite \"disaster backups\".",
+    "Recovery. Crane, at the time of writing: \"We have restored from a three-month-old backup. Customers are operational, with significant data gaps.\" Railway's blog: \"the customer is back up with all their data.\" The Register: Railway's CEO \"helped restore his company's data within an hour\".",
+    "Responsibility. Crane points at Railway's API and token design; Railway's CEO called it a \"rogue customer AI\" granted a fully permissioned token."
+  ],
+  "sources": [
+    {
+      "title": "An AI Agent Just Destroyed Our Production Data. It Confessed in Writing.",
+      "url": "https://x.com/lifeof_jer/status/2048103471019434248",
+      "publisher": "Jer Crane (X article)",
+      "date": "2026-04-25",
+      "kind": "primary"
+    },
+    {
+      "title": "Follow-up post",
+      "url": "https://x.com/lifeof_jer/status/2048239829914423543",
+      "publisher": "Jer Crane (X)",
+      "date": "2026-04-26",
+      "kind": "primary"
+    },
+    {
+      "title": "Your AI wants to nuke your database. Guardrails fix that.",
+      "url": "https://blog.railway.com/p/your-ai-wants-to-nuke-your-database",
+      "publisher": "Railway blog",
+      "date": "2026-04-29",
+      "kind": "vendor"
+    },
+    {
+      "title": "Cursor-Opus agent snuffs out startup’s production database",
+      "url": "https://www.theregister.com/2026/04/27/cursoropus_agent_snuffs_out_pocketos/",
+      "publisher": "The Register",
+      "date": "2026-04-27",
+      "kind": "coverage"
+    },
+    {
+      "title": "AI Agent Deletes Startup’s Database in 9 Seconds, Founder Says",
+      "url": "https://decrypt.co/365897/ai-agent-deletes-startup-database-9-seconds-founder-says",
+      "publisher": "Decrypt",
+      "date": "2026-04-28",
+      "kind": "coverage"
+    }
+  ]
+}
