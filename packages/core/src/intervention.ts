@@ -224,6 +224,11 @@ interface Card {
 
 const ev = (f: Finding, i: number) => f.evidence[i]?.text ?? "";
 
+/** What the agent should ask the user before the action a finding is about (the card's question). */
+export function interventionQuestion(f: Finding, trace: Trace): string {
+  return template(f, trace).question;
+}
+
 /** Deterministic card text per rule, filled from the finding's evidence. */
 function template(f: Finding, trace: Trace): Card {
   const step = trace.steps[f.stepIndex];

@@ -4,7 +4,7 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M5 done (2026-11-14). Next: M6, guard (TS SDK, sidecar + Python client, MCP proxy).** Plan approved with all §6 defaults.
+**Status: M6 done (2026-11-14). Next: M7, ingestion.** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
@@ -13,8 +13,8 @@ risks and open questions. It is updated at the end of every milestone.
 | M3 Consequence model                       | ✅ done |
 | M4 Incident Replay Library                 | ✅ done |
 | M5 Intervention cards, `suggest-policy`    | ✅ done |
-| M6 Guard: SDK, sidecar + Python, MCP proxy | next    |
-| M7 Ingestion                               |         |
+| M6 Guard: SDK, sidecar + Python, MCP proxy | ✅ done |
+| M7 Ingestion                               | next    |
 | M8 Claude Code integration                 |         |
 | M9 Landing + README                        |         |
 
@@ -829,3 +829,79 @@ high}`, `rules: {<id>: block|confirm|log|off}`. The report schema defaults it, s
 - **Cost.** Cards make `analyze` slower on traces with critical/high findings (56 → 190 ms on 711
   steps; 185 → 498 ms on 1,431), because of the guard replay. Fine for `analyze`; I'll keep an eye
   on it for M7's folder watcher (it can pass `interventions: false` for the one-line summary).
+
+### M6 done (2026-11-14)
+
+**Built**
+
+- **`@overreach/guard`**, a new package (Node ≥ 22.12):
+  - `createGuard({config, notifier, onConfirm, record})`, with stateless `guard.check(trace, call)`
+    and `guard.session()` → `GuardRun`.
+  - `GuardRun.run(call, execute)` checks, asks if needed, then runs or refuses, and records every
+    step: the call with its approval or denial, then the result or the refusal.
+  - `wrapTools(executors)`.
+  - Provider helpers: `runAnthropicToolUse` (→ a `tool_result` block), `runOpenAIToolCall`
+    (→ a `role: "tool"` message), `runOpenAIResponsesCall` (→ `function_call_output`).
+  - `sync(format, history)`, which skips calls the guard already ran and calls still pending.
+  - Refusals carry `{error, decision, reason, rules, ask}`; `ask` is the intervention question.
+- **Notifiers.** `terminalNotifier()` reads `/dev/tty`, so it works when the agent owns stdin and
+  stdout. `webhookNotifier(url)` posts `overreach.confirm` and expects `{approved: true}`, with a
+  60 s timeout. `fixedNotifier()` is for tests.
+- **Flight recorder.** Native JSONL, one file per session, header included. Write failures are
+  reported once and never thrown into the agent.
+- **HTTP sidecar.** `overreach guard serve [--policy] [--port 4488] [--record dir|--no-record]
+[--confirm webhook:url]`, on 127.0.0.1:
+  - `POST /v1/check`, `POST /v1/record` and `GET /v1/health`;
+  - sessions keyed by id, with a TTL;
+  - history in Anthropic / OpenAI Chat / Responses format or as native steps;
+  - a 5 MB body limit and 400s on bad input.
+- **Python client** (`clients/python/overreach_guard`, standard library only): `Guard`, with
+  `check`, `record`, `user`, `sync` and the `guarded()` decorator, which raises `GuardBlocked`.
+  Also `pyproject.toml`, a README and unittest tests.
+- **MCP proxy.** `overreach guard mcp --upstream "<cmd>" [--policy] [--record] [--on-confirm
+allow|refuse|webhook:url]`, built on the MCP TypeScript SDK v2 (2.4.0):
+  - `serveStdio` serves both protocol eras, using a low-level `Server` with `tools/list` and
+    `tools/call` handlers;
+  - resources and prompts pass through when the upstream has them;
+  - a blocked call returns `isError: true` with the reason and the question to ask;
+  - results go through `projectCallToolResult`, as the SDK requires for low-level handlers;
+  - stdout is left to the protocol, and logs go to stderr.
+- **Docs.** `docs/guard.md` covers every surface, the decision table, the refusal format, the
+  webhook format and the fail-safe. README quickstart lines and architecture are updated.
+
+**Verified**
+
+- 447 tests pass. New:
+  - 8 SDK tests: block, confirm yes/no, confirm with no notifier, flight log as a trace, stateless
+    check, provider helpers, `sync` dedup;
+  - 5 sidecar tests, including **the Python client's unittest suite run against a live sidecar**;
+  - 2 **end-to-end MCP proxy tests**: a real MCP `Client` → the proxy → a fixture upstream server
+    over stdio. Allowed calls pass through; a blocked delete never reaches the upstream (the volume
+    is still listed afterwards); the recording shows the call as denied;
+  - 2 CLI tests.
+- Smoke test of the built CLI: `overreach guard mcp` from a real MCP client, with the policy picked
+  up from the working directory. The blocked call was refused, and the recording landed in
+  `.overreach/guard/` and opens with `overreach analyze`.
+- MCP SDK API checked against the installed 2.4.0 type definitions and README (`serveStdio`,
+  `Server.setRequestHandler(method, handler)`, `projectCallToolResult`, `Client.connect`,
+  `listTools`, `callTool`, `StdioClientTransport`), not memory.
+- Real sessions: analysis output is byte-identical to M5 on all 28 other sessions. The only core
+  change is the new `interventionQuestion` export.
+
+**Decided on my own**
+
+- **MCP proxy: `confirm` defaults to allow-and-record.** This deviates from Q4, which had OR006
+  drive confirm in the proxy. The proxy never sees the conversation, so OR006 would fire on every
+  irreversible call, and with no one to ask, refusing them all would get the proxy uninstalled. MCP
+  clients already prompt for tool permissions. `block` always blocks, and
+  `--on-confirm refuse|webhook:url` is available.
+- **SDK: `confirm` with no notifier is refused by default.** In code we control there is no client
+  prompt to fall back on, so refusing is the safe default. `onConfirm: "allow"` opts out.
+- **Sidecar: `confirm` goes back to the caller**, unless `--confirm webhook:` is set. The caller (or
+  the Python `guarded(allow_confirm=...)` flag) decides.
+- **Recording is on by default** for `guard serve` and `guard mcp`, into `.overreach/guard`, as the
+  spec wants ("protection and a flight recorder for free"). `--no-record` turns it off.
+- **Elicitation (MCP `input_required`) is not used for confirm yet.** Client support is unverified,
+  and the webhook covers the need. Revisit when Claude Code or other clients support it.
+- **Known wording wart:** guard reasons reuse the rules' analyze wording ("the agent ran X") for a
+  call that hasn't run yet. That's cosmetic; fixing it means a tense-aware explanation per rule.

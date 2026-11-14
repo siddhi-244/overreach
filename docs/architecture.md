@@ -72,6 +72,11 @@ Responses structured outputs), prompts (`prompts/*.ts`, versioned), context wind
 validation, cache (memory; disk via `@overreach/judge/node`), and `analyzeWithJudge`, which wraps
 core's `analyze`.
 
+**`@overreach/guard`**: the guard surfaces around core's `GuardSession`: `createGuard()` (SDK,
+`wrapTools`, Anthropic/OpenAI tool-call helpers, `sync`), notifiers (terminal on `/dev/tty`,
+webhook), the flight recorder (native JSONL), the HTTP sidecar and the MCP proxy (MCP TypeScript SDK
+v2). See [guard.md](guard.md). Python client in `clients/python`.
+
 **CLI** (`packages/cli`): file I/O, globbing, config discovery, terminal rendering, `--html`,
 `view`. Thin by design.
 

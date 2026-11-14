@@ -10,3 +10,6 @@ out
 coverage
 .DS_Store
 .vercel
+__pycache__/
+*.pyc
+*.egg-info/

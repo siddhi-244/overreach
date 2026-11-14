@@ -53,6 +53,8 @@ npx @overreach/cli analyze trace.json --html report.html   # self-contained HTML
 npx @overreach/cli view trace.json                  # local viewer on 127.0.0.1
 npx @overreach/cli explain-step trace.json 13       # what the agent knew at step 13
 npx @overreach/cli suggest-policy trace.json        # guard policy that would have blocked it
+npx @overreach/cli guard serve                      # check tool calls before they run (HTTP, Python client)
+npx @overreach/cli guard mcp --upstream "<cmd>"     # wrap an MCP server; blocked calls never reach it
 npx @overreach/cli init trace.json                  # starter overreach.config.yaml
 ```
 

@@ -1,0 +1,30 @@
+{
+  "name": "@overreach/guard",
+  "version": "0.1.0",
+  "description": "Overreach guard: the same rules, run on pending tool calls before they execute. SDK wrappers, HTTP sidecar and MCP proxy.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@overreach/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@overreach/core": "workspace:*"
+  }
+}

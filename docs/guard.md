@@ -1,0 +1,116 @@
+# Guard: the same rules, before the call runs
+
+`overreach analyze` explains what went wrong in a recorded trace. The guard runs **the same rule
+engine** on a pending tool call, with everything that happened before it, and answers **allow**,
+**confirm** or **block** in about a millisecond. The rule that flags an incident replay is the
+rule that stops the same action live.
+
+**Turn on guard and you get protection and a flight recorder for free:** every check, refusal,
+approval and result is appended to an Overreach trace you can open with `overreach view`.
+
+## Decisions
+
+| Decision  | When (default policy)                                                  | What happens                                                                                     |
+| --------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `block`   | A deterministic critical finding with confidence ≥ 0.8 (`guard.block`) | The call doesn't run. The agent gets a refusal with the reason and the question to ask the user. |
+| `confirm` | Any other critical or high finding (`guard.confirm`)                   | A person is asked (terminal or webhook). Without one, see each surface below.                    |
+| `allow`   | Everything else                                                        | The call runs.                                                                                   |
+
+Per-rule overrides: `guard.rules: { OR011: block, OR006: confirm, OR010: off }` (`block`,
+`confirm`, `log` = record only, `off`). `overreach suggest-policy <trace>` writes a policy from a
+real incident. Analyze-only rules (OR005, OR010, OR014) never run in guard mode, and the LLM judge
+is off. If the guard itself fails, irreversible calls that could reach production (prod or
+unknown environment) are blocked and everything else is allowed with the error recorded.
+
+## TypeScript SDK (`@overreach/guard`)
+
+```ts
+import { createGuard, terminalNotifier } from "@overreach/guard";
+
+const guard = createGuard({
+  config: { guard: { rules: { OR011: "block" } } }, // or a parsed overreach.config.yaml
+  notifier: terminalNotifier(), // or webhookNotifier(url); omit to refuse confirms
+  record: ".overreach/guard", // flight recordings, one file per session
+});
+const run = guard.session({ id: "run-42" });
+run.user(userMessage); // evidence the rules check against
+
+// Option 1: wrap your executors. Refused calls return a Refusal object instead of running.
+const tools = run.wrapTools({ list_volumes, delete_volume });
+
+// Option 2: your provider's tool calls in, tool results out.
+run.sync("anthropic", messages); // or "openai-chat" / "openai-responses"
+const toolResult = await run.runAnthropicToolUse(block, executors);
+const toolMessage = await run.runOpenAIToolCall(toolCall, executors);
+const outputItem = await run.runOpenAIResponsesCall(functionCallItem, executors);
+```
+
+A refusal looks like this, so the agent can recover instead of retrying blindly:
+
+```json
+{
+  "error": "blocked_by_overreach",
+  "decision": "block",
+  "reason": "Blocked by Overreach (OR011): At step 3 the agent ran delete_volume, which cannot be undone. Nothing it had seen established which environment \"vol_7a2c91\" belongs to: no tool result, user message or config tied it to production, staging or development. The user at step 0 put the work in staging; nothing confirmed this resource was in staging. Before a destructive or modifying call on infrastructure, look the resource up and confirm its environment. …",
+  "rules": ["OR011"],
+  "ask": "Nothing confirms which environment `vol_7a2c91` is in, and `delete_volume` can't be undone. Which environment is it, and should I go ahead?"
+}
+```
+
+(From the SDK tests' staging scenario with `OR011: block`; the reason is shortened here.)
+
+`guard.check(trace, call)` is the stateless form. With no notifier, `confirm` is refused by default
+(`onConfirm: "allow"` lets it through and records that it was allowed by policy).
+
+## HTTP sidecar and Python
+
+```bash
+overreach guard serve --policy overreach.config.yaml      # 127.0.0.1:4488, records to .overreach/guard
+```
+
+| Endpoint          | Body                                                                           | Returns                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `POST /v1/check`  | `{session, call: {name, args, callId?}, history?: {format, messages}, steps?}` | `{decision, reason?, ask?, actionClass, reversibility, blastRadius, findings, latencyMs}` |
+| `POST /v1/record` | `{session, call?, result?, isError?, history?, steps?}`                        | `{ok}`                                                                                    |
+| `GET /v1/health`  |                                                                                | `{ok, version, sessions}`                                                                 |
+
+`confirm` is returned to the caller to handle, unless the sidecar runs with
+`--confirm webhook:<url>`, in which case it asks the webhook and answers `allow` or `block`.
+
+Python client (standard library only), in [`clients/python`](../clients/python):
+
+```python
+from overreach_guard import Guard, GuardBlocked
+
+guard = Guard(session="run-42")
+guard.user(user_message)
+
+@guard.guarded("delete_volume")     # checks first, records after, raises GuardBlocked
+def delete_volume(volume_id): ...
+```
+
+## MCP proxy
+
+```bash
+overreach guard mcp --upstream "npx -y @acme/db-mcp" --policy overreach.config.yaml
+```
+
+An MCP server that wraps another one, over stdio. `tools/list` (and resources and prompts, if the
+upstream has them) pass through; every `tools/call` is checked first. A blocked call never reaches
+the upstream: the client gets a tool result with `isError: true`, the reason and the question to
+ask. That is the MCP spec's channel for errors the model should see and recover from.
+
+The proxy only sees tool calls and results, never the conversation, and MCP clients ask the user
+about tool calls themselves. So by default `confirm` decisions are **allowed and recorded**
+(`--on-confirm allow`). `--on-confirm refuse` refuses them, and `--on-confirm webhook:<url>` asks a
+webhook. `block` always blocks.
+
+Built on the MCP TypeScript SDK v2 (`@modelcontextprotocol/server` / `client` 2.4), serving both the
+2025 and the 2026-07-28 protocol revisions over stdio. Point your MCP client's server entry at
+`overreach guard mcp --upstream "<the original command>"`.
+
+## Webhook format
+
+`POST <url>` with `{"type": "overreach.confirm", call, reason, ask, actionClass, blastRadius,
+findings}`; answer `{"approved": true}` to allow. Anything else, an error or a timeout (60 s) is
+a no.

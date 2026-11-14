@@ -1,0 +1,19 @@
+export {
+  createGuard,
+  GuardRun,
+  type Guard,
+  type GuardOptions,
+  type GuardedOutcome,
+  type OnConfirm,
+  type Refusal,
+} from "./guard.js";
+export { createFlightRecorder, type FlightRecorder } from "./recorder.js";
+export {
+  fixedNotifier,
+  terminalNotifier,
+  webhookNotifier,
+  type ConfirmRequest,
+  type Notifier,
+} from "./notifier.js";
+export { startSidecar, type Sidecar, type SidecarOptions } from "./sidecar.js";
+export { startMcpProxy, type McpProxyOptions } from "./mcp-proxy.js";

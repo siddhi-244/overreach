@@ -1,0 +1,11 @@
+[project]
+name = "overreach-guard"
+version = "0.1.0"
+description = "Client for the Overreach guard sidecar: check AI agent tool calls before they run."
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"

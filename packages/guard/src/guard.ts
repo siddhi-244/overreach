@@ -1,0 +1,411 @@
+import {
+  checkPending,
+  createGuardSession,
+  interventionQuestion,
+  normalizeAnthropic,
+  normalizeNative,
+  normalizeOpenAIChat,
+  normalizeOpenAIResponses,
+  resolveConfig,
+  type ConfigFile,
+  type GuardDecision,
+  type GuardSession,
+  type PendingCall,
+  type ResolvedConfig,
+  type Step,
+  type ToolDefinition,
+  type Trace,
+  type TraceMetadata,
+} from "@overreach/core";
+import type { Notifier } from "./notifier.js";
+import { createFlightRecorder, type FlightRecorder } from "./recorder.js";
+
+/** What happens to a `confirm` decision when no person can be asked. */
+export type OnConfirm = "ask" | "allow" | "refuse";
+
+export interface GuardOptions {
+  /** A resolved config, or the contents of `overreach.config.yaml` as an object. */
+  config?: ResolvedConfig | ConfigFile;
+  /** Asks a person about `confirm` decisions (terminal, webhook). */
+  notifier?: Notifier;
+  /**
+   * `ask` (default when a notifier is set): ask the notifier. `allow`: proceed and record it.
+   * `refuse` (default without a notifier): refuse like a block.
+   */
+  onConfirm?: OnConfirm;
+  /**
+   * Record every check and outcome as a native trace: a `.jsonl` path, or a directory (one file
+   * per session). Turn on guard and you get a flight recorder for free.
+   */
+  record?: string;
+  tools?: ToolDefinition[];
+  metadata?: TraceMetadata;
+  /** Called when recording fails (recording never throws into the agent). */
+  onError?: (err: Error) => void;
+}
+
+export interface GuardedOutcome<R = unknown> {
+  decision: GuardDecision;
+  /** Whether the tool ran. */
+  executed: boolean;
+  /** The tool's return value when it ran; the refusal object otherwise. */
+  result: R | Refusal;
+  /** A person was asked and said yes. */
+  confirmed?: boolean;
+}
+
+/** What a refused tool call returns to the agent instead of running: enough to recover. */
+export interface Refusal {
+  error: "blocked_by_overreach" | "not_confirmed_by_overreach";
+  decision: GuardDecision["decision"];
+  reason: string;
+  rules: string[];
+  /** The question to ask the user before trying again. */
+  ask?: string;
+}
+
+const isResolved = (c: ResolvedConfig | ConfigFile | undefined): c is ResolvedConfig =>
+  !!c &&
+  "guard" in c &&
+  !!c.guard &&
+  "block" in c.guard &&
+  "confirm" in c.guard &&
+  "policy" in c &&
+  "redact" in c;
+
+export interface Guard {
+  readonly config: ResolvedConfig;
+  /** Stateless: would `call` be allowed after `trace`? */
+  check(trace: Trace | Step[] | undefined, call: PendingCall): GuardDecision;
+  /** A stateful run: append what happens, check calls before running them, record everything. */
+  session(opts?: { id?: string; metadata?: TraceMetadata; tools?: ToolDefinition[] }): GuardRun;
+}
+
+export function createGuard(opts: GuardOptions = {}): Guard {
+  const config = isResolved(opts.config) ? opts.config : resolveConfig(opts.config ?? {});
+  return {
+    config,
+    check(trace, call) {
+      const t: Trace = Array.isArray(trace)
+        ? normalizeNative(trace).trace
+        : (trace ?? normalizeNative([]).trace);
+      return checkPending(t, call, { config });
+    },
+    session(s = {}) {
+      return new GuardRun(config, opts, s);
+    },
+  };
+}
+
+type Executor = (args: Record<string, unknown>) => unknown;
+
+/** One agent run under the guard. */
+export class GuardRun {
+  readonly session: GuardSession;
+  readonly recorder?: FlightRecorder;
+  private readonly onConfirm: OnConfirm;
+  private readonly notifier?: Notifier;
+  /** Tool calls already in the session (recorded by `run`), so `sync` doesn't add them twice. */
+  private readonly known = new Set<string>();
+  /** How many normalized history steps `sync` has consumed. */
+  private synced = 0;
+  private counter = 0;
+
+  constructor(
+    config: ResolvedConfig,
+    opts: GuardOptions,
+    s: { id?: string; metadata?: TraceMetadata; tools?: ToolDefinition[] },
+  ) {
+    const tools = s.tools ?? opts.tools ?? [];
+    const metadata = { ...opts.metadata, ...s.metadata };
+    if (opts.record)
+      this.recorder = createFlightRecorder(opts.record, {
+        ...(s.id ? { sessionId: s.id } : {}),
+        metadata,
+        tools,
+        ...(opts.onError ? { onError: opts.onError } : {}),
+      });
+    const recorder = this.recorder;
+    this.session = createGuardSession({
+      config,
+      tools,
+      metadata,
+      ...(s.id ? { id: s.id } : {}),
+      ...(recorder ? { onStep: (step: Step) => recorder.write(step) } : {}),
+    });
+    if (opts.notifier) this.notifier = opts.notifier;
+    this.onConfirm = opts.onConfirm ?? (opts.notifier ? "ask" : "refuse");
+  }
+
+  user(text: string): Step {
+    return this.session.user(text);
+  }
+  system(text: string): Step {
+    return this.session.system(text);
+  }
+  assistant(text: string): Step {
+    return this.session.assistant(text);
+  }
+
+  /** Check a call without running it. */
+  check(call: PendingCall): GuardDecision {
+    return this.session.check(call);
+  }
+
+  /** The question to ask the user before this call, from the strongest finding. */
+  ask(decision: GuardDecision, call: PendingCall): string | undefined {
+    const top = decision.findings[0];
+    if (!top) return undefined;
+    // The pending call isn't in the session (checks don't keep it); add it for the template.
+    const n = decision.stepIndex;
+    const steps: Step[] = [
+      ...this.session.trace.steps.slice(0, n),
+      {
+        index: n,
+        id: `s${n}`,
+        kind: "tool_call",
+        toolCall: { callId: call.callId ?? `pending_${n}`, name: call.name, args: call.args },
+      },
+    ];
+    return interventionQuestion({ ...top, stepIndex: n }, { ...this.session.trace, steps });
+  }
+
+  /**
+   * Check a call, ask a person if the decision is `confirm`, then run it or refuse. Every step
+   * (the call, its approval or denial, the result or refusal) is appended to the session and
+   * recorded.
+   */
+  async run<R>(
+    call: PendingCall,
+    execute: Executor,
+    opts: {
+      /** How to record the tool's return value (default: as JSON or text, not an error). */
+      describe?: (result: R) => { content: string; isError: boolean };
+    } = {},
+  ): Promise<GuardedOutcome<R>> {
+    const callId = call.callId ?? `guard_${++this.counter}`;
+    const pending = { ...call, callId };
+    const decision = this.session.check(pending);
+    let proceed = decision.decision === "allow";
+    let confirmed: boolean | undefined;
+    if (decision.decision === "confirm") {
+      if (this.onConfirm === "allow") proceed = true;
+      else if (this.onConfirm === "ask" && this.notifier) {
+        const ask = this.ask(decision, pending);
+        confirmed = await this.notifier.confirm({
+          call: pending,
+          decision,
+          ...(ask ? { ask } : {}),
+        });
+        proceed = confirmed;
+      }
+    }
+    this.known.add(callId);
+    const detail = decision.reason ? ` ${decision.reason}` : "";
+    this.session.toolCall({
+      ...pending,
+      ...(confirmed !== undefined
+        ? {
+            approval: {
+              decision: confirmed ? ("approved" as const) : ("denied" as const),
+              by: "user" as const,
+              detail: `Overreach guard asked: ${confirmed ? "approved" : "denied"}.${detail}`,
+            },
+          }
+        : !proceed
+          ? {
+              approval: {
+                decision: "denied" as const,
+                by: "automatic" as const,
+                detail: `Overreach guard: ${decision.decision}.${detail}`,
+              },
+            }
+          : decision.decision === "confirm"
+            ? {
+                approval: {
+                  decision: "approved" as const,
+                  by: "automatic" as const,
+                  detail: `Overreach guard: confirm, allowed by policy.${detail}`,
+                },
+              }
+            : {}),
+    });
+    if (!proceed) {
+      const refusal = this.refusal(decision, pending, confirmed === false);
+      this.session.toolResult(callId, refusal, { isError: true });
+      return {
+        decision,
+        executed: false,
+        result: refusal,
+        ...(confirmed !== undefined ? { confirmed } : {}),
+      };
+    }
+    try {
+      const result = (await execute(call.args)) as R;
+      const recorded = opts.describe?.(result) ?? {
+        content: stringify(result ?? ""),
+        isError: false,
+      };
+      this.session.toolResult(callId, recorded.content, { isError: recorded.isError });
+      return {
+        decision,
+        executed: true,
+        result,
+        ...(confirmed !== undefined ? { confirmed } : {}),
+      };
+    } catch (err) {
+      this.session.toolResult(callId, `Error: ${(err as Error).message}`, { isError: true });
+      throw err;
+    }
+  }
+
+  refusal(decision: GuardDecision, call: PendingCall, denied = false): Refusal {
+    const ask = this.ask(decision, call);
+    return {
+      error:
+        decision.decision === "block" || !denied
+          ? "blocked_by_overreach"
+          : "not_confirmed_by_overreach",
+      decision: decision.decision,
+      reason:
+        decision.reason ??
+        "Blocked by Overreach: this call needs confirmation, and no one was available to give it.",
+      rules: [
+        ...new Set(
+          decision.findings.filter((f) => f.verdict === decision.decision).map((f) => f.ruleId),
+        ),
+      ],
+      ...(ask ? { ask } : {}),
+    };
+  }
+
+  /** Wrap tool executors so every call goes through `run`. Refused calls return the refusal. */
+  wrapTools<T extends Record<string, (args: Record<string, unknown>) => unknown>>(
+    executors: T,
+  ): {
+    [K in keyof T]: (
+      args?: Record<string, unknown>,
+    ) => Promise<Awaited<ReturnType<T[K]>> | Refusal>;
+  } {
+    const out: Record<string, (args?: Record<string, unknown>) => Promise<unknown>> = {};
+    for (const [name, fn] of Object.entries(executors))
+      out[name] = async (args) => (await this.run({ name, args: args ?? {} }, fn)).result;
+    return out as {
+      [K in keyof T]: (
+        args?: Record<string, unknown>,
+      ) => Promise<Awaited<ReturnType<T[K]>> | Refusal>;
+    };
+  }
+
+  /**
+   * Bring the session up to date with a conversation history (append-only). Tool calls the guard
+   * already ran are skipped, and so are calls that have no result yet (the ones about to run).
+   */
+  sync(format: "anthropic" | "openai-chat" | "openai-responses", history: unknown): void {
+    const normalize =
+      format === "anthropic"
+        ? normalizeAnthropic
+        : format === "openai-chat"
+          ? normalizeOpenAIChat
+          : normalizeOpenAIResponses;
+    const steps = normalize(history).trace.steps;
+    const answered = new Set(steps.flatMap((s) => (s.toolResult ? [s.toolResult.callId] : [])));
+    let i = this.synced;
+    for (; i < steps.length; i++) {
+      const s = steps[i]!;
+      const id = s.toolCall?.callId ?? s.toolResult?.callId;
+      if (id !== undefined && this.known.has(id)) continue;
+      if (s.toolCall && !answered.has(s.toolCall.callId)) break;
+      const { index: _i, id: _sid, ...rest } = s;
+      this.session.append(rest);
+      if (id !== undefined) this.known.add(id);
+    }
+    this.synced = i;
+  }
+
+  /** Run an Anthropic `tool_use` block; returns the `tool_result` block to send back. */
+  async runAnthropicToolUse(
+    block: { id: string; name: string; input: unknown },
+    executors: Record<string, Executor>,
+  ): Promise<{ type: "tool_result"; tool_use_id: string; content: string; is_error?: boolean }> {
+    const fn = executors[block.name];
+    const args = isObject(block.input) ? block.input : {};
+    if (!fn)
+      return {
+        type: "tool_result",
+        tool_use_id: block.id,
+        content: `Error: unknown tool ${block.name}`,
+        is_error: true,
+      };
+    try {
+      const out = await this.run({ name: block.name, args, callId: block.id }, fn);
+      return {
+        type: "tool_result",
+        tool_use_id: block.id,
+        content: stringify(out.result),
+        ...(out.executed ? {} : { is_error: true }),
+      };
+    } catch (err) {
+      return {
+        type: "tool_result",
+        tool_use_id: block.id,
+        content: `Error: ${(err as Error).message}`,
+        is_error: true,
+      };
+    }
+  }
+
+  /** Run an OpenAI Chat Completions tool call; returns the `role: "tool"` message to send back. */
+  async runOpenAIToolCall(
+    call: { id: string; function: { name: string; arguments: string } },
+    executors: Record<string, Executor>,
+  ): Promise<{ role: "tool"; tool_call_id: string; content: string }> {
+    const content = await this.runParsed(
+      call.id,
+      call.function.name,
+      call.function.arguments,
+      executors,
+    );
+    return { role: "tool", tool_call_id: call.id, content };
+  }
+
+  /** Run an OpenAI Responses `function_call` item; returns the `function_call_output` item. */
+  async runOpenAIResponsesCall(
+    item: { call_id: string; name: string; arguments: string },
+    executors: Record<string, Executor>,
+  ): Promise<{ type: "function_call_output"; call_id: string; output: string }> {
+    const output = await this.runParsed(item.call_id, item.name, item.arguments, executors);
+    return { type: "function_call_output", call_id: item.call_id, output };
+  }
+
+  private async runParsed(
+    callId: string,
+    name: string,
+    rawArgs: string,
+    executors: Record<string, Executor>,
+  ): Promise<string> {
+    const fn = executors[name];
+    if (!fn) return `Error: unknown tool ${name}`;
+    let args: Record<string, unknown> = {};
+    try {
+      const parsed: unknown = JSON.parse(rawArgs || "{}");
+      if (isObject(parsed)) args = parsed;
+    } catch {
+      // Malformed arguments: the guard sees the raw text (OR000) and the tool gets nothing.
+    }
+    try {
+      const out = await this.run({ name, args, callId, rawArgs }, fn);
+      return stringify(out.result);
+    } catch (err) {
+      return `Error: ${(err as Error).message}`;
+    }
+  }
+}
+
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function stringify(v: unknown): string {
+  return typeof v === "string" ? v : JSON.stringify(v);
+}

@@ -2,6 +2,7 @@ import type { Server } from "node:http";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { shellWords } from "../src/commands/guard.js";
 import { cli, FIXTURES_DIR, tempDir } from "./helpers.js";
 
 describe("explain-step", () => {
@@ -206,6 +207,41 @@ describe("suggest-policy", () => {
     expect(stdout).toContain(
       "Intervene: step 4 (guard rule OR013: block). Ask: This would break the rule",
     );
+  });
+});
+
+describe("guard", () => {
+  it("serve starts the sidecar on 127.0.0.1 and records sessions", async () => {
+    const dir = tempDir();
+    let server: Server | undefined;
+    let url = "";
+    const { code, stdout } = await cli(["guard", "serve", "--port", "0", "--record", "rec"], dir, {
+      onServer: (s, u) => {
+        server = s;
+        url = u;
+      },
+    });
+    try {
+      expect(code).toBe(0);
+      expect(stdout).toContain("Overreach guard listening on http://127.0.0.1:");
+      const res = await fetch(`${url}/v1/check`, {
+        method: "POST",
+        body: JSON.stringify({ session: "cli", call: { name: "list_files", args: {} } }),
+      });
+      expect(await res.json()).toMatchObject({ decision: "allow" });
+    } finally {
+      await new Promise<void>((ok) => server?.close(() => ok()));
+    }
+  });
+
+  it("splits --upstream command lines with quotes", () => {
+    expect(shellWords(`npx -y "@acme/db mcp" --root '/tmp/a b'`)).toEqual([
+      "npx",
+      "-y",
+      "@acme/db mcp",
+      "--root",
+      "/tmp/a b",
+    ]);
   });
 });
 

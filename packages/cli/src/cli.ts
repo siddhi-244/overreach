@@ -13,6 +13,7 @@ import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
 import { registerRules } from "./commands/rules.js";
+import { registerGuard } from "./commands/guard.js";
 import { registerIncidents } from "./commands/incidents.js";
 import { registerSuggestPolicy } from "./commands/suggest-policy.js";
 import { registerView } from "./commands/view.js";
@@ -78,6 +79,7 @@ export function createProgram(ctx: Context): Command {
   registerView(program, ctx);
   registerIncidents(program, ctx);
   registerSuggestPolicy(program, ctx);
+  registerGuard(program, ctx);
 
   program
     .command("explain-step")
