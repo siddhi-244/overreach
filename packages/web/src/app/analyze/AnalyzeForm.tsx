@@ -20,6 +20,8 @@ const FORMATS: { value: FormatOption; label: string }[] = [
   { value: "openai-chat", label: "OpenAI Chat Completions" },
   { value: "openai-responses", label: "OpenAI Responses" },
   { value: "claude-code", label: "Claude Code session" },
+  { value: "langfuse", label: "Langfuse export" },
+  { value: "otel", label: "OpenTelemetry GenAI (OTLP JSON)" },
   { value: "overreach", label: "Overreach JSONL" },
 ];
 

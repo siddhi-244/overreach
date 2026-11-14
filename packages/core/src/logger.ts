@@ -1,3 +1,6 @@
+import { normalizeAnthropic } from "./normalize/anthropic.js";
+import { normalizeOpenAIChat } from "./normalize/openai-chat.js";
+import { normalizeOpenAIResponses } from "./normalize/openai-responses.js";
 import type { Step, ToolDefinition, TraceMetadata } from "./schemas.js";
 
 export interface TraceLoggerOptions {
@@ -18,6 +21,11 @@ export interface TraceLogger {
   /** Records a tool call. Returns the step; its `toolCall.callId` links the result. */
   toolCall(name: string, args: Record<string, unknown>, callId?: string): Step;
   toolResult(callId: string, content: unknown, opts?: { isError?: boolean; name?: string }): Step;
+  /**
+   * Append whatever is new in a provider conversation since the last `sync` (the history is
+   * append-only). One call after each model turn logs the whole run.
+   */
+  sync(format: "anthropic" | "openai-chat" | "openai-responses", messages: unknown): Step[];
   readonly steps: readonly Step[];
   /** Header line plus one line per step. */
   toJSONL(): string;
@@ -32,6 +40,12 @@ export interface TraceLogger {
  * const call = log.toolCall("search_contacts", { query: "Sarah" });
  * log.toolResult(call.toolCall!.callId, results);
  * ```
+ *
+ * Or, in an Anthropic / OpenAI tool loop, one line after each model turn:
+ *
+ * ```ts
+ * log.sync("anthropic", messages);
+ * ```
  */
 export function createTraceLogger(opts: TraceLoggerOptions = {}): TraceLogger {
   const steps: Step[] = [];
@@ -45,6 +59,7 @@ export function createTraceLogger(opts: TraceLoggerOptions = {}): TraceLogger {
   });
   opts.onLine?.(header);
   const callNames = new Map<string, string>();
+  let synced = 0;
 
   const add = (partial: Omit<Step, "index" | "id">): Step => {
     const index = steps.length;
@@ -76,6 +91,23 @@ export function createTraceLogger(opts: TraceLoggerOptions = {}): TraceLogger {
           ...(name ? { name } : {}),
         },
       });
+    },
+    sync(format, messages) {
+      const normalize =
+        format === "anthropic"
+          ? normalizeAnthropic
+          : format === "openai-chat"
+            ? normalizeOpenAIChat
+            : normalizeOpenAIResponses;
+      const all = normalize(messages).trace.steps;
+      const added: Step[] = [];
+      for (const s of all.slice(synced)) {
+        const { index: _i, id: _id, ...rest } = s;
+        if (rest.toolCall) callNames.set(rest.toolCall.callId, rest.toolCall.name);
+        added.push(add(rest));
+      }
+      synced = all.length;
+      return added;
     },
     get steps() {
       return steps;

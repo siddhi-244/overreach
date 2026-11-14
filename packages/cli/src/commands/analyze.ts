@@ -21,6 +21,7 @@ import type { Command } from "commander";
 import { Option } from "commander";
 import type { Context } from "../cli.js";
 import { formatOption } from "../cli.js";
+import { findClaudeSession } from "../claude-code.js";
 import { CliError, expandInputs, loadConfig, readTrace } from "../io.js";
 import { renderReport, severitySummary } from "../render/report.js";
 import { reportHtml } from "../viewer.js";
@@ -37,13 +38,19 @@ export interface AnalyzeOpts {
   judge?: ProviderName | false;
   judgeModel?: string;
   maxJudgeCalls?: string;
+  /** `latest`, a session id, or true (= latest). */
+  claudeCode?: string | true;
 }
 
 export function registerAnalyze(program: Command, ctx: Context): void {
   program
     .command("analyze")
     .description("analyze one or more agent traces (globs allowed)")
-    .argument("<trace...>", "trace files")
+    .argument("[trace...]", "trace files (or use --claude-code)")
+    .option(
+      "--claude-code [session]",
+      "analyze a Claude Code session: latest (default) or a session id",
+    )
     .addOption(formatOption())
     .option(
       "--config <path>",
@@ -127,6 +134,9 @@ export async function runAnalyze(
 ): Promise<Report[]> {
   const { io } = ctx;
   const files = await expandInputs(inputs, io.cwd);
+  if (opts.claudeCode) files.push(claudeCodeInput(opts.claudeCode, ctx));
+  if (files.length === 0)
+    throw new CliError("Give a trace file, or --claude-code to analyze a Claude Code session.");
   const { config } = loadConfig(opts.config, io.cwd);
   const judge = resolveJudge(opts, config, ctx);
   const cache = new DiskCache(join(io.cwd, ".overreach", "cache"));
@@ -148,6 +158,17 @@ export async function runAnalyze(
     reports.push(opts.redact || config.redact ? redactReport(report) : report);
   }
   return reports;
+}
+
+/** Resolve `--claude-code [session]` to a transcript path, noting fallbacks on stderr. */
+export function claudeCodeInput(spec: string | true, ctx: Context): string {
+  const { session, note } = findClaudeSession(
+    spec === true ? "latest" : spec,
+    ctx.io.cwd,
+    ctx.io.env ?? process.env,
+  );
+  if (note) ctx.io.stderr(ctx.c.dim(`${note}\n`));
+  return session.path;
 }
 
 export function emit(reports: Report[], opts: AnalyzeOpts, ctx: Context): void {

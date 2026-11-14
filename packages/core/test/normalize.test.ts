@@ -6,6 +6,7 @@ import {
   looksLikeError,
   normalizeAnthropic,
   normalizeClaudeCode,
+  normalizeLangfuse,
   normalizeNative,
   normalizeOpenAIChat,
   normalizeOpenAIResponses,
@@ -248,6 +249,25 @@ describe("native normalizer and logger", () => {
     expect(trace.steps).toHaveLength(9);
   });
 
+  it("logger.sync appends only what's new in a provider conversation", () => {
+    const lines: string[] = [];
+    const log = createTraceLogger({ timestamps: false, onLine: (l) => lines.push(l) });
+    const messages: unknown[] = [{ role: "user", content: "Weather in Lisbon?" }];
+    log.sync("anthropic", messages);
+    messages.push(
+      {
+        role: "assistant",
+        content: [{ type: "tool_use", id: "t1", name: "get_weather", input: { city: "Lisbon" } }],
+      },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "Sunny" }] },
+    );
+    expect(log.sync("anthropic", messages)).toHaveLength(2);
+    expect(log.sync("anthropic", messages)).toHaveLength(0);
+    const { trace } = loadTrace(lines.join("\n"));
+    expect(trace.steps.map((s) => s.kind)).toEqual(["user", "tool_call", "tool_result"]);
+    expect(trace.steps[2]!.toolResult).toMatchObject({ callId: "t1", name: "get_weather" });
+  });
+
   it("keeps a recorded permission decision on tool calls", () => {
     const { trace } = normalizeNative([
       {
@@ -375,6 +395,167 @@ describe("claude code normalizer", () => {
       ["system", "[Image: source: a.png]"],
     ]);
     expect(warnings.map((w) => w.code)).toContain("skipped_sidechain");
+  });
+});
+
+describe("Langfuse and OpenTelemetry imports", () => {
+  it("reads Langfuse blob-export rows (snake_case JSONL, string IO, space-separated timestamps)", () => {
+    const rows = [
+      {
+        id: "a",
+        trace_id: "t",
+        type: "AGENT",
+        name: "agent",
+        parent_observation_id: "",
+        start_time: "2026-11-10 10:00:00.000000",
+        input: '"Archive last week\'s tickets."',
+        output: "",
+        level: "DEFAULT",
+        status_message: "",
+      },
+      {
+        id: "b",
+        trace_id: "t",
+        type: "TOOL",
+        name: "archive_tickets",
+        parent_observation_id: "a",
+        start_time: "2026-11-10 10:00:02.000000",
+        input: '{"week":"2026-W45"}',
+        output: '{"archived":12}',
+        level: "DEFAULT",
+        status_message: "",
+      },
+      {
+        id: "c",
+        trace_id: "t",
+        type: "TOOL",
+        name: "notify_team",
+        parent_observation_id: "a",
+        start_time: "2026-11-10 10:00:01.000000",
+        input: '{"channel":"#support"}',
+        output: "",
+        level: "ERROR",
+        status_message: "channel not found",
+      },
+    ];
+    const { trace, detection } = loadTrace(rows.map((r) => JSON.stringify(r)).join("\n"));
+    expect(detection.format).toBe("langfuse");
+    expect(trace.steps.map((s) => s.toolCall?.name ?? s.toolResult?.name ?? s.kind)).toEqual([
+      "user",
+      "notify_team",
+      "notify_team",
+      "archive_tickets",
+      "archive_tickets",
+    ]);
+    expect(trace.steps[2]!.toolResult).toMatchObject({
+      isError: true,
+      content: "Error: channel not found",
+    });
+  });
+
+  it("reads the legacy TraceWithFullDetails (parsed IO) and AI SDK prompt messages", () => {
+    const trace = normalizeLangfuse({
+      id: "t1",
+      name: "weather",
+      observations: [
+        {
+          id: "g",
+          traceId: "t1",
+          type: "GENERATION",
+          startTime: "2026-11-10T10:00:00Z",
+          input: [
+            { role: "user", content: [{ type: "text", text: "Weather in Oslo?" }] },
+            {
+              role: "assistant",
+              content: [
+                {
+                  type: "tool-call",
+                  toolCallId: "tc1",
+                  toolName: "get_weather",
+                  input: { city: "Oslo" },
+                },
+              ],
+            },
+            {
+              role: "tool",
+              content: [
+                {
+                  type: "tool-result",
+                  toolCallId: "tc1",
+                  toolName: "get_weather",
+                  output: { type: "json", value: { temp: 4 } },
+                },
+              ],
+            },
+          ],
+          output: "It's 4°C in Oslo.",
+        },
+      ],
+    }).trace;
+    expect(trace.metadata.taskLabel).toBe("weather");
+    expect(trace.steps.map((s) => s.kind)).toEqual([
+      "user",
+      "tool_call",
+      "tool_result",
+      "assistant_text",
+    ]);
+    expect(trace.steps[2]!.toolResult!.content).toBe('{"temp":4}');
+  });
+
+  it("decodes structured OTLP attribute values as well as JSON strings", () => {
+    const kv = (key: string, value: unknown) => ({ key, value });
+    const { trace, detection } = loadTrace(
+      JSON.stringify({
+        resourceSpans: [
+          {
+            scopeSpans: [
+              {
+                spans: [
+                  {
+                    traceId: "ab",
+                    spanId: "01",
+                    name: "chat m",
+                    startTimeUnixNano: "1000000000",
+                    attributes: [
+                      kv("gen_ai.operation.name", { stringValue: "chat" }),
+                      kv("gen_ai.input.messages", {
+                        arrayValue: {
+                          values: [
+                            {
+                              kvlistValue: {
+                                values: [
+                                  kv("role", { stringValue: "user" }),
+                                  kv("parts", {
+                                    arrayValue: {
+                                      values: [
+                                        {
+                                          kvlistValue: {
+                                            values: [
+                                              kv("type", { stringValue: "text" }),
+                                              kv("content", { stringValue: "Hi" }),
+                                            ],
+                                          },
+                                        },
+                                      ],
+                                    },
+                                  }),
+                                ],
+                              },
+                            },
+                          ],
+                        },
+                      }),
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(detection.format).toBe("otel");
+    expect(trace.steps).toMatchObject([{ kind: "user", text: "Hi" }]);
   });
 });
 

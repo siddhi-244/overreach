@@ -51,6 +51,8 @@ npx @overreach/cli analyze trace.json              # terminal report
 npx @overreach/cli analyze "runs/*.jsonl" --fail-on high   # CI gate
 npx @overreach/cli analyze trace.json --html report.html   # self-contained HTML report
 npx @overreach/cli view trace.json                  # local viewer on 127.0.0.1
+npx @overreach/cli analyze --claude-code            # your latest Claude Code session in this directory
+npx @overreach/cli watch --claude-code --notify     # every Claude Code session as it finishes
 npx @overreach/cli explain-step trace.json 13       # what the agent knew at step 13
 npx @overreach/cli suggest-policy trace.json        # guard policy that would have blocked it
 npx @overreach/cli guard serve                      # check tool calls before they run (HTTP, Python client)
@@ -72,7 +74,13 @@ Detected from structure, not file extension (`--format` overrides):
 | OpenAI Chat Completions | `messages` with `tool_calls` and `role: "tool"`; legacy `function_call`; custom tools                                   |
 | OpenAI Responses        | `input`/`output` items: `function_call`, `function_call_output`, `custom_tool_call`, `mcp_call`, messages               |
 | Claude Code session     | the `.jsonl` transcript Claude Code saves per session (see below)                                                       |
+| Langfuse export         | the trace download, a v2 observations page, or blob-export rows; see [docs/ingestion.md](docs/ingestion.md)             |
+| OpenTelemetry GenAI     | OTLP JSON (`resourceSpans`) or file-exporter JSONL with `gen_ai.*` spans; see [docs/ingestion.md](docs/ingestion.md)    |
 | Overreach JSONL         | one step per line, see [docs/trace-format.md](docs/trace-format.md) and `createTraceLogger()`                           |
+
+To log your own agent, call `log.sync("anthropic", messages)` after each model turn
+(`createTraceLogger()` in TypeScript, `TraceLogger` in the Python client), or convert any of the
+above with `overreach import`. [docs/ingestion.md](docs/ingestion.md) covers every route in.
 
 Odd traces degrade gracefully: orphan results, unanswered calls and malformed arguments become
 warnings in the report, never crashes.
@@ -83,6 +91,8 @@ Claude Code saves every session as JSONL under `~/.claude/projects/<project>/<se
 Point Overreach at one to see what your coding agent did without asking:
 
 ```bash
+npx @overreach/cli analyze --claude-code            # the latest session for this directory
+npx @overreach/cli analyze --claude-code 3f2a1c     # a session by id prefix
 npx @overreach/cli analyze ~/.claude/projects/<project>/<session-id>.jsonl
 ```
 

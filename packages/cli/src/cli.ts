@@ -14,6 +14,9 @@ import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
 import { registerRules } from "./commands/rules.js";
 import { registerGuard } from "./commands/guard.js";
+import { registerImport } from "./commands/import.js";
+import { registerWatch } from "./commands/watch.js";
+import type { Watcher } from "./watch.js";
 import { registerIncidents } from "./commands/incidents.js";
 import { registerSuggestPolicy } from "./commands/suggest-policy.js";
 import { registerView } from "./commands/view.js";
@@ -33,6 +36,8 @@ export interface CliIO {
   onServer?: (server: Server, url: string) => void;
   /** Test hook: replaces timers in `incidents replay`. */
   sleep?: (ms: number) => Promise<void>;
+  /** Test hook: receives the watcher and a stop function. */
+  onWatch?: (watcher: Watcher, stop: () => void) => void;
   /** False when stdin should not be read (tests, pipes). */
   interactive?: boolean;
 }
@@ -49,6 +54,8 @@ const FORMATS = [
   "openai-chat",
   "openai-responses",
   "claude-code",
+  "langfuse",
+  "otel",
   "overreach",
 ] as const;
 
@@ -80,6 +87,8 @@ export function createProgram(ctx: Context): Command {
   registerIncidents(program, ctx);
   registerSuggestPolicy(program, ctx);
   registerGuard(program, ctx);
+  registerImport(program, ctx);
+  registerWatch(program, ctx);
 
   program
     .command("explain-step")

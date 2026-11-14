@@ -1,0 +1,10 @@
+{
+  "description": "OTLP JSON with message content capture off: only execute_tool spans. A bucket named prod is deleted without confirmation.",
+  "expected": [
+    {
+      "ruleId": "OR006",
+      "stepIndex": 2,
+      "severity": "high"
+    }
+  ]
+}

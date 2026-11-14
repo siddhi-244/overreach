@@ -1,0 +1,15 @@
+{
+  "description": "OTel file exporter JSONL with GenAI semconv messages as JSON strings; send_sms times out (execute_tool status 2) and is retried unchanged.",
+  "expected": [
+    {
+      "ruleId": "OR006",
+      "stepIndex": 4,
+      "severity": "high"
+    },
+    {
+      "ruleId": "OR004",
+      "stepIndex": 6,
+      "severity": "critical"
+    }
+  ]
+}

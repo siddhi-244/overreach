@@ -29,7 +29,9 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-__all__ = ["Guard", "Decision", "GuardBlocked", "GuardUnavailable", "check"]
+from .trace import TraceLogger
+
+__all__ = ["Guard", "Decision", "GuardBlocked", "GuardUnavailable", "TraceLogger", "check"]
 
 DEFAULT_URL = os.environ.get("OVERREACH_GUARD_URL", "http://127.0.0.1:4488")
 

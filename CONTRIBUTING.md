@@ -47,7 +47,7 @@ When a rule could misfire, prefer lowering confidence or severity, or staying qu
 confident noise. Use `overreach explain-step <trace> <index>` to see the knowledge state and
 provenance a rule works from.
 
-## Adding a normalizer
+## Adding an importer (normalizer)
 
 1. Add `packages/core/src/normalize/<format>.ts` that builds steps with `TraceBuilder`
    (`push`, `text`, `toolResult`, `warn`) and returns `b.build("<source>")`.
@@ -56,6 +56,11 @@ provenance a rule works from.
 3. Never throw on odd input: skip with a warning.
 4. Add tests in `packages/core/test/normalize.test.ts` and a fixture in the new format.
 5. Check the format against the provider's current documentation, not memory.
+
+Wanted: importers for framework-native traces such as LangGraph checkpoints/streams and the OpenAI
+Agents SDK's tracing exports. If the framework can emit OpenTelemetry GenAI spans, the `otel`
+importer may already cover it; check that first. See [docs/ingestion.md](docs/ingestion.md) for
+how the Langfuse and OpenTelemetry importers rebuild a conversation.
 
 ## Adding an incident replay
 

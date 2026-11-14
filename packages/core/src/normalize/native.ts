@@ -4,6 +4,7 @@ import {
   ToolApprovalSchema,
   ToolDefinitionSchema,
   type Step,
+  type Trace,
 } from "../schemas.js";
 import { asString, isRecord, stringifyContent } from "../util.js";
 import { TraceBuilder, type NormalizeResult } from "./builder.js";
@@ -98,4 +99,25 @@ function readHeader(header: Record<string, unknown>, b: TraceBuilder): void {
       if (parsed.success) b.tools.push(parsed.data);
     }
   }
+}
+
+/** A trace as Overreach native JSONL: a header line, then one step per line. */
+export function traceToJsonl(trace: Trace): string {
+  const header = {
+    [NATIVE_HEADER_KEY]: "trace",
+    version: 1,
+    metadata: { ...trace.metadata, importedFrom: trace.source },
+    tools: trace.tools,
+  };
+  const lines = [JSON.stringify(header)];
+  for (const { index: _i, id: _id, ...step } of trace.steps) {
+    const out: Record<string, unknown> = { ...step };
+    // Parsed JSON is derived from `content`; the normalizer rebuilds it.
+    if (step.toolResult && "json" in step.toolResult) {
+      const { json: _j, ...tr } = step.toolResult;
+      out.toolResult = tr;
+    }
+    lines.push(JSON.stringify(out));
+  }
+  return lines.join("\n") + "\n";
 }

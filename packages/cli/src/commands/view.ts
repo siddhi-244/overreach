@@ -5,6 +5,7 @@ import { analyze, type FormatOption } from "@overreach/core";
 import type { Command } from "commander";
 import type { Context } from "../cli.js";
 import { formatOption } from "../cli.js";
+import { claudeCodeInput } from "./analyze.js";
 import { asReport, CliError, loadConfig, readText, readTrace } from "../io.js";
 import { reportHtml } from "../viewer.js";
 
@@ -28,17 +29,29 @@ export function registerView(program: Command, ctx: Context): void {
   program
     .command("view")
     .description("open a trace or report in the local viewer (served on localhost only)")
-    .argument("<trace-or-report>", "trace file or Overreach report JSON")
+    .argument("[trace-or-report]", "trace file or Overreach report JSON (or use --claude-code)")
+    .option(
+      "--claude-code [session]",
+      "open a Claude Code session: latest (default) or a session id",
+    )
     .addOption(formatOption())
     .option("--config <path>", "config file")
     .option("--port <n>", "port to listen on (0 = any free port)", "4477")
     .option("--no-open", "do not open a browser")
     .action(
       async (
-        input: string,
-        opts: { format: FormatOption; config?: string; port: string; open: boolean },
+        inputArg: string | undefined,
+        opts: {
+          format: FormatOption;
+          config?: string;
+          port: string;
+          open: boolean;
+          claudeCode?: string | true;
+        },
       ) => {
         const { io, c } = ctx;
+        const input = opts.claudeCode ? claudeCodeInput(opts.claudeCode, ctx) : inputArg;
+        if (!input) throw new CliError("Give a trace or report file, or --claude-code.");
         const path = resolve(io.cwd, input);
         let report = asReport(readText(path));
         if (!report) {

@@ -10,7 +10,7 @@ const SAMPLE = "scenario-support-refund.anthropic.json";
 const STEPS = [
   {
     title: "Ingest",
-    body: "Drop in a trace from the Anthropic Messages API, OpenAI Chat Completions, the OpenAI Responses API, a Claude Code session, or Overreach's JSONL format. The format is detected from structure.",
+    body: "Drop in a trace from the Anthropic Messages API, OpenAI Chat Completions, the OpenAI Responses API, a Claude Code session, a Langfuse export, OpenTelemetry GenAI spans, or Overreach's JSONL format. The format is detected from structure.",
   },
   {
     title: "Reconstruct knowledge",

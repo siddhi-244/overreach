@@ -13,6 +13,8 @@
         "openai-chat",
         "openai-responses",
         "claude-code",
+        "langfuse",
+        "otel",
         "overreach"
       ]
     },

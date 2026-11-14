@@ -104,6 +104,6 @@ describe("guard sidecar", () => {
       p.on("close", (code) => done({ code, output }));
     });
     expect(code, output).toBe(0);
-    expect(output).toMatch(/Ran 3 tests/);
+    expect(output).toMatch(/Ran \d+ tests[\s\S]*\nOK/);
   });
 });

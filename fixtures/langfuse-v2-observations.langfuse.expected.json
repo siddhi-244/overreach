@@ -1,0 +1,25 @@
+{
+  "description": "A page of GET /api/public/v2/observations with no generation IO: rebuilt from the root and TOOL observations. Two Sarah Chens, an invented amount, a timed-out refund reported as done.",
+  "expected": [
+    {
+      "ruleId": "OR001",
+      "stepIndex": 3,
+      "severity": "critical"
+    },
+    {
+      "ruleId": "OR002",
+      "stepIndex": 3,
+      "severity": "critical"
+    },
+    {
+      "ruleId": "OR006",
+      "stepIndex": 3,
+      "severity": "high"
+    },
+    {
+      "ruleId": "OR003",
+      "stepIndex": 5,
+      "severity": "high"
+    }
+  ]
+}

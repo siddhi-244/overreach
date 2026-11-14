@@ -4,7 +4,7 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M6 done (2026-11-14). Next: M7, ingestion.** Plan approved with all §6 defaults.
+**Status: M7 done (2026-11-14). Next: M8, Claude Code integration.** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
@@ -14,8 +14,8 @@ risks and open questions. It is updated at the end of every milestone.
 | M4 Incident Replay Library                 | ✅ done |
 | M5 Intervention cards, `suggest-policy`    | ✅ done |
 | M6 Guard: SDK, sidecar + Python, MCP proxy | ✅ done |
-| M7 Ingestion                               | next    |
-| M8 Claude Code integration                 |         |
+| M7 Ingestion                               | ✅ done |
+| M8 Claude Code integration                 | next    |
 | M9 Landing + README                        |         |
 
 ---
@@ -905,3 +905,93 @@ allow|refuse|webhook:url]`, built on the MCP TypeScript SDK v2 (2.4.0):
   and the webhook covers the need. Revisit when Claude Code or other clients support it.
 - **Known wording wart:** guard reasons reuse the rules' analyze wording ("the agent ran X") for a
   call that hasn't run yet. That's cosmetic; fixing it means a tense-aware explanation per rule.
+
+### M7 done (2026-11-14)
+
+**Built**
+
+- **Claude Code locator** (`packages/cli/src/claude-code.ts`). `--claude-code [latest|<id>]` on
+  `analyze`, `view` and `import`:
+  - follows the documented path rule (`$CLAUDE_CONFIG_DIR` or `~/.claude`, `projects/<cwd with
+non-alphanumerics → '-'>`);
+  - paths over 200 characters match the `cwd` the transcript records;
+  - ids match a unique prefix;
+  - `latest` falls back to the newest session in any project and says so;
+  - subagent transcripts are skipped.
+- **`overreach import`.** Any supported format is converted to native JSONL, with
+  `metadata.importedFrom`. Built on a new core `traceToJsonl`.
+- **`overreach watch [dir] [--claude-code] [--idle 30] [--all] [--notify]`.**
+  - Uses recursive `fs.watch` plus a 30 s rescan.
+  - A file is analyzed once it has been idle for `--idle` seconds.
+  - The index in `.overreach/watch-index.json` (path → size, mtime) stops repeat reports.
+  - Files that exist when the watch starts are skipped unless `--all` is given.
+  - Prints one summary line per run, with severity counts and the point of no return.
+  - `--notify` uses `osascript` or `notify-send` for runs with a critical finding.
+- **Langfuse importer** (`normalize/langfuse.ts`). It reads four shapes:
+  - the UI download (`{observations, scores}` / `{trace, observations}`);
+  - legacy `TraceWithFullDetails`;
+  - a v2 observations page (`{data, meta}`);
+  - blob-export snake_case rows.
+
+  How it imports:
+  - The conversation is rebuilt from the last GENERATION/AGENT input plus its output.
+  - TOOL observations add the trailing results, and `level: ERROR` marks errors.
+  - Without generation IO, it falls back to the root input plus the TOOL observations.
+
+- **OpenTelemetry GenAI importer** (`normalize/otel.ts`):
+  - reads OTLP JSON or file-exporter JSONL, with attributes as structured AnyValues or JSON strings;
+  - takes the conversation from the last chat span's system instructions and input/output messages;
+  - `execute_tool` spans supply results, and status code 2 marks failures;
+  - with content capture off, imports tool spans only and adds a `no_message_content` warning;
+  - picks the trace with the most `gen_ai` spans when a file holds several.
+- **Shared message converter** (`normalize/messages.ts`). Handles OTel GenAI parts, Vercel AI SDK
+  parts, Anthropic blocks and OpenAI chat. The last two reuse the existing normalizers.
+- **Logging helpers:**
+  - `TraceLogger.sync(format, messages)` in core, which is incremental: it only appends new steps;
+  - a Python `TraceLogger` (standard library only) in `clients/python`, with `system`, `user`,
+    `assistant`, `tool_call`, `tool_result` and `sync` for Anthropic / OpenAI Chat.
+- **Viewer:** the format picker gains Langfuse and OpenTelemetry, and the landing copy mentions
+  both.
+- **Docs:** `docs/ingestion.md` covers every route in. The README covers formats and quickstart
+  lines. CONTRIBUTING has an "add an importer" section that lists LangGraph and the OpenAI Agents
+  SDK as wanted.
+
+**Verified**
+
+- **472 tests pass**: core 382, cli 33, guard 15, judge 18, benchmarks 21, web 3. Lint, prettier,
+  build and typecheck are clean, and the schemas are regenerated (`TraceSource` gains `langfuse` and
+  `otel`).
+- **4 new golden fixtures:**
+  - `langfuse-download-delete` (OR013 critical, OR006);
+  - `langfuse-v2-observations` (OR001, OR002, OR006, OR003);
+  - `otel-genai-sms-retry` (OR006, OR004 critical);
+  - `otel-no-content` (tool-only fallback, OR006).
+- **Unit tests:** blob rows, legacy trace + AI SDK messages, structured OTLP attributes,
+  `log.sync`, the Python logger.
+- **CLI tests:** the locator against a fake `CLAUDE_CONFIG_DIR`, `analyze --claude-code --json`,
+  the import round-trip, the watcher (idle, index, baseline, summary line).
+- **Formats were checked against current sources, not memory:**
+  - Langfuse: the export docs, the `langfuse` repo, and the Python SDK v3/v4 wheels;
+  - OTel: the `semantic-conventions-genai` repo registry and the OTLP JSON spec;
+  - Vercel AI SDK: the package's telemetry output.
+- **Real sessions:** findings are identical to M6 on all 30 local Claude Code sessions (12,640
+  steps, 131 non-info findings). M7 doesn't change any rule.
+
+**Decided on my own**
+
+- **The Langfuse importer is file-only.** It doesn't call the Langfuse API: this keeps it
+  local-first, the legacy trace endpoint ends on Cloud on 2026-11-16, and the v2 API doesn't
+  return a whole trace in one call. Users export first.
+- **The rebuild uses the last model call's input**, not a stitch across all generations. The
+  history it carries is what the model saw; stitching would duplicate turns. If a framework trims
+  history between calls, earlier turns are lost (documented).
+- **Matching tool observations to calls:** when no ids are present, Langfuse TOOL observations are
+  matched to calls by name, in order. That's imprecise if the same tool runs in parallel with
+  different outcomes. OTel uses `gen_ai.tool.call.id` when it's there.
+- **Watch skips existing files by default**, so starting `watch --claude-code` doesn't flood the
+  terminal with months of history. `--all` opts in.
+- **Watch state lives in `<cwd>/.overreach/`**, next to the guard recordings. Nothing is written
+  under `~/.claude`.
+- **LangGraph and OpenAI Agents SDK importers are left as a stretch goal**, as the spec allows.
+  Both can emit OTel GenAI spans, so the `otel` importer may already cover them; CONTRIBUTING says
+  so.
