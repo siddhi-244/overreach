@@ -57,6 +57,7 @@ npx @overreach/cli explain-step trace.json 13       # what the agent knew at ste
 npx @overreach/cli suggest-policy trace.json        # guard policy that would have blocked it
 npx @overreach/cli guard serve                      # check tool calls before they run (HTTP, Python client)
 npx @overreach/cli guard mcp --upstream "<cmd>"     # wrap an MCP server; blocked calls never reach it
+npx @overreach/cli init --claude-code               # Claude Code: guard hook + /overreach (or use the plugin)
 npx @overreach/cli init trace.json                  # starter overreach.config.yaml
 ```
 
@@ -108,6 +109,21 @@ npx @overreach/cli analyze ~/.claude/projects/<project>/<session-id>.jsonl
 
 The transcript format isn't a published API. Overreach reads what current Claude Code versions
 write, and a future version could change it.
+
+### Guard Claude Code
+
+The Claude Code plugin adds a hook that checks every shell command, file edit and MCP call before
+it runs, and `/overreach` to audit the session from inside Claude Code:
+
+```bash
+claude plugin marketplace add <owner>/overreach && claude plugin install overreach@overreach
+```
+
+It blocks wiping production data or infrastructure and actions a standing instruction forbids,
+asks you before force-pushes, `git reset --hard` and deletes outside the project, and leaves
+everything else to Claude Code's own permissions. Replayed over 31 real sessions (4,440
+consequential calls) it asked once and blocked nothing. See
+[docs/claude-code.md](docs/claude-code.md).
 
 ## Rules
 
@@ -237,11 +253,15 @@ Log your own agent in native format with `createTraceLogger()` ([docs/trace-form
 packages/core    schemas, normalizers, knowledge state, rules, scoring, report
 packages/judge   LLM judge: providers, prompts, citation validation, cache
 packages/cli     the `overreach` command
+packages/guard   guard SDK, HTTP sidecar, MCP proxy
 packages/web     Next.js viewer and landing page
+integrations/    the Claude Code plugin (hook, /overreach, bundled scripts)
+clients/python   Python guard client and trace logger
+incidents/       reconstructed incident replays with sources
 benchmarks/      task suite, mock tools, framework runners, writeup
 fixtures/        hand-built traces with expected findings
 schemas/         JSON Schemas
-docs/            rules, trace format, architecture
+docs/            rules, trace format, guard, Claude Code, architecture
 ```
 
 ```bash
@@ -253,7 +273,6 @@ pnpm --filter @overreach/web dev     # viewer at localhost:3000
 
 - Share links for redacted reports (opt-in)
 - More benchmark tasks and frameworks; published writeup
-- OpenTelemetry GenAI span import
 - GitHub Action wrapper
 
 ## License

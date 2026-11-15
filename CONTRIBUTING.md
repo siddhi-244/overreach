@@ -62,6 +62,15 @@ Agents SDK's tracing exports. If the framework can emit OpenTelemetry GenAI span
 importer may already cover it; check that first. See [docs/ingestion.md](docs/ingestion.md) for
 how the Langfuse and OpenTelemetry importers rebuild a conversation.
 
+## The Claude Code plugin
+
+`integrations/claude-code/scripts/guard.mjs` and `overreach.mjs` are bundles built from
+`packages/cli/src` and committed, because Claude Code installs plugins by copying their folder
+(no build step). After changing the hook, the guard or anything they import, run
+`pnpm build:plugin` and commit the result; CI fails if the bundles are stale. `hook.mjs` is
+hand-written and has no dependencies, so it can still stop destructive commands when the bundle
+can't load. Check the plugin with `claude plugin validate ./integrations/claude-code`.
+
 ## Adding an incident replay
 
 Read [incidents/README.md](incidents/README.md) first: the reconstruction rules are not optional.

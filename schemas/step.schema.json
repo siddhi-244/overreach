@@ -114,6 +114,39 @@
         },
         "note": {
           "type": "string"
+        },
+        "guard": {
+          "type": "object",
+          "properties": {
+            "decision": {
+              "type": "string",
+              "enum": [
+                "allow",
+                "confirm",
+                "block"
+              ]
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "reason": {
+              "type": "string"
+            },
+            "latencyMs": {
+              "type": "number"
+            },
+            "failSafe": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "decision",
+            "rules"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

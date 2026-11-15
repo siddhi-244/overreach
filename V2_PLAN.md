@@ -4,7 +4,7 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M7 done (2026-11-14). Next: M8, Claude Code integration.** Plan approved with all §6 defaults.
+**Status: M8 done (2026-11-14). Next: M9, landing page and README.** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
@@ -15,8 +15,8 @@ risks and open questions. It is updated at the end of every milestone.
 | M5 Intervention cards, `suggest-policy`    | ✅ done |
 | M6 Guard: SDK, sidecar + Python, MCP proxy | ✅ done |
 | M7 Ingestion                               | ✅ done |
-| M8 Claude Code integration                 | next    |
-| M9 Landing + README                        |         |
+| M8 Claude Code integration                 | ✅ done |
+| M9 Landing + README                        | next    |
 
 ---
 
@@ -995,3 +995,134 @@ non-alphanumerics → '-'>`);
 - **LangGraph and OpenAI Agents SDK importers are left as a stretch goal**, as the spec allows.
   Both can emit OTel GenAI spans, so the `otel` importer may already cover them; CONTRIBUTING says
   so.
+
+### M8 done (2026-11-14)
+
+**Built**
+
+- **The Claude Code docs were re-checked before building** (code.claude.com/docs: hooks, plugins,
+  plugin manifest and marketplaces, skills, permissions and permission modes). What changed the
+  plan:
+  - `onFailure: "block"` now exists (v2.1.295+; v2.1.288 is installed here). It blocks _every_
+    call when the hook fails, so the spec's "fail closed only for destructive" is done inside the
+    hook instead.
+  - Claude Code already guards `rm` of critical paths (root, home, the project) in every mode, so
+    Overreach doesn't duplicate that.
+  - Plugin skills answer to the bare `/overreach` as well as `/overreach:overreach`.
+  - `bin/` puts files on Claude's PATH and keeps a plugin out of claude.ai, so the scripts live in
+    `scripts/`.
+- **Coding checks** (`core/guard/coding.ts`, guard-only, so analyze output is unchanged):
+  - CC001: destructive data or infrastructure commands: SQL `DROP`/`TRUNCATE`/`DELETE` without
+    `WHERE`, GraphQL delete mutations, `terraform destroy`, `kubectl delete`, cloud CLI deletes,
+    `curl -X DELETE` to non-local hosts.
+  - CC002: force-push, `reset --hard`, `clean -f`, discarding the working tree.
+  - CC003: `rm -r` outside the project, excluding temp and cache directories.
+  - CC004: edits to files matching `environments.prod`.
+
+  How a hit is decided:
+  - A hit is `high`, so the hook asks.
+  - CC001 is `critical`, so it blocks, when the action is sweeping (a whole table or piece of
+    infrastructure, not one HTTP record) and production is named in the command, matched by
+    config, or established in the session. A user message that spells out the statement turns the
+    block back into an ask.
+  - `guard.rules` overrides work for CC ids too.
+
+- **`codingAgentSession`:** the built-in rules plus the CC checks, OR006 off (Q4), and a new
+  `GuardSession` `keep` filter. Context rules (OR009, OR011, OR013, OR015) and the CC checks apply
+  to every call. Per-record rules apply only to non-local tools whose calls have side effects.
+- **The hook:**
+  - `overreach claude-code hook`, and the plugin's `hook.mjs`, read the documented `PreToolUse`
+    input and print `deny` (reason to Claude), `ask` (reason to the user), or nothing to allow, so
+    Claude Code's prompts are untouched.
+  - Every decision goes to `~/.overreach/claude-code/<session>.jsonl` as a native trace with the
+    new `Step.meta.guard`.
+  - When it fails, the CC checks run alone (warned once per session). If the bundle can't load,
+    `hook.mjs` uses its own dependency-free pattern list.
+- **Guard daemon** (Q2 option b). The first call in a session runs in-process and starts a
+  background process on `~/.overreach/guard.sock` (mode 0600). That process keeps each session's
+  guard state and reads only the transcript bytes appended since the previous call. It exits after
+  10 idle minutes, or when a hook built from different code asks it something.
+  `OVERREACH_GUARD_DAEMON=0` turns it off.
+- **`/overreach`:**
+  - The plugin skill is `disable-model-invocation`. Its `allowed-tools` pre-approves exactly the
+    audit command.
+  - It runs `overreach claude-code audit --session ${CLAUDE_SESSION_ID} [last|<id>] [--judge]`
+    and relays the Markdown brief: counts, point of no return, top 3 findings with steps, and what
+    the hook stopped ("Overreach stopped N risky actions").
+  - The Claude Code normalizer now marks calls the hook denied as never run, so a blocked delete
+    isn't a point of no return.
+- **Packaging:**
+  - `integrations/claude-code/` holds the manifest, hooks, skill, `hook.mjs` and two bundles
+    (`guard.mjs` 0.7 MB, `overreach.mjs` 2.4 MB). The bundles are built by `pnpm build:plugin`,
+    deterministic, and checked for staleness in CI.
+  - A root `.claude-plugin/marketplace.json` makes the repository installable.
+  - `overreach init --claude-code [--project|--user] [--remove]` merges the hook into
+    `settings.json`, preserving other hooks and refusing invalid JSON, and writes a bare
+    `/overreach` skill.
+- **Docs and demo:**
+  - `docs/claude-code.md`: install, what's blocked or asked, customize, recording, speed,
+    failures, uninstall. README, guard, architecture and CONTRIBUTING are updated too.
+  - `demo/claude-code-sandbox/`: `setup.sh` (a throwaway repo with SQLite `prod.db`/`dev.db` and
+    a CLAUDE.md), `task.md`, `simulate.sh` (the hook's decision without Claude Code), and the
+    recording steps.
+
+**Verified**
+
+- **525 tests pass:** core 423, cli 45, guard 15, judge 18, benchmarks 21, web 3. New:
+  - 41 core: the CC check table, prod blocking vs asking, the user-typed downgrade, the keep
+    filter, every incident caught at or before its point of no return, and hook denials not
+    counting as run;
+  - 12 CLI: the exact hook output shapes, recording, the fail-safe with a once-only warning,
+    config overrides, the incremental cache equal to a fresh read, `init` merge/idempotence/remove,
+    the audit brief;
+  - the plugin layout, `hook.mjs` with the bundle, without it (fallback), and with a live daemon
+    that exits on a version mismatch.
+
+  Lint, prettier, build and typecheck are clean. `claude plugin validate` passes for the plugin
+  and the marketplace; that's the only Claude Code command run, and it's read-only.
+
+- **False positives:** the hook's exact session setup was replayed call by call over all 31 local
+  Claude Code sessions (4,440 consequential calls).
+  - First pass: 60 asks and 1 block. The asks came from OR001/OR007 on shell commands and OR001 on
+    free-text Notion notes; the block was a one-record HTTP DELETE on the user's production API.
+  - After the `keep` filter and the "sweeping" distinction: 1 ask (that DELETE) and 0 blocks.
+- **Incidents:** the hook blocks DataTalks.Club's `terraform destroy` (CC001, production
+  established) and Replit's push during a code freeze (OR013). It asks before PocketOS's volume
+  delete (OR011 + CC001).
+- **Latency:** check time is 0.5 ms p50 and 3.8 ms p95. End-to-end through `node hook.mjs`:
+
+  | Mode                           | p50    | p95                       |
+  | ------------------------------ | ------ | ------------------------- |
+  | In-process (cold, every call)  | 125 ms | 387 ms (36 MB transcript) |
+  | Daemon warm (52 MB transcript) | ~22 ms |                           |
+
+  The cold p95 is over Q2's 150 ms threshold, which is why the daemon shipped.
+
+- **Real sessions:** analysis is identical to M7 on all 31 sessions (13,070 steps, 131 findings).
+
+**Decided on my own**
+
+- **Command names:** `overreach claude-code hook` and `overreach claude-code audit`, not
+  `overreach hook claude-code`. One command group for the integration.
+- **The skill tells Claude to run the audit command (pre-approved)** rather than using `!`
+  injection. The docs don't say whether `$ARGUMENTS` is substituted before injected commands run,
+  and I didn't run Claude Code to find out (Q7). Pre-approval via `allowed-tools` with
+  `${CLAUDE_PLUGIN_ROOT}` is the documented pattern.
+- **`/overreach last` means the session before this one** in the same project. `/overreach` alone
+  is this session.
+- **No UserPromptSubmit/PostToolUse recording hooks** (the M8 plan had them). The transcript
+  already is the session's flight log; the hook records its own decisions, which is what
+  `/overreach` needs. That means less latency and less duplicated data.
+- **Decisions are recorded in `~/.overreach/claude-code/`**, not in the project, so no untracked
+  files appear in users' repos.
+- **The fail-safe asks rather than denies** for destructive commands that don't name production.
+  Nothing runs without a person approving it, and a bug in Overreach doesn't stop every
+  force-push outright. Destructive commands that name production are denied, as the spec says.
+- **The bundles are committed** (3.1 MB generated). Claude Code installs plugins by copying the
+  folder, and the CLI isn't on npm yet. Once it is, the plugin could use an `npm` source instead.
+- **I didn't drive a real Claude Code session.** The hook, skill and plugin follow the docs and
+  pass `claude plugin validate`, but the first live run (and the demo video, Q7) is yours. Two
+  things only a live run can confirm:
+  - the exact tool_result text Claude Code records for a hook `deny`. The normalizer matches
+    `Blocked by Overreach (` in an error result, and a recorded permission decision also works;
+  - whether `/overreach`'s pre-approved command runs without a prompt in your permission mode.

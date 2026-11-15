@@ -14,6 +14,8 @@ export default tseslint.config(
       ".overreach/**",
       "**/public/standalone/**",
       "**/public/samples/**",
+      "integrations/claude-code/scripts/guard.mjs",
+      "integrations/claude-code/scripts/overreach.mjs",
     ],
   },
   js.configs.recommended,

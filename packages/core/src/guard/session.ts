@@ -76,6 +76,11 @@ export interface GuardSessionOptions {
   rules?: Rule[];
   /** Called with every step appended, e.g. to write a flight recording. */
   onStep?: (step: Step) => void;
+  /**
+   * Which findings may drive a decision (an integration's policy, e.g. a coding agent's hook
+   * ignoring bulk findings on shell commands). Filtered-out findings are dropped from the decision.
+   */
+  keep?: (finding: Finding, call: Step, actionClass: ActionClass) => boolean;
   id?: string;
 }
 
@@ -124,6 +129,7 @@ export class GuardSession {
   private readonly rules: Rule[];
   private readonly callNames = new Map<string, string>();
   private readonly onStep?: (step: Step) => void;
+  private readonly keep?: GuardSessionOptions["keep"];
   /** One context for the whole session; `focus` is set per check. */
   private readonly ctx: RuleContext;
 
@@ -157,6 +163,7 @@ export class GuardSession {
     this.ctx.consequence = consequenceResolver(this.ctx, opts.reversibilityOverrides);
     for (const s of opts.steps ?? []) this.ingest(s);
     this.onStep = opts.onStep;
+    this.keep = opts.keep;
   }
 
   get steps(): readonly Step[] {
@@ -229,6 +236,7 @@ export class GuardSession {
       const consequence = this.ctx.consequence(n);
       for (const e of ruleErrors) errors.push(`Rule ${e.ruleId} failed: ${e.message}`);
       const judged: GuardFinding[] = findings
+        .filter((f) => !this.keep || this.keep(f, step, actionClass))
         .map((f) => ({ ...f, verdict: verdictFor(f, this.config.guard) }))
         .sort(
           (a, b) =>

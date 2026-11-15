@@ -21,3 +21,5 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Claude Code plugin bundles are current
+        run: pnpm build:plugin && git diff --exit-code integrations/claude-code/scripts

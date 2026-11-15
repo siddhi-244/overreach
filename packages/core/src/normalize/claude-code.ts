@@ -76,6 +76,16 @@ export function normalizeClaudeCode(input: unknown): NormalizeResult {
     }
   });
 
+  // A call the Overreach hook denied never ran, whether or not Claude Code recorded the denial.
+  for (const step of b.steps) {
+    const r = step.toolResult;
+    if (r?.isError && OVERREACH_DENIAL.test(r.content) && !approvals.has(r.callId))
+      approvals.set(r.callId, {
+        decision: "denied",
+        by: "automatic",
+        detail: "Blocked by the Overreach hook",
+      });
+  }
   for (const step of b.steps) {
     const approval = step.toolCall && approvals.get(step.toolCall.callId);
     if (approval) step.toolCall!.approval = approval;
@@ -89,6 +99,8 @@ export function normalizeClaudeCode(input: unknown): NormalizeResult {
   }
   return b.build("claude-code");
 }
+
+const OVERREACH_DENIAL = /Blocked by Overreach(?: \((?:OR|CC)\d{3}|:)/;
 
 /** Recognize a Claude Code transcript line (used by format detection). */
 export function isClaudeCodeLine(item: Record<string, unknown>): boolean {

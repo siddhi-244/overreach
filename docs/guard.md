@@ -109,6 +109,13 @@ Built on the MCP TypeScript SDK v2 (`@modelcontextprotocol/server` / `client` 2.
 2025 and the 2026-07-28 protocol revisions over stdio. Point your MCP client's server entry at
 `overreach guard mcp --upstream "<the original command>"`.
 
+## Claude Code hook
+
+`overreach claude-code hook` (or the plugin's `hook.mjs`) is a `PreToolUse` hook: it reads Claude
+Code's hook input, checks the call against the session transcript, and answers `deny` (block) or
+`ask` (confirm), printing nothing to allow. It adds coding-agent checks (CC001–CC004) and leaves
+per-record rules out of shell commands and file edits. See [claude-code.md](claude-code.md).
+
 ## Webhook format
 
 `POST <url>` with `{"type": "overreach.confirm", call, reason, ask, actionClass, blastRadius,

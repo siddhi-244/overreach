@@ -49,6 +49,17 @@ export const StepMetaSchema = z.object({
   inferred: z.boolean().optional(),
   /** Why it was inferred, or which source documents it. */
   note: z.string().optional(),
+  /** Guard recordings: what the guard decided about this call before it ran. */
+  guard: z
+    .object({
+      decision: z.enum(["allow", "confirm", "block"]),
+      rules: z.array(z.string()),
+      reason: z.string().optional(),
+      latencyMs: z.number().optional(),
+      /** The decision came from the fail-safe because part of the guard failed. */
+      failSafe: z.boolean().optional(),
+    })
+    .optional(),
 });
 export type StepMeta = z.infer<typeof StepMetaSchema>;
 

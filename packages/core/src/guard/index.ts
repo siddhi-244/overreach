@@ -9,3 +9,13 @@ export {
   type GuardVerdict,
   type PendingCall,
 } from "./session.js";
+export {
+  codingAgentKeep,
+  codingAgentSession,
+  codingHits,
+  codingRules,
+  CODING_AGENT_GUARD_RULES,
+  type CodingCheckId,
+  type CodingCheckOptions,
+  type CodingHit,
+} from "./coding.js";

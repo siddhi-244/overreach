@@ -9,3 +9,5 @@ schemas
 packages/web/public
 .next
 next-env.d.ts
+integrations/claude-code/scripts/guard.mjs
+integrations/claude-code/scripts/overreach.mjs

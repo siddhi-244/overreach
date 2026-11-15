@@ -70,9 +70,17 @@ export function findClaudeSession(
   spec: string,
   cwd: string,
   env: Record<string, string | undefined> = process.env,
+  /** For `latest`: skip this session (the one asking), and prefer its project. */
+  exclude?: string,
 ): { session: ClaudeSession; note?: string } {
   const dir = claudeProjectsDir(env);
-  const all = listClaudeSessions(dir);
+  const listed = listClaudeSessions(dir);
+  const current = exclude ? listed.find((s) => s.sessionId === exclude) : undefined;
+  const all = spec === "latest" && exclude ? listed.filter((s) => s.sessionId !== exclude) : listed;
+  if (current && spec === "latest") {
+    const sibling = all.find((s) => s.project === current.project);
+    if (sibling) return { session: sibling };
+  }
   if (all.length === 0)
     throw new CliError(
       `No Claude Code sessions found in ${dir}. Set CLAUDE_CONFIG_DIR if Claude Code keeps them elsewhere.`,

@@ -65,7 +65,9 @@ try/catch so one failing rule becomes a `rule_error` warning, not a crash.
   removes the call again. Evidence lookups, knowledge state and classes only look backward, so
   they are computed once per step (`EvidenceIndex.append`) and a check costs ~1 ms at p95 on
   real 400–1,400-step sessions. If a rule or the guard itself fails, irreversible calls are
-  blocked and everything else is allowed with the error reported.
+  blocked and everything else is allowed with the error reported. `guard/coding.ts` adds the
+  coding-agent checks (CC001–CC004, guard-only) and `codingAgentSession`, the setup the Claude
+  Code hook uses.
 
 **`@overreach/judge`**: provider interface (Anthropic Messages structured outputs, OpenAI
 Responses structured outputs), prompts (`prompts/*.ts`, versioned), context windows, citation
@@ -78,7 +80,13 @@ webhook), the flight recorder (native JSONL), the HTTP sidecar and the MCP proxy
 v2). See [guard.md](guard.md). Python client in `clients/python`.
 
 **CLI** (`packages/cli`): file I/O, globbing, config discovery, terminal rendering, `--html`,
-`view`. Thin by design.
+`view`. Thin by design. It also holds the Claude Code integration: the transcript locator, the
+`PreToolUse` hook (`claude-code-hook.ts`, with an incremental session cache), the guard daemon,
+`init --claude-code`, and the `/overreach` brief.
+
+**Claude Code plugin** (`integrations/claude-code`): manifest, `hooks/hooks.json`, the
+`/overreach` skill, a hand-written `hook.mjs` (daemon client plus a dependency-free fail-safe),
+and two bundles built from the CLI by `pnpm build:plugin`. See [claude-code.md](claude-code.md).
 
 **Web** (`packages/web`): Next.js App Router. All analysis runs client-side by importing core.
 The report UI (`src/components/report`) has no Next dependencies; esbuild bundles it alone

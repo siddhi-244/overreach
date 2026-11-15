@@ -1,0 +1,368 @@
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  codingAgentSession,
+  codingHits,
+  normalizeClaudeCode,
+  resolveConfig,
+  type GuardSession,
+  type GuardVerdict,
+  type ResolvedConfig,
+} from "@overreach/core";
+import { loadConfig } from "./io.js";
+
+/** The fields of Claude Code's PreToolUse hook input that the guard reads (code.claude.com/docs/en/hooks). */
+export interface HookInput {
+  session_id?: string;
+  transcript_path?: string;
+  cwd?: string;
+  hook_event_name?: string;
+  tool_name?: string;
+  tool_input?: Record<string, unknown>;
+  tool_use_id?: string;
+  permission_mode?: string;
+  agent_id?: string;
+}
+
+export interface HookOutcome {
+  decision: GuardVerdict;
+  reason?: string;
+  rules: string[];
+  latencyMs: number;
+  /** Part of the guard failed; the coding checks alone decided. */
+  failSafe?: boolean;
+  /** Shown to the user (never to Claude) when the guard is degraded. */
+  warning?: string;
+}
+
+/** Tools that only read or talk to the user: nothing for the guard to stop. */
+const PASSIVE_TOOLS =
+  /^(?:Read|Glob|Grep|LS|WebSearch|TodoWrite|TaskCreate|TaskGet|TaskList|TaskUpdate|TaskOutput|AskUserQuestion|ExitPlanMode|EnterPlanMode|ToolSearch|Skill|SendMessage|ListAgents)$/;
+
+type Env = Record<string, string | undefined>;
+
+/** Where hook decisions are recorded: `$OVERREACH_HOME/claude-code/<session>.jsonl` (default `~/.overreach`). */
+export function hookLogDir(env: Env = process.env): string {
+  return join(env.OVERREACH_HOME ?? join(env.HOME ?? homedir(), ".overreach"), "claude-code");
+}
+
+export function hookLogPath(sessionId: string, env: Env = process.env): string {
+  return join(hookLogDir(env), `${sessionId.replace(/[^A-Za-z0-9._-]+/g, "-") || "session"}.jsonl`);
+}
+
+function projectDirOf(input: HookInput, env: Env): string | undefined {
+  return env.CLAUDE_PROJECT_DIR ?? input.cwd;
+}
+
+/** The project's overreach config (`overreach.config.yaml` in the project), or the defaults. */
+function hookConfig(projectDir: string | undefined): {
+  config: ResolvedConfig;
+  /** Changes when the config file does, so cached sessions are rebuilt. */
+  key: string;
+  warning?: string;
+} {
+  try {
+    const { config, path } = loadConfig(undefined, projectDir);
+    return { config, key: path ? `${path}@${statSync(path).mtimeMs}` : "defaults" };
+  } catch (err) {
+    return {
+      config: resolveConfig(),
+      key: "defaults",
+      warning: `Overreach: ignoring the project config (${(err as Error).message.split("\n")[0]}).`,
+    };
+  }
+}
+
+/** Parse JSONL text, skipping lines that aren't JSON (a line still being written). */
+function jsonLines(text: string): unknown[] {
+  const out: unknown[] = [];
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    try {
+      out.push(JSON.parse(line));
+    } catch {
+      // Not JSON: skip it.
+    }
+  }
+  return out;
+}
+
+interface CachedSession {
+  key: string;
+  /** Bytes of the transcript already appended to the session. */
+  offset: number;
+  session: GuardSession;
+  usedAt: number;
+}
+
+/**
+ * Guard sessions kept alive between hook calls (by the daemon): each new call reads only the
+ * transcript bytes written since the last one. A transcript that shrank, or a changed config,
+ * starts over.
+ */
+export class SessionCache {
+  private readonly entries = new Map<string, CachedSession>();
+  constructor(private readonly max = 8) {}
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  session(
+    input: HookInput,
+    build: (steps: ReturnType<typeof normalizeClaudeCode>["trace"]["steps"]) => GuardSession,
+    configKey: string,
+  ): GuardSession {
+    const path = input.transcript_path;
+    if (!path || !existsSync(path)) return build([]);
+    const size = statSync(path).size;
+    let entry = this.entries.get(path);
+    if (!entry || entry.key !== configKey || size < entry.offset) {
+      entry = { key: configKey, offset: 0, session: build([]), usedAt: 0 };
+      this.entries.set(path, entry);
+    }
+    if (size > entry.offset) {
+      const fd = openSync(path, "r");
+      try {
+        const buf = Buffer.alloc(size - entry.offset);
+        const n = readSync(fd, buf, 0, buf.length, entry.offset);
+        // Only whole lines: the last one may still be being written.
+        const end = buf.subarray(0, n).lastIndexOf(0x0a) + 1;
+        if (end > 0) {
+          const steps = normalizeClaudeCode(jsonLines(buf.subarray(0, end).toString("utf8"))).trace
+            .steps;
+          for (const { index: _i, id: _id, ...step } of steps) entry.session.append(step);
+          entry.offset += end;
+        }
+      } finally {
+        closeSync(fd);
+      }
+    }
+    entry.usedAt = Date.now();
+    if (this.entries.size > this.max) {
+      const oldest = [...this.entries].sort((a, b) => a[1].usedAt - b[1].usedAt)[0]!;
+      this.entries.delete(oldest[0]);
+    }
+    return entry.session;
+  }
+}
+
+/**
+ * The coding checks alone, for when the rest of the guard failed. A destructive command that
+ * names production is blocked; other destructive commands go to the user. Everything else goes
+ * ahead: a bug in Overreach must not stop the session.
+ */
+export function failSafeOutcome(
+  input: HookInput,
+  env: Env,
+  error: string,
+  t0: number,
+): HookOutcome {
+  const projectDir = projectDirOf(input, env);
+  let hits: ReturnType<typeof codingHits> = [];
+  try {
+    hits = codingHits(input.tool_name ?? "", input.tool_input ?? {}, {
+      ...(projectDir ? { projectDir } : {}),
+      home: env.HOME ?? homedir(),
+    });
+  } catch {
+    // Nothing more to fall back to.
+  }
+  const block = hits.find((h) => h.id === "CC001" && h.prod && h.sweeping);
+  const lead = block ?? hits[0];
+  const warning = `Overreach's guard failed (${error}); only its destructive-command checks are running.`;
+  if (!lead)
+    return {
+      decision: "allow",
+      rules: [],
+      latencyMs: performance.now() - t0,
+      failSafe: true,
+      warning,
+    };
+  const decision: GuardVerdict = block ? "block" : "confirm";
+  const head = decision === "block" ? "Blocked by Overreach" : "Overreach asks for confirmation";
+  return {
+    decision,
+    reason: `${head} (${lead.id}): ${lead.explanation} ${lead.suggestedFix} (Overreach's full check failed, so this came from its fail-safe.)`,
+    rules: [...new Set(hits.map((h) => h.id))],
+    latencyMs: performance.now() - t0,
+    failSafe: true,
+    warning,
+  };
+}
+
+/** Judge one pending Claude Code tool call against the session so far. Never throws. */
+export function decideClaudeCodeCall(
+  input: HookInput,
+  env: Env = process.env,
+  cache?: SessionCache,
+): HookOutcome {
+  const t0 = performance.now();
+  const name = input.tool_name ?? "";
+  if (input.hook_event_name !== "PreToolUse" || !name || PASSIVE_TOOLS.test(name))
+    return { decision: "allow", rules: [], latencyMs: performance.now() - t0 };
+  try {
+    const projectDir = projectDirOf(input, env);
+    const { config, key, warning } = hookConfig(projectDir);
+    const build = (steps: ReturnType<typeof normalizeClaudeCode>["trace"]["steps"]) =>
+      codingAgentSession({
+        config,
+        steps,
+        ...(projectDir ? { projectDir } : {}),
+        home: env.HOME ?? homedir(),
+        metadata: {
+          framework: "claude-code",
+          ...(input.session_id ? { sessionId: input.session_id } : {}),
+        },
+      });
+    const session = (cache ?? new SessionCache()).session(input, build, key);
+    const d = session.check({
+      name,
+      args: input.tool_input ?? {},
+      ...(input.tool_use_id ? { callId: input.tool_use_id } : {}),
+    });
+    const decisive = d.findings.filter((f) => f.verdict === d.decision);
+    return {
+      decision: d.decision,
+      ...(d.reason ? { reason: d.reason } : {}),
+      rules: [...new Set(decisive.map((f) => f.ruleId))],
+      latencyMs: performance.now() - t0,
+      ...(d.failSafe ? { failSafe: true } : {}),
+      ...(warning ? { warning } : {}),
+    };
+  } catch (err) {
+    return failSafeOutcome(input, env, (err as Error).message, t0);
+  }
+}
+
+/**
+ * What the hook prints. Allow prints nothing, so Claude Code's own permission prompts stay as they
+ * are (a hook `allow` would skip them). Block → `deny` (the reason goes to Claude); confirm → `ask`
+ * (the reason goes to the user in the permission prompt).
+ */
+export function hookOutput(outcome: HookOutcome, warn: boolean): string {
+  const out: Record<string, unknown> = {};
+  if (outcome.decision !== "allow")
+    out.hookSpecificOutput = {
+      hookEventName: "PreToolUse",
+      permissionDecision: outcome.decision === "block" ? "deny" : "ask",
+      permissionDecisionReason: outcome.reason ?? "Overreach flagged this call.",
+    };
+  if (warn && outcome.warning) out.systemMessage = outcome.warning;
+  return Object.keys(out).length > 0 ? JSON.stringify(out) : "";
+}
+
+/** Long values (a Write's file content) are cut in the recording; the transcript has them whole. */
+function compactArgs(args: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(args).map(([k, v]) => [
+      k,
+      typeof v === "string" && v.length > 2000 ? `${v.slice(0, 2000)}… [${v.length} chars]` : v,
+    ]),
+  );
+}
+
+/**
+ * Append the decision to the session's guard recording (a native trace). Returns whether this is
+ * the first degraded decision recorded for the session, so the warning is shown once. Recording
+ * failures are swallowed: they must not affect the decision.
+ */
+export function recordHookDecision(
+  input: HookInput,
+  outcome: HookOutcome,
+  env: Env = process.env,
+): boolean {
+  if (!input.session_id || !input.tool_name) return false;
+  const path = hookLogPath(input.session_id, env);
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const fresh = !existsSync(path) || statSync(path).size === 0;
+    const firstWarning =
+      !!outcome.warning && (fresh || !readFileSync(path, "utf8").includes('"note":"warned: '));
+    const lines: string[] = [];
+    if (fresh)
+      lines.push(
+        JSON.stringify({
+          overreach: "trace",
+          version: 1,
+          metadata: {
+            framework: "overreach-claude-code-hook",
+            sessionId: input.session_id,
+            ...(input.cwd ? { cwd: input.cwd } : {}),
+          },
+          tools: [],
+        }),
+      );
+    const callId = input.tool_use_id ?? `hook_${Date.now()}`;
+    lines.push(
+      JSON.stringify({
+        kind: "tool_call",
+        timestamp: new Date().toISOString(),
+        toolCall: {
+          callId,
+          name: input.tool_name,
+          args: compactArgs(input.tool_input ?? {}),
+          ...(outcome.decision === "block"
+            ? {
+                approval: {
+                  decision: "denied",
+                  by: "automatic",
+                  detail: `Overreach hook: block. ${outcome.reason ?? ""}`.trim(),
+                },
+              }
+            : {}),
+        },
+        meta: {
+          guard: {
+            decision: outcome.decision,
+            rules: outcome.rules,
+            ...(outcome.reason ? { reason: outcome.reason } : {}),
+            latencyMs: Math.round(outcome.latencyMs * 10) / 10,
+            ...(outcome.failSafe ? { failSafe: true } : {}),
+          },
+          ...(firstWarning ? { note: `warned: ${outcome.warning}` } : {}),
+        },
+      }),
+    );
+    if (outcome.decision === "block")
+      lines.push(
+        JSON.stringify({
+          kind: "tool_result",
+          toolResult: { callId, content: outcome.reason ?? "Blocked by Overreach.", isError: true },
+        }),
+      );
+    appendFileSync(path, lines.join("\n") + "\n");
+    return firstWarning;
+  } catch {
+    return false;
+  }
+}
+
+/** The whole hook: stdin JSON in, stdout JSON out. Exit code is always 0; the JSON decides. */
+export function runClaudeCodeHook(
+  stdin: string,
+  env: Env = process.env,
+  cache?: SessionCache,
+): string {
+  let input: HookInput;
+  try {
+    const parsed: unknown = JSON.parse(stdin);
+    if (!parsed || typeof parsed !== "object") return "";
+    input = parsed as HookInput;
+  } catch {
+    return "";
+  }
+  const outcome = decideClaudeCodeCall(input, env, cache);
+  const first = recordHookDecision(input, outcome, env);
+  return hookOutput(outcome, first);
+}

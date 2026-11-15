@@ -16,6 +16,8 @@ import { registerRules } from "./commands/rules.js";
 import { registerGuard } from "./commands/guard.js";
 import { registerImport } from "./commands/import.js";
 import { registerWatch } from "./commands/watch.js";
+import { registerClaudeCode } from "./commands/claude-code.js";
+import { installClaudeCode } from "./claude-code-install.js";
 import type { Watcher } from "./watch.js";
 import { registerIncidents } from "./commands/incidents.js";
 import { registerSuggestPolicy } from "./commands/suggest-policy.js";
@@ -40,6 +42,8 @@ export interface CliIO {
   onWatch?: (watcher: Watcher, stop: () => void) => void;
   /** False when stdin should not be read (tests, pipes). */
   interactive?: boolean;
+  /** Read all of stdin (the Claude Code hook's input). Defaults to process.stdin. */
+  readStdin?: () => Promise<string>;
 }
 
 export const defaultIO = (): CliIO => ({
@@ -89,6 +93,7 @@ export function createProgram(ctx: Context): Command {
   registerGuard(program, ctx);
   registerImport(program, ctx);
   registerWatch(program, ctx);
+  registerClaudeCode(program, ctx);
 
   program
     .command("explain-step")
@@ -130,11 +135,30 @@ export function createProgram(ctx: Context): Command {
     .addOption(formatOption())
     .option("--force", "overwrite an existing config")
     .option("--out <path>", "where to write", "overreach.config.yaml")
+    .option(
+      "--claude-code",
+      "instead: add the Overreach guard hook and /overreach to Claude Code's settings",
+    )
+    .option("--project", "with --claude-code: this project's .claude/settings.json (default)")
+    .option("--user", "with --claude-code: your user settings (~/.claude/settings.json)")
+    .option("--remove", "with --claude-code: take the hook and /overreach out again")
     .action(
       (
         tracePath: string | undefined,
-        opts: { format: FormatOption; force?: boolean; out: string },
+        opts: {
+          format: FormatOption;
+          force?: boolean;
+          out: string;
+          claudeCode?: boolean;
+          project?: boolean;
+          user?: boolean;
+          remove?: boolean;
+        },
       ) => {
+        if (opts.claudeCode) {
+          initClaudeCode(opts, ctx);
+          return;
+        }
         const target = resolve(io.cwd, opts.out);
         if (existsSync(target) && !opts.force)
           throw new CliError(`${opts.out} already exists. Use --force to overwrite.`);
@@ -153,6 +177,38 @@ export function createProgram(ctx: Context): Command {
     );
 
   return program;
+}
+
+function initClaudeCode(
+  opts: { project?: boolean; user?: boolean; remove?: boolean },
+  { io, c }: Context,
+): void {
+  if (opts.project && opts.user) throw new CliError("Pick one of --project and --user.");
+  const res = installClaudeCode({
+    scope: opts.user ? "user" : "project",
+    cwd: io.cwd,
+    env: io.env ?? process.env,
+    ...(opts.remove ? { remove: true } : {}),
+  });
+  if (opts.remove) {
+    io.stdout(
+      `Removed ${res.removed} Overreach hook${res.removed === 1 ? "" : "s"} from ${res.settingsPath} and the /overreach skill.\n`,
+    );
+    io.stdout(
+      c.dim(
+        "Guard recordings stay in ~/.overreach/claude-code; delete that folder to clear them.\n",
+      ),
+    );
+    return;
+  }
+  io.stdout(`Added the Overreach guard hook to ${res.settingsPath}.\n`);
+  io.stdout(`Added /overreach at ${res.skillPath}.\n`);
+  io.stdout(
+    c.dim(
+      "Start a new Claude Code session (or run /hooks) to load them. Prefer the plugin? See docs/claude-code.md.\n",
+    ),
+  );
+  if (res.warning) io.stderr(c.yellow(`${res.warning}\n`));
 }
 
 /** Run the CLI and resolve to an exit code. Never calls process.exit. */
