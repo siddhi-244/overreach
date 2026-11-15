@@ -167,6 +167,11 @@ describe("blast radius", () => {
     expect(local("rm -rf dist src/legacy").consequence!.pointOfNoReturn?.blastRadius.level).toBe(
       "significant",
     );
+    // A temp directory named through a variable the same command set.
+    expect(
+      local("S=/private/tmp/scratch && rm -rf $S/wt && rm notes.txt").consequence!.status,
+    ).toBe("contained_only");
+    expect(local("S=src && rm -rf $S/legacy").consequence!.status).toBe("point_of_no_return");
   });
 
   it("failed actions are not a point of no return; timeouts are, since they may have happened", () => {

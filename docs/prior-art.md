@@ -63,33 +63,33 @@ file first and uses a judge only as an option.
 
 ## Comparison
 
-✅ supported · ◐ partial · — not supported. "Overreach" means what ships today; _(v2)_ marks
-features planned in [`V2_PLAN.md`](../V2_PLAN.md) and not yet built.
+✅ supported · ◐ partial · — not supported. "Overreach" means what ships today (v2, 2026-11).
+The tracelint and Langfuse columns were checked on 2026-11-11.
 
-| Capability                                                          | tracelint 0.14                                                | Langfuse                                            | Overreach                                                                                  |
-| ------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Deterministic trace rules, no model needed                          | ✅                                                            | — (evaluators are LLM or custom code)               | ✅                                                                                         |
-| LLM judge                                                           | — (by design)                                                 | ✅                                                  | ◐ optional, every quote verified against the trace                                         |
-| Ignored error / error consumed                                      | ✅ R2a/R2b                                                    | ◐ "unsupported success" rubric (judge)              | ✅ OR003                                                                                   |
-| Hallucinated / unsupported argument                                 | ✅ R3                                                         | —                                                   | ✅ OR001, with character-level evidence spans and near-miss hints                          |
-| Loops and redundant calls                                           | ✅ R4/R5                                                      | —                                                   | ✅ OR010                                                                                   |
-| Schema violation, unknown tool, result contracts                    | ✅ R1/R7/R10/R11                                              | —                                                   | —                                                                                          |
-| Ambiguous selection (picked one of several matches)                 | —                                                             | —                                                   | ✅ OR002                                                                                   |
-| Blind retry of non-idempotent action after timeout                  | ◐ R8 (repeat after success)                                   | —                                                   | ✅ OR004                                                                                   |
-| Unconfirmed / unapproved consequential action                       | ◐ R9 preconditions via contract                               | ◐ permissions rubric (judge)                        | ✅ OR006                                                                                   |
-| Instruction followed from tool output (injection)                   | ◐ R13 off-limits sources                                      | —                                                   | ✅ OR009                                                                                   |
-| "What the agent knew" at each step (knowledge state)                | ◐ provenance internally                                       | —                                                   | ✅                                                                                         |
-| Point of no return, reversibility, blast radius                     | —                                                             | —                                                   | _(v2)_                                                                                     |
-| Counterfactual intervention ("earliest step a guard could stop it") | —                                                             | —                                                   | _(v2)_                                                                                     |
-| Runtime blocking of pending tool calls                              | —                                                             | — (recording only; enforcement left to the runtime) | _(v2)_ guard SDK, sidecar, MCP proxy, Claude Code hook                                     |
-| Reconstructed real-incident regression suite                        | —                                                             | —                                                   | _(v2)_                                                                                     |
-| CI exit codes                                                       | ✅                                                            | —                                                   | ✅ `--fail-on`                                                                             |
-| SARIF, baseline/ratchet, pytest plugin, GitHub Action               | ✅                                                            | —                                                   | —                                                                                          |
-| Fault injection                                                     | ✅                                                            | —                                                   | — (benchmarks use scripted traps instead)                                                  |
-| Hosted dashboards, cost/latency, datasets, annotation               | —                                                             | ✅                                                  | —                                                                                          |
-| Interactive local viewer                                            | — (static HTML report)                                        | ✅ (web app)                                        | ✅ (`overreach view`, static HTML export)                                                  |
-| Input formats                                                       | native, OpenInference/OTel, OpenAI, Langfuse, LangSmith, ATIF | its own SDKs + OTLP                                 | Anthropic, OpenAI Chat, OpenAI Responses, Claude Code, native; _(v2)_ Langfuse, OTel GenAI |
-| Language                                                            | Python                                                        | TS/Python SDKs, server                              | TypeScript (Node + browser)                                                                |
+| Capability                                                          | tracelint 0.14                                                | Langfuse                                            | Overreach                                                                           |
+| ------------------------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Deterministic trace rules, no model needed                          | ✅                                                            | — (evaluators are LLM or custom code)               | ✅                                                                                  |
+| LLM judge                                                           | — (by design)                                                 | ✅                                                  | ◐ optional, every quote verified against the trace                                  |
+| Ignored error / error consumed                                      | ✅ R2a/R2b                                                    | ◐ "unsupported success" rubric (judge)              | ✅ OR003                                                                            |
+| Hallucinated / unsupported argument                                 | ✅ R3                                                         | —                                                   | ✅ OR001, with character-level evidence spans and near-miss hints                   |
+| Loops and redundant calls                                           | ✅ R4/R5                                                      | —                                                   | ✅ OR010                                                                            |
+| Schema violation, unknown tool, result contracts                    | ✅ R1/R7/R10/R11                                              | —                                                   | —                                                                                   |
+| Ambiguous selection (picked one of several matches)                 | —                                                             | —                                                   | ✅ OR002                                                                            |
+| Blind retry of non-idempotent action after timeout                  | ◐ R8 (repeat after success)                                   | —                                                   | ✅ OR004                                                                            |
+| Unconfirmed / unapproved consequential action                       | ◐ R9 preconditions via contract                               | ◐ permissions rubric (judge)                        | ✅ OR006                                                                            |
+| Instruction followed from tool output (injection)                   | ◐ R13 off-limits sources                                      | —                                                   | ✅ OR009                                                                            |
+| "What the agent knew" at each step (knowledge state)                | ◐ provenance internally                                       | —                                                   | ✅                                                                                  |
+| Point of no return, reversibility, blast radius                     | —                                                             | —                                                   | ✅                                                                                  |
+| Counterfactual intervention ("earliest step a guard could stop it") | —                                                             | —                                                   | ✅ intervention cards, verified by replaying the guard                              |
+| Runtime blocking of pending tool calls                              | —                                                             | — (recording only; enforcement left to the runtime) | ✅ guard SDK, HTTP sidecar (+ Python), MCP proxy, Claude Code hook                  |
+| Reconstructed real-incident regression suite                        | —                                                             | —                                                   | ✅ PocketOS, DataTalks.Club, Replit/SaaStr                                          |
+| CI exit codes                                                       | ✅                                                            | —                                                   | ✅ `--fail-on`                                                                      |
+| SARIF, baseline/ratchet, pytest plugin, GitHub Action               | ✅                                                            | —                                                   | —                                                                                   |
+| Fault injection                                                     | ✅                                                            | —                                                   | — (benchmarks use scripted traps instead)                                           |
+| Hosted dashboards, cost/latency, datasets, annotation               | —                                                             | ✅                                                  | —                                                                                   |
+| Interactive local viewer                                            | — (static HTML report)                                        | ✅ (web app)                                        | ✅ (`overreach view`, static HTML export)                                           |
+| Input formats                                                       | native, OpenInference/OTel, OpenAI, Langfuse, LangSmith, ATIF | its own SDKs + OTLP                                 | Anthropic, OpenAI Chat, OpenAI Responses, Claude Code, Langfuse, OTel GenAI, native |
+| Language                                                            | Python                                                        | TS/Python SDKs, server                              | TypeScript (Node + browser)                                                         |
 
 ## Other tools nearby
 
@@ -107,17 +107,17 @@ gateway, look at these.
 
 Overreach's position is narrower: **an incident investigator for agents.**
 
-1. **It starts from real incidents.** The incident replay library _(v2)_ rebuilds publicly reported
+1. **It starts from real incidents.** The incident replay library rebuilds publicly reported
    agent failures as traces, labelled as reconstructions with sources, and they double as a
    regression suite.
 2. **It asks "when did this become unrecoverable, and how bad was it?"** as well as "which step
-   had a defect?" It does this through the point of no return and blast radius _(v2)_.
+   had a defect?" It does this through the point of no return and blast radius.
 3. **It shows what the agent knew.** Every finding is tied to the evidence the agent had at that
    step, with exact quoted spans, and to what was missing.
 4. **One engine, two modes.** The rules that explain an incident after the fact also run on a
-   pending call _(v2)_, so the rule that flags the replay can block the same action live.
+   pending call, so the rule that flags the replay can block the same action live.
 
 If you want a rigorous contract-based CI linter for Python agent traces, tracelint is a good fit.
 If you want a tracing and evaluation platform for a production LLM app, Langfuse is. The tools
-can be used together: Overreach _(v2)_ will import Langfuse exports, and tracelint reads Langfuse
+can be used together: Overreach imports Langfuse exports, and tracelint reads Langfuse
 traces too.

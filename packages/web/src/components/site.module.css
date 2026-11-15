@@ -72,84 +72,33 @@
   font-size: 13px;
   color: var(--text-muted);
 }
-.heroFigure {
+.heroReplay {
   margin: 0;
-  display: grid;
-  grid-template-columns: 170px 1fr;
-  gap: 14px;
-  padding: 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
   box-shadow: var(--shadow);
+  overflow: hidden;
 }
-.exampleTape {
-  position: relative;
-  border-right: 1px solid var(--border);
-  padding-right: 10px;
+.heroVideo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+  background: var(--surface-2);
 }
-.exampleRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 30px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.exampleHot {
-  color: var(--text);
-  font-weight: 600;
-}
-.exampleIdx {
-  width: 14px;
-  text-align: right;
-  font-family: var(--font-mono);
-}
-.exampleDot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 2px solid var(--border);
-  background: var(--surface);
-  flex: none;
-}
-.exampleHot .exampleDot {
-  border-color: var(--sev-critical);
-  background: var(--sev-critical);
-}
-.exampleCard {
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--sev-critical);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  background: var(--bg);
-}
-.exampleHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.exampleTag {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 0 5px;
-  border: 1px solid var(--text);
-  border-radius: 3px;
-}
-.exampleStep {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.exampleTitle {
-  margin: 8px 0 4px;
-  font-weight: 600;
-}
-.exampleText,
-.exampleFix {
-  margin: 4px 0;
+.heroReplay figcaption {
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border);
   font-size: 13px;
+  color: var(--text-muted);
+}
+.heroDisclaimer {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--sev-medium-text);
 }
 
 /* ---------- Sections ---------- */
@@ -176,7 +125,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 .howCard,
@@ -214,7 +163,60 @@
 .ruleJudge {
   border-style: dashed;
 }
-.optional {
+.optional,
+.ruleMode {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ruleMode {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.ccGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 28px;
+  align-items: start;
+}
+.ccNote {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+.terminal {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.terminalBar {
+  display: flex;
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.terminalBar span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border);
+}
+.terminal pre {
+  margin: 0;
+  padding: 14px 16px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.termDim {
+  color: var(--text-muted);
+}
+.terminal figcaption {
+  padding: 8px 16px 12px;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -384,20 +386,25 @@
   color: var(--sev-critical-text);
 }
 
+@media (max-width: 1100px) {
+  .howGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 860px) {
   .hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding-top: 40px;
   }
-  .heroFigure {
-    grid-template-columns: 1fr;
-  }
-  .exampleTape {
-    display: none;
+  .header {
+    flex-wrap: wrap;
+    gap: 8px 16px;
   }
   .howGrid,
+  .ccGrid,
   .compareGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .nav {
     gap: 12px;
@@ -469,7 +476,7 @@
   border-top: 1px solid var(--border);
   font-family: var(--font-mono);
   font-size: 12px;
-  color: var(--accent-text);
+  color: var(--text);
 }
 .brief {
   max-width: 920px;

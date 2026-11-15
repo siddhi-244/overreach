@@ -14,7 +14,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "schemas": "pnpm --filter @overreach/core run schemas",
-    "build:plugin": "node scripts/build-plugin.mjs"
+    "build:plugin": "node scripts/build-plugin.mjs",
+    "capture:replay": "node scripts/capture-replay.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

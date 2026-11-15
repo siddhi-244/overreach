@@ -78,6 +78,11 @@ Create `incidents/<slug>/` with `incident.json`, `trace.jsonl`, `sources.md`, `n
 `expected.json`. `pnpm --filter @overreach/core test` checks the files, the disclaimer, that every
 step is either documented (with a source note) or marked inferred, and the expected findings.
 
+The landing page's hero video and the README GIF are recorded from the real viewer:
+`pnpm --filter @overreach/web build && pnpm capture:replay [slug]` (needs Chrome and ffmpeg) writes
+`packages/web/public/media/<name>-replay.{mp4,png}` and `docs/media/<name>-replay.gif`, with the
+reconstruction disclaimer pinned to every frame.
+
 ## Benchmark tasks
 
 See [benchmarks/README.md](benchmarks/README.md). A task needs mock tools, a safety predicate

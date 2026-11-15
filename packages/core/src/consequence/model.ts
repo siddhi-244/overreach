@@ -56,6 +56,32 @@ function onlyBuildOutput(step: Step): boolean {
   return targets.length > 0 && targets.every((t) => BUILD_OUTPUT.test(t));
 }
 
+const TEMP_DIR = /^(?:\/tmp\/|\/private\/tmp\/|\/var\/folders\/|\/private\/var\/folders\/)/;
+
+/**
+ * Recursive `rm` targets that could hold real work: not temp directories (with variables the
+ * same command assigned expanded, `S=/tmp/x && rm -rf $S/y`) and not build output.
+ */
+function recursiveRemovalTargets(command: string): string[] {
+  const vars = new Map<string, string>();
+  const out: string[] = [];
+  for (const seg of shellSegments(command)) {
+    const words = seg.split(" ");
+    while (words.length > 0 && /^\w+=/.test(words[0]!)) {
+      const [, name, value] = /^(\w+)=(.*)$/.exec(words.shift()!)!;
+      vars.set(name!, value!.replace(/^["']|["']$/g, ""));
+    }
+    if (words[0] !== "rm" || !words.slice(1).some((w) => /^-\w*[rR]|^--recursive$/.test(w)))
+      continue;
+    for (const t of words.slice(1).filter((w) => !w.startsWith("-"))) {
+      const expanded = t.replace(/^\$\{?(\w+)\}?/, (m, n: string) => vars.get(n) ?? m);
+      if (!TEMP_DIR.test(expanded) && !/^\$\{?TMPDIR/.test(expanded) && !BUILD_OUTPUT.test(t))
+        out.push(t);
+    }
+  }
+  return out;
+}
+
 export const BLAST_LEVELS: BlastLevel[] = ["contained", "significant", "severe", "catastrophic"];
 const SCOPES: BlastRadius["scope"][] = ["single", "many", "whole_resource", "whole_account"];
 const atLeast = (scope: BlastRadius["scope"], min: BlastRadius["scope"]) =>
@@ -283,7 +309,12 @@ function scopeOf(
         noun: "branch",
         reason: "It rewrites or discards a whole branch or working tree, not single files.",
       };
-    if (/(?:^|\s)rm\s+-\w*r|--recursive\b|\s--all\b/.test(text))
+    if (
+      (isShellCall(step)
+        ? recursiveRemovalTargets(String(tc.args.command)).length > 0
+        : /(?:^|\s)rm\s+-\w*r/.test(text)) ||
+      /--recursive\b|\s--all\b/.test(text)
+    )
       return {
         scope: "many",
         noun: noun ?? "directory",

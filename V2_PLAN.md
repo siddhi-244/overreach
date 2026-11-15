@@ -4,7 +4,7 @@ Spec: [`overreach-v2-differentiation-prompt.md`](overreach-v2-differentiation-pr
 decisions D1–D20: [`PLAN.md`](PLAN.md). This file covers the audit, the per-section plan, refactors,
 risks and open questions. It is updated at the end of every milestone.
 
-**Status: M8 done (2026-11-14). Next: M9, landing page and README.** Plan approved with all §6 defaults.
+**Status: M1–M9 done (2026-11-15). Left for you: the Claude Code demo video (Q7), a remote, and publishing.** Plan approved with all §6 defaults.
 
 | Milestone                                  | State   |
 | ------------------------------------------ | ------- |
@@ -16,7 +16,7 @@ risks and open questions. It is updated at the end of every milestone.
 | M6 Guard: SDK, sidecar + Python, MCP proxy | ✅ done |
 | M7 Ingestion                               | ✅ done |
 | M8 Claude Code integration                 | ✅ done |
-| M9 Landing + README                        | next    |
+| M9 Landing + README                        | ✅ done |
 
 ---
 
@@ -1126,3 +1126,70 @@ non-alphanumerics → '-'>`);
   - the exact tool_result text Claude Code records for a hook `deny`. The normalizer matches
     `Blocked by Overreach (` in an error result, and a recorded permission decision also works;
   - whether `/overreach`'s pre-approved command runs without a prompt in your permission mode.
+
+### M9 done (2026-11-15)
+
+**Built**
+
+- **Landing page:**
+  - Hero: "Your agent's flight recorder." with the spec's subline, and a muted, looping recording
+    of the PocketOS replay, with its name, the flagged step and the reconstruction disclaimer
+    under it. It stays on the poster frame, with controls, when reduced motion is requested.
+  - Sections in spec order: "Would Overreach have caught it?" (incident cards with the flagged
+    step and point of no return); How it works in four steps (analyze → point of no return →
+    intervention → guard); "Works with Claude Code" with the install commands and the hook's real
+    `deny` output from the demo sandbox; Rules, each marked analyze only / analyze + guard, plus
+    the CC checks and the judge; and Prior art, linking `docs/prior-art.md`.
+- **The report top bar** already had the point-of-no-return line and blast-radius badge (from
+  M3); nothing to add.
+- **The recording is real, not mocked.** `scripts/capture-replay.mjs` (`pnpm capture:replay`)
+  starts the built site and drives headless Chrome over the DevTools protocol, using Node's own
+  WebSocket and no new dependency. It runs `/incidents/<slug>?replay`, pins the disclaimer to
+  every frame, and ends on the point-of-no-return pause. ffmpeg encodes
+  `public/media/pocketos-replay.mp4` (245 KB, 9.3 s), the poster `.png`, and
+  `docs/media/pocketos-replay.gif` (347 KB) for the README.
+- **README in the spec's order:**
+  1. the one line;
+  2. the GIF, with the disclaimer;
+  3. the incident table: damage, flagged step and rule, point of no return, and what the Claude
+     Code hook does;
+  4. a quickstart in three paths (Claude Code users, agent builders, existing traces);
+  5. the rules table with a Mode column (checked against `ruleSupports`, not typed by hand);
+  6. an honest Prior art section.
+
+  The reference sections follow. The repository map, and a roadmap that still listed
+  OpenTelemetry import, are fixed.
+
+- **`docs/prior-art.md`:** the `(v2)` "planned" markers are replaced with what shipped.
+- **The point-of-no-return fix from the M8 report:** a recursive `rm` of a temp directory named
+  through a variable the same command set (`S=/tmp/x && rm -rf $S/y`) no longer counts as deleting
+  a tree of work.
+
+**Verified**
+
+- 525 tests pass (core 423, with a new regression case in the consequence test; cli 45; guard
+  15; judge 18; benchmarks 21; web 3). Lint, prettier, build and typecheck are clean, and the
+  plugin bundles are rebuilt because the consequence fix is inside them.
+- **The landing page** was checked in light and dark, and at 390 px with true device emulation:
+  no horizontal scroll, and only code blocks scroll inside themselves. That pass found and fixed
+  two bugs:
+  - on incident cards, the flag line used `--accent-text` (meant for text on the accent colour),
+    which made it invisible in dark mode, here and on `/incidents` since M4;
+  - single-column grids on phones overflowed because of long code lines (now `minmax(0, 1fr)`).
+- **Incident table:** every value came from `loadIncident` output, not memory. The Replit row
+  says "no step classifies as irreversible", which is the actual reason there's no point of no
+  return. A first draft guessed "rolled back"; I checked, and it was wrong.
+- **Real sessions:** findings are identical to M8 on all 31 sessions (13,476 steps, 131
+  findings). The only change to a point of no return is the intended one (this session's
+  scratchpad cleanup is now "contained").
+
+**Decided on my own**
+
+- **The recording ends on the point of no return** instead of playing to the end. The spec asks
+  for a replay "stopping at the point of no return", and the incident's final step quotes the
+  source's profanity verbatim. It's still visible, small, in the timeline.
+- **New media goes in `docs/media/`.** `docs/img/` is yours (untracked) and I didn't touch it.
+- **The landing page uses `<owner>/overreach`** in the install command, as the docs do, because
+  there's no remote yet. Repo links render only when `NEXT_PUBLIC_REPO_URL` is set, as before.
+- **Not done here:** the Claude Code demo video. It needs a live Claude Code session on your
+  account (Q7). The sandbox, the task and the recording steps are in `demo/claude-code-sandbox/`.
