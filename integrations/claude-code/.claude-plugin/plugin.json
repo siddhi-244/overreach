@@ -3,7 +3,11 @@
   "displayName": "Overreach",
   "version": "0.1.0",
   "description": "Stops destructive actions before they run (force-pushes, dropped tables, deleted infrastructure, production writes nobody confirmed) and audits sessions with /overreach.",
-  "author": { "name": "Siddhi Bhanushali" },
+  "author": {
+    "name": "Siddhi Bhanushali"
+  },
+  "homepage": "https://overreach-tau.vercel.app",
+  "repository": "https://github.com/siddhi-244/overreach",
   "license": "MIT",
   "keywords": ["guard", "safety", "audit", "hooks"]
 }

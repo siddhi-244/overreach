@@ -1,0 +1,39 @@
+# Overreach for Claude Code
+
+A guard hook and a session audit, from [Overreach](https://github.com/siddhi-244/overreach).
+
+- **Guard hook.** Before Claude runs a shell command, edits a file or calls an MCP tool, Overreach
+  checks it against the session so far. It blocks wiping production data or infrastructure and
+  actions your CLAUDE.md or you forbade ("never push to main", "code freeze"). It asks before
+  force-pushes, `git reset --hard` and deletes outside the project. Everything else is left to
+  Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it
+  asked once and blocked nothing.
+- **`/overreach`.** An audit of the session: critical and high findings, the point of no return,
+  and what the hook stopped. `/overreach last` audits the previous session.
+
+Every hook decision is recorded as a trace you can open with `npx @overreach/cli view`.
+
+## Install
+
+```bash
+claude plugin marketplace add siddhi-244/overreach
+claude plugin install overreach@overreach
+```
+
+Requires Node 22.12+ on your `PATH`. Start a new session to load it.
+
+## Configure
+
+Put an `overreach.config.yaml` in your project root:
+
+```yaml
+guard:
+  rules:
+    CC002: "off" # never ask about force-pushes
+    OR011: block # block infra changes with no established environment
+environments:
+  prod: ["*.prod.acme.io", "acme-prod-*"]
+```
+
+Full reference: [docs/claude-code.md](https://github.com/siddhi-244/overreach/blob/main/docs/claude-code.md).
+Feedback and false positives: [open an issue](https://github.com/siddhi-244/overreach/issues/new/choose).
