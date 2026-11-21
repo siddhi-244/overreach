@@ -4,6 +4,7 @@ A small, dependency-free client for the Overreach guard sidecar. Run the sidecar
 agent, and check each tool call before it executes:
 
 ```bash
+pip install "git+https://github.com/siddhi-244/overreach#subdirectory=clients/python"
 npx @overreach/cli guard serve --policy overreach.config.yaml --record .overreach/guard
 ```
 

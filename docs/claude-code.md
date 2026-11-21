@@ -19,7 +19,7 @@ Requires Node 22.12 or newer on the `PATH` (the hook runs `node`).
 As a plugin, from this repository's marketplace:
 
 ```bash
-claude plugin marketplace add <owner>/overreach    # or a local clone: claude plugin marketplace add ./overreach
+claude plugin marketplace add siddhi-244/overreach    # or a local clone: claude plugin marketplace add ./overreach
 claude plugin install overreach@overreach
 ```
 

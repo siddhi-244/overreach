@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/siddhi-244/overreach/discussions
+    about: How to set it up, what a finding means, what you'd like next. Start a discussion.
+  - name: Report a security vulnerability
+    url: https://github.com/siddhi-244/overreach/security/advisories/new
+    about: Please report vulnerabilities privately, not as a public issue.

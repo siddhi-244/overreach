@@ -13,3 +13,10 @@ coverage
 __pycache__/
 *.pyc
 *.egg-info/
+build/
+
+interview.md
+overreach-v2-differentiation-prompt.md
+FEATURE_INSTRUCTION_RULES.md
+PLAN.md
+V2_PLAN.md

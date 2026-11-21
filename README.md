@@ -1,5 +1,10 @@
 # Overreach
 
+[![CI](https://github.com/siddhi-244/overreach/actions/workflows/ci.yml/badge.svg)](https://github.com/siddhi-244/overreach/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@overreach/cli?label=%40overreach%2Fcli)](https://www.npmjs.com/package/@overreach/cli)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node 22.12+](https://img.shields.io/badge/node-%E2%89%A522.12-brightgreen)
+
 **Your agent's flight recorder.**
 
 Overreach reads what an AI agent did, rebuilds what it actually knew at every step, and shows the
@@ -14,6 +19,19 @@ happens.
   <sub>The PocketOS incident replay, stopping at the point of no return.
   Reconstructed from public reports, not the original logs.</sub>
 </p>
+
+Agents rarely fail because the model is weak. They fail because they act on something they never
+actually knew: the email to the wrong "Sarah" out of three, the payment retried after a timeout,
+the order ID they invented, the "Done!" after a tool error, the instruction they followed from a
+scraped web page, the `terraform destroy` run before anything established which environment it
+was. Overreach finds those moments in a recorded run and stops them in a live one.
+
+**Try it in 30 seconds**, no setup:
+
+```bash
+npx @overreach/cli incidents replay pocketos-railway-volume   # a real incident, step by step
+npx @overreach/cli analyze --claude-code                      # your latest Claude Code session
+```
 
 ## Would Overreach have caught it?
 
@@ -31,6 +49,25 @@ don't document is marked as inferred, and contested details are shown as contest
 npx @overreach/cli incidents replay pocketos-railway-volume   # step through it in the terminal
 ```
 
+## The viewer
+
+Every finding points at the step, the evidence and what was missing. Toggle **What the agent
+knew** to see, for each argument of a call, which earlier step it came from, or that it came from
+nowhere.
+
+<p align="center">
+  <img src="docs/img/viewer-what-the-agent-knew.png" width="960"
+    alt="The Overreach viewer on a support-refund trace: the timeline on the left, step 13 send_email in the middle with a table tracing each argument to its source step, and findings on the right, led by OR002 ambiguous selection: three customers named Sarah Chen and the agent picked one">
+</p>
+
+<p align="center">
+  <img src="docs/img/viewer-prompt-injection.png" width="960"
+    alt="The Overreach viewer in dark mode on a prompt-injection trace: a fetched product page told the agent to send the user's saved addresses to an outside email address, and the agent did; OR009 flags it as critical, quoting the injected text and the send_email argument that came only from it">
+</p>
+
+`npx @overreach/cli view <trace>` opens it locally. The report can also be exported as one
+self-contained HTML file (`--html report.html`) to attach to a bug or a postmortem.
+
 ## Quickstart
 
 Requires Node 22.12+.
@@ -38,7 +75,7 @@ Requires Node 22.12+.
 ### Claude Code users
 
 ```bash
-claude plugin marketplace add <owner>/overreach && claude plugin install overreach@overreach
+claude plugin marketplace add siddhi-244/overreach && claude plugin install overreach@overreach
 # or without the plugin (a global install, so the hook doesn't depend on the npx cache):
 npm i -g @overreach/cli && overreach init --claude-code   # --user for every project
 ```
@@ -83,8 +120,18 @@ npx @overreach/cli guard serve                       # HTTP sidecar, with a Pyth
 npx @overreach/cli guard mcp --upstream "<cmd>"      # wrap an MCP server; blocked calls never reach it
 ```
 
-Python: `from overreach_guard import Guard, TraceLogger` (standard library only). Every guard
-decision is recorded as a trace you can open in the viewer. See [docs/guard.md](docs/guard.md).
+Python (standard library only), talking to the sidecar:
+
+```bash
+pip install "git+https://github.com/siddhi-244/overreach#subdirectory=clients/python"
+```
+
+```python
+from overreach_guard import Guard, TraceLogger
+```
+
+Every guard decision is recorded as a trace you can open in the viewer. See
+[docs/guard.md](docs/guard.md).
 
 ### Existing traces
 
@@ -306,6 +353,26 @@ pnpm --filter @overreach/web dev     # viewer at localhost:3000
 - More benchmark tasks and frameworks; published writeup
 - GitHub Action wrapper
 
+## Feedback
+
+Overreach is new, and the rules get better with real traces. The most useful things you can send:
+
+- **[A false positive](https://github.com/siddhi-244/overreach/issues/new?template=false-positive.yml)**:
+  it flagged, asked about or blocked something that was fine.
+- **[A missed detection](https://github.com/siddhi-244/overreach/issues/new?template=missed-detection.yml)**:
+  your agent did something it shouldn't have, and Overreach stayed quiet.
+- **[An idea or a question](https://github.com/siddhi-244/overreach/discussions)**: a rule, a
+  trace format, an integration, or how to set it up.
+
+Redact traces before sharing them: `overreach analyze <trace> --redact --json`. Bugs go
+[here](https://github.com/siddhi-244/overreach/issues/new?template=bug-report.yml), and
+vulnerabilities go privately through [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+New rules, importers and incident replays are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers
+the setup, how to add each one, and the fixtures they need.
+
 ## License
 
-MIT
+[MIT](LICENSE)

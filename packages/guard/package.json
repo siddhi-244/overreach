@@ -26,5 +26,14 @@
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server": "2.4.0",
     "@overreach/core": "workspace:*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/siddhi-244/overreach.git",
+    "directory": "packages/guard"
+  },
+  "homepage": "https://github.com/siddhi-244/overreach#readme",
+  "bugs": {
+    "url": "https://github.com/siddhi-244/overreach/issues"
   }
 }

@@ -139,7 +139,7 @@ export default function Home() {
                 permissions. <code>/overreach</code> audits the session from inside Claude Code.
               </p>
               <pre className={styles.codeBlock}>
-                <code>{`claude plugin marketplace add <owner>/overreach
+                <code>{`claude plugin marketplace add siddhi-244/overreach
 claude plugin install overreach@overreach`}</code>
               </pre>
               <p className={styles.ccNote}>

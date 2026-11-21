@@ -1,0 +1,57 @@
+name: Missed detection
+description: The agent did something it shouldn't have, and Overreach didn't flag or stop it
+title: "Missed: <what the agent did>"
+labels: ["missed-detection", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A real agent mistake that Overreach missed is the most useful thing you can send. If it was a public incident, a link to the write-up helps too: it may become an [incident replay](https://github.com/siddhi-244/overreach/tree/main/incidents).
+
+        **Redact the trace first** with `overreach analyze <trace> --redact --json`, and remove anything else private.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What the agent did
+      description: The action, and why it was wrong. What should the agent have known or asked first?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected Overreach to do
+      description: Which step should have been flagged, and how (finding, ask, block)? Name a rule if one seems close.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did you run it?
+      options:
+        - overreach analyze (CLI report)
+        - Web viewer
+        - Claude Code hook
+        - /overreach in Claude Code
+        - Guard SDK (TypeScript)
+        - HTTP sidecar / Python client
+        - MCP proxy
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: trace
+    attributes:
+      label: Redacted trace (or the relevant steps)
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: Overreach version
+      description: "`overreach --version`"
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Trace format and agent
+      description: e.g. "Claude Code session", "OpenAI Responses from a LangGraph agent"

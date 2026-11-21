@@ -1,0 +1,62 @@
+name: Bug report
+description: Something broke - a crash, a trace that won't load, the viewer, the plugin, the guard
+title: "Bug: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a finding you disagree with, use **False positive** or **Missed detection** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the command you ran and the full error output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: A redacted trace (`--redact`) that reproduces it helps the most.
+      placeholder: |
+        1. npx @overreach/cli analyze trace.json
+        2. ...
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Component
+      options:
+        - CLI
+        - Web viewer
+        - Claude Code plugin / hook
+        - Guard SDK (TypeScript)
+        - HTTP sidecar
+        - Python client
+        - MCP proxy
+        - LLM judge
+        - Trace import (a specific format)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Overreach version
+      description: "`overreach --version`"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Node version (`node --version`), and Claude Code version if relevant
+      placeholder: macOS 26, Node 22.12, Claude Code 3.x
+    validations:
+      required: true

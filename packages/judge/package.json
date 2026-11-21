@@ -31,5 +31,14 @@
     "@overreach/core": "workspace:*",
     "openai": "7.47.0",
     "zod": "4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/siddhi-244/overreach.git",
+    "directory": "packages/judge"
+  },
+  "homepage": "https://github.com/siddhi-244/overreach#readme",
+  "bugs": {
+    "url": "https://github.com/siddhi-244/overreach/issues"
   }
 }

@@ -412,7 +412,7 @@ export function codingRules(opts: CodingCheckOptions = {}): Rule[] {
 
 /** Guard overrides for a coding agent whose harness already asks before running tools. */
 export const CODING_AGENT_GUARD_RULES: Record<string, GuardRuleAction> = {
-  // Claude Code prompts for unapproved tools itself; OR006 would ask a second time (V2_PLAN Q4).
+  // Claude Code prompts for unapproved tools itself; OR006 would ask a second time.
   OR006: "off",
 };
 

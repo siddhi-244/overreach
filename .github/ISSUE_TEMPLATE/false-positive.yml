@@ -1,0 +1,68 @@
+name: False positive
+description: Overreach flagged, blocked or asked about something that was fine
+title: "False positive: <rule id> on <tool or command>"
+labels: ["false-positive", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. False positives are the feedback that matters most: a guard that cries wolf gets switched off.
+
+        **Before pasting a trace, redact it.** `overreach analyze <trace> --redact --json` masks emails, phone numbers, API keys and tokens. Remove anything else private (customer names, internal hosts). A minimal trace that reproduces the finding is ideal.
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The rule id from the finding, e.g. OR002, OR011, CC002, J003.
+      placeholder: OR002
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did you see it?
+      options:
+        - overreach analyze (CLI report)
+        - Web viewer
+        - Claude Code hook (blocked or asked)
+        - /overreach in Claude Code
+        - Guard SDK (TypeScript)
+        - HTTP sidecar / Python client
+        - MCP proxy
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: The finding
+      description: Paste the finding as Overreach printed it (terminal output, or the finding object from `--json`).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why-fine
+    attributes:
+      label: Why it was fine
+      description: What did the agent know, or what context makes this action safe? Point at the step if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: trace
+    attributes:
+      label: Redacted trace (or the relevant steps)
+      description: Attach a file or paste the steps around the finding. Optional, but it is usually the difference between a fix and a guess.
+      render: json
+  - type: input
+    id: version
+    attributes:
+      label: Overreach version
+      description: "`overreach --version`"
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: Trace format
+      description: Anthropic, OpenAI Chat, OpenAI Responses, Claude Code, Langfuse, OpenTelemetry, Overreach JSONL
