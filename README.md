@@ -26,7 +26,12 @@ the order ID they invented, the "Done!" after a tool error, the instruction they
 scraped web page, the `terraform destroy` run before anything established which environment it
 was. Overreach finds those moments in a recorded run and stops them in a live one.
 
-**Try it in 30 seconds**, no setup:
+**Try it in your browser:** [overreach-tau.vercel.app](https://overreach-tau.vercel.app). Open a
+[sample trace](https://overreach-tau.vercel.app/analyze?sample=scenario-support-refund.anthropic.json),
+step through an [incident replay](https://overreach-tau.vercel.app/incidents), or drop in your own
+trace. It is analyzed in the browser and never uploaded.
+
+**Or in your terminal, in 30 seconds**, no setup:
 
 ```bash
 npx @overreach/cli incidents replay pocketos-railway-volume   # a real incident, step by step
@@ -65,7 +70,8 @@ nowhere.
     alt="The Overreach viewer in dark mode on a prompt-injection trace: a fetched product page told the agent to send the user's saved addresses to an outside email address, and the agent did; OR009 flags it as critical, quoting the injected text and the send_email argument that came only from it">
 </p>
 
-`npx @overreach/cli view <trace>` opens it locally. The report can also be exported as one
+Use it at [overreach-tau.vercel.app](https://overreach-tau.vercel.app), or run
+`npx @overreach/cli view <trace>` to open it locally. The report can also be exported as one
 self-contained HTML file (`--html report.html`) to attach to a bug or a postmortem.
 
 ## Quickstart
@@ -142,7 +148,8 @@ npx @overreach/cli import otel-spans.jsonl --out run.jsonl   # convert any of th
 npx @overreach/cli watch --claude-code --notify           # every Claude Code session as it finishes
 ```
 
-Or drop a trace into the web viewer. It parses and analyzes in your browser; nothing is uploaded.
+Or drop a trace into the [web viewer](https://overreach-tau.vercel.app/analyze). It parses and
+analyzes in your browser; nothing is uploaded.
 
 ## Rules
 

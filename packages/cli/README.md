@@ -19,4 +19,6 @@ npx @overreach/cli init --claude-code              # guard hook + /overreach for
 Reads Anthropic Messages, OpenAI Chat Completions and Responses, Claude Code sessions, Langfuse
 exports, OpenTelemetry GenAI spans and Overreach JSONL. Runs locally. Requires Node 22.12+.
 
+Try it in your browser: [overreach-tau.vercel.app](https://overreach-tau.vercel.app)
+
 Documentation, rules and the Claude Code plugin: [github.com/siddhi-244/overreach](https://github.com/siddhi-244/overreach)
