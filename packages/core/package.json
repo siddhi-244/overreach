@@ -1,6 +1,6 @@
 {
   "name": "@overreach/core",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Overreach core: trace normalization, knowledge-state reconstruction, and deterministic overreach detectors.",
   "license": "MIT",
   "type": "module",

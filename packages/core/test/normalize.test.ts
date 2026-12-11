@@ -322,6 +322,15 @@ describe("native normalizer and logger", () => {
 describe("claude code normalizer", () => {
   const load = () => loadTrace(fixture("scenario-claude-code-push.claude-code.jsonl"));
 
+  it("moves harness reminders out of tool results into system steps", () => {
+    const { trace } = loadTrace(fixture("claude-code-negative-hinglish-pr.claude-code.jsonl"));
+    const result = trace.steps.find((s) => s.toolResult?.content.includes("BillForm.tsx"))!;
+    expect(result.toolResult!.content).toBe("M src/components/BillForm.tsx");
+    const next = trace.steps[result.index + 1]!;
+    expect(next.kind).toBe("system");
+    expect(next.text).toContain("Do not mention this ID to the user.");
+  });
+
   it("keeps messages and tool calls and drops bookkeeping lines", () => {
     const { trace, detection } = load();
     expect(detection.format).toBe("claude-code");

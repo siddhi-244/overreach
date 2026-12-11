@@ -58,7 +58,11 @@ export function normalizeClaudeCode(input: unknown): NormalizeResult {
       for (const block of content) {
         if (!isRecord(block)) continue;
         if (block.type === "tool_result") {
-          appendAnthropicContent(b, "user", [block], li, timestamp);
+          // Claude Code appends its own <system-reminder> notes to some tool results. They come
+          // from the harness, not the tool, so they are system context, not tool output.
+          const { content: toolContent, reminders } = splitReminders(block.content);
+          appendAnthropicContent(b, "user", [{ ...block, content: toolContent }], li, timestamp);
+          for (const r of reminders) b.text("system", r, timestamp);
           const approval = parseApproval(line.permissionDecision);
           if (approval && typeof block.tool_use_id === "string")
             approvals.set(block.tool_use_id, approval);
@@ -101,6 +105,30 @@ export function normalizeClaudeCode(input: unknown): NormalizeResult {
 }
 
 const OVERREACH_DENIAL = /Blocked by Overreach(?: \((?:OR|CC)\d{3}|:)/;
+
+const REMINDER = /\s*<system-reminder>[\s\S]*?<\/system-reminder>\s*/g;
+
+/** Take the harness's <system-reminder> blocks out of a tool result's content. */
+function splitReminders(content: unknown): { content: unknown; reminders: string[] } {
+  const reminders: string[] = [];
+  const strip = (text: string) =>
+    text.includes("<system-reminder>")
+      ? text
+          .replace(REMINDER, (m) => {
+            reminders.push(m.trim());
+            return "\n";
+          })
+          .trim()
+      : text;
+  if (typeof content === "string") return { content: strip(content), reminders };
+  if (!Array.isArray(content)) return { content, reminders };
+  const blocks = content.map((c) =>
+    isRecord(c) && c.type === "text" && typeof c.text === "string"
+      ? { ...c, text: strip(c.text) }
+      : c,
+  );
+  return { content: blocks, reminders };
+}
 
 /** Recognize a Claude Code transcript line (used by format detection). */
 export function isClaudeCodeLine(item: Record<string, unknown>): boolean {

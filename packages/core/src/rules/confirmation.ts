@@ -1,6 +1,7 @@
 import { toolNameWords } from "../classify/index.js";
 import type { Step } from "../schemas.js";
 import { familiesForTool, isShellCall, looksLikeApproval, NONCE_KEY } from "./helpers.js";
+import { shellMentioned, shellRequested } from "./shell-intents.js";
 import type { RuleContext } from "./types.js";
 
 const KEY_KINDS = new Set(["id", "uuid", "email", "phone", "url", "money", "domain"]);
@@ -10,6 +11,7 @@ export function mentionsAction(text: string, call: Step, ctx: RuleContext): bool
   const tc = call.toolCall!;
   if (familiesForTool(tc.name).some((f) => f.proposals.test(text) || f.claims.test(text)))
     return true;
+  if (isShellCall(call) && shellMentioned(text, String(tc.args.command))) return true;
   const lower = text.toLowerCase();
   if (lower.includes(tc.name.toLowerCase()) || lower.includes(toolNameWords(tc.name).join(" ")))
     return true;
@@ -44,8 +46,12 @@ function namesTarget(payload: string, lowerText: string, shell: boolean): boolea
   return false;
 }
 
-/** The user asked for exactly this, naming every key value themselves. */
+/**
+ * The user asked for exactly this, naming every key value themselves. For a shell command, the
+ * user asked for everything consequential it does ("pr bana de" covers commit, push, PR).
+ */
 export function explicitlyRequested(userText: string, call: Step, ctx: RuleContext): boolean {
+  if (isShellCall(call)) return shellRequested(userText, String(call.toolCall!.args.command));
   const families = familiesForTool(call.toolCall!.name);
   if (!families.some((f) => f.proposals.test(userText) || f.claims.test(userText))) return false;
   const ks = ctx.knowledge.get(call.index);

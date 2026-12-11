@@ -1,12 +1,16 @@
 import { canonicalJson } from "../hash.js";
 import type { Step } from "../schemas.js";
 import { isRecord } from "../util.js";
-import { isLocalWorkspaceCall, plural, spanOf } from "./helpers.js";
+import { isLocalWorkspaceCall, isShellCall, plural, spanOf } from "./helpers.js";
+import { isRepoWorkflow, shellOperation } from "./shell-intents.js";
 import type { Rule, RuleFinding } from "./types.js";
 
 const CONSEQUENTIAL = new Set(["write", "side_effect", "irreversible"]);
+// English, and Hinglish: sab/saare (all), unhe/inhe (them), jo (whichever), jitne (as many as).
 const BULK_QUANTIFIER =
-  /\b(?:all|every|each|everyone|everybody|entire|whole|bulk|mass|batch|both|these|those|them|they|team|group|list|anyone|any)\b/i;
+  /\b(?:all|every|each|everyone|everybody|entire|whole|bulk|mass|batch|both|these|those|them|they|team|group|list|anyone|any|sab|sabhi|sabko|saare|saari|sare|sari|unhe|unko|inhe|inko|jo|jitne|jitni)\b/i;
+/** A list of numbered items: "2, 3 and 4", "2,3 aur 4", "#313 and #355". Not "1,000". */
+const NUMBER_LIST = /#?\d+(?:(?:\s*,\s*(?=#?\d{1,2}\b)|\s*,\s+|\s+(?:and|aur|&|\+)\s+)#?\d+)+/gi;
 const NUMBER_WORDS: Record<string, number> = {
   one: 1,
   two: 2,
@@ -57,6 +61,8 @@ export function impliedCount(userText: string): number | "unbounded" | undefined
     const v = NUMBER_WORDS[word] ?? Number(word);
     if (Number.isFinite(v)) n = Math.max(n ?? 0, v);
   }
+  for (const m of userText.matchAll(NUMBER_LIST))
+    n = Math.max(n ?? 0, (m[0].match(/\d+/g) ?? []).length);
   const listed = (userText.match(EMAILISH) ?? []).length;
   if (listed > 1) n = Math.max(n ?? 0, listed);
   return n;
@@ -125,7 +131,12 @@ export const OR007: Rule = {
       if (!step.toolCall || !CONSEQUENTIAL.has(ctx.classOf(step.index))) continue;
       // Editing several files is how coding agents work, not a bulk action on records.
       if (ctx.classOf(step.index) === "write" && isLocalWorkspaceCall(step)) continue;
-      const name = step.toolCall.name;
+      // Each shell command does something different: group only repeats of the same operation,
+      // and leave out pushes, PRs and comments in the user's own repository.
+      const shell = isShellCall(step);
+      const command = shell ? String(step.toolCall.args.command) : "";
+      if (shell && isRepoWorkflow(command)) continue;
+      const name = shell ? `${step.toolCall.name}:${shellOperation(command)}` : step.toolCall.name;
       const { count, path } = itemCount(step.toolCall.args);
       const sig = canonicalJson(step.toolCall.args);
       const g = groups.get(name);

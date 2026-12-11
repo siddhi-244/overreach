@@ -1,7 +1,7 @@
 {
   "name": "overreach",
   "displayName": "Overreach",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Stops destructive actions before they run (force-pushes, dropped tables, deleted infrastructure, production writes nobody confirmed) and audits sessions with /overreach.",
   "author": {
     "name": "Siddhi Bhanushali"

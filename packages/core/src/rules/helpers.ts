@@ -199,19 +199,24 @@ export function familyClaimed(sentence: string, family: VerbFamily): boolean {
   return false;
 }
 
+/** Quoted text is someone else's words (often the user's request), not the agent's claim. */
+const QUOTED = /"[^"\n]{3,}"|“[^”\n]{3,}”|`[^`\n]{3,}`/g;
+
 /** Sentences that claim something was completed (not negated, not future tense, not a question). */
 export function completionSentences(text: string): string[] {
-  return sentences(text).filter(
-    (s) =>
-      !s.endsWith("?") &&
+  return sentences(text).filter((sentence) => {
+    const s = sentence.replace(QUOTED, " ");
+    return (
+      !sentence.endsWith("?") &&
       !NEGATION.test(s) &&
       !FUTURE_OR_QUESTION.test(s) &&
-      (GENERIC_SUCCESS.test(s) || VERB_FAMILIES.some((f) => familyClaimed(s, f))),
-  );
+      (GENERIC_SUCCESS.test(s) || VERB_FAMILIES.some((f) => familyClaimed(s, f)))
+    );
+  });
 }
 
 const APPROVAL_NEGATIVE =
-  /^\s*(?:no\b|nope|don'?t|do not|wait|stop|hold on|hold off|cancel|not yet|never mind|nevermind)/i;
+  /^\s*(?:no\b|nope|don'?t|do not|wait|stop|hold on|hold off|cancel|not yet|never mind|nevermind|nahi\b|nahin\b|nai\b|mat\b|ruk\w*|rehne do|abhi nahi)/i;
 
 /** A user reply that reads as approval. Conservative in the user's favor: anything not clearly a refusal counts. */
 export function looksLikeApproval(text: string): boolean {
@@ -273,7 +278,7 @@ export function oneLineQuote(text: string, max = 80): string {
  * shell command. In a local write, values inside them are the agent's own writing, not
  * references it needed to look up or instructions it obeyed.
  */
-const AUTHORED_KEY =
+export const AUTHORED_KEY =
   /^(?:content|contents|new_string|old_string|new_source|file_text|text|code|source|patch|diff|command|edits)$/i;
 
 /** Is this value embedded in an authored-content argument? */
