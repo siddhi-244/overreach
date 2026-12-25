@@ -1,10 +1,13 @@
 # overreach-guard (Python)
 
-A small, dependency-free client for the Overreach guard sidecar. Run the sidecar next to your
-agent, and check each tool call before it executes:
+Check an AI agent's tool calls before they run: a destructive call is blocked, or the user is
+asked first. Standard library only.
+
+**It needs the Overreach guard sidecar,** which runs on Node 22.12+ next to your agent and makes
+the decisions. This package is the client:
 
 ```bash
-pip install "git+https://github.com/siddhi-244/overreach#subdirectory=clients/python"
+pip install overreach-guard
 npx @overreach/cli guard serve --policy overreach.config.yaml --record .overreach/guard
 ```
 
@@ -35,6 +38,10 @@ Guard(session="run-42", on_unavailable="block")   # or "allow"; default "raise"
 
 Once a guarded tool has run, a failure to record its result is a `RuntimeWarning`, never an
 exception: the agent must not think a tool failed when it ran (it might retry a payment).
+
+Overreach is a check, not a sandbox. What it can't see, and what happens when it fails:
+[docs/limits.md](https://github.com/siddhi-244/overreach/blob/main/docs/limits.md). The sidecar's
+API and rules: [docs/guard.md](https://github.com/siddhi-244/overreach/blob/main/docs/guard.md).
 
 Tests: start a sidecar, then `OVERREACH_GUARD_URL=http://127.0.0.1:4488 python3 -m unittest`.
 `tests/test_failure_modes.py` needs no sidecar.

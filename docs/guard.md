@@ -128,6 +128,7 @@ overreach guard serve --policy overreach.config.yaml      # 127.0.0.1:4488, reco
 `--confirm webhook:<url>`, in which case it asks the webhook and answers `allow` or `block`.
 
 Python client (standard library only), in [`clients/python`](../clients/python):
+`pip install overreach-guard`.
 
 ```python
 from overreach_guard import Guard, GuardBlocked

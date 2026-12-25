@@ -90,7 +90,7 @@ npx @overreach/cli guard dry-run "runs/*.jsonl"      # what it would have done o
 Python (standard library only), talking to the sidecar:
 
 ```bash
-pip install "git+https://github.com/siddhi-244/overreach#subdirectory=clients/python"
+pip install overreach-guard
 ```
 
 ```python

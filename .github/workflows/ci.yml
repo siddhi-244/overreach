@@ -21,5 +21,10 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: pnpm test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The Python client builds
+        run: python -m pip install build twine && python -m build clients/python && python -m twine check --strict clients/python/dist/*
       - name: Claude Code plugin bundles are current
         run: pnpm build:plugin && git diff --exit-code integrations/claude-code/scripts

@@ -52,6 +52,9 @@
   Repeated updates to the same item (same `id`, `slug`, `…_id`) count as one item for OR007, so
   republishing one page isn't a bulk action. Over 27 sessions: 18 asks and 3 blocks became 10 asks
   and 0 blocks; the incident replays are caught as before.
+- **`pip install overreach-guard`.** The Python client is on PyPI, published from a tag by a
+  GitHub Actions workflow with trusted publishing (no stored token). It still needs the sidecar:
+  `npx @overreach/cli guard serve`. CI builds the package and checks its metadata on every push.
 
 ## 0.1.1
 

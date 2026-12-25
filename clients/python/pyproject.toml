@@ -1,11 +1,44 @@
 [project]
 name = "overreach-guard"
-version = "0.1.0"
-description = "Client for the Overreach guard sidecar: check AI agent tool calls before they run."
+version = "0.1.1"
+description = "Check an AI agent's tool calls before they run. Needs the Overreach guard sidecar (Node): npx @overreach/cli guard serve."
+readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Siddhi Bhanushali" }]
+keywords = ["ai-agents", "agent-safety", "guardrails", "llm", "tool-calls", "claude", "openai"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: Software Development :: Libraries",
+  "Typing :: Typed",
+]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/siddhi-244/overreach"
+Documentation = "https://github.com/siddhi-244/overreach/blob/main/docs/guard.md"
+Limits = "https://github.com/siddhi-244/overreach/blob/main/docs/limits.md"
+Source = "https://github.com/siddhi-244/overreach/tree/main/clients/python"
+Issues = "https://github.com/siddhi-244/overreach/issues"
+Changelog = "https://github.com/siddhi-244/overreach/blob/main/CHANGELOG.md"
+
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["overreach_guard"]
+
+[tool.setuptools.package-data]
+overreach_guard = ["py.typed"]
