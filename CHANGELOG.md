@@ -44,6 +44,12 @@
   spots (scripts the agent writes, programs with their own credentials, subagents, unknown tools);
   what happens when the guard itself fails, each case linked to its test; what data leaves your
   machine (only what you turn on); and what to pair it with.
+- **Fewer false alarms, found by `guard dry-run` on real sessions.** Writing or editing a local
+  file no longer takes ids from the file's contents to decide which environment it touches (OR013
+  blocked scratch-file writes because an id in them had appeared near the word "Production").
+  Repeated updates to the same item (same `id`, `slug`, `…_id`) count as one item for OR007, so
+  republishing one page isn't a bulk action. Over 27 sessions: 18 asks and 3 blocks became 10 asks
+  and 0 blocks; the incident replays are caught as before.
 
 ## 0.1.1
 

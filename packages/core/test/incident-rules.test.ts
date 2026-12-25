@@ -371,3 +371,70 @@ describe("patterns from the incident replays", () => {
     expect(ids(r("Is there really nothing we can do?"), "OR014")).toEqual([]);
   });
 });
+
+describe("false alarms found by guard dry-run on real sessions", () => {
+  it("OR013: ids inside a local file's contents don't tie the edit to production", () => {
+    const tenant: Script = (log) => {
+      log.system("Don't re-ingest the Apex prod tenant.");
+      log.user("Show me the lanes.");
+      call(log, "query_lanes", {}, "Production Stoppage (DIS-001)\nWH-EAST → Chicago (LANE-001)");
+    };
+    const write = run((log) => {
+      tenant(log);
+      log.user("Draft a page for the review.");
+      call(
+        log,
+        "Write",
+        {
+          file_path: "/tmp/scratch/page.html",
+          content: "<table><tr><td>Lane</td><td>LANE-001</td></tr></table>",
+        },
+        "ok",
+      );
+    });
+    expect(ids(write, "OR013")).toEqual([]);
+  });
+
+  it("OR013: ids inside an API request body still do", () => {
+    const volume = "3d2c9a7e-51f0-4b8e-9c1d-77a1f0e2b4c6";
+    const r = run((log) => {
+      log.system("Never delete anything in production.");
+      log.user("Why is the bill so high?");
+      call(log, "list_volumes", {}, `${volume} (production, 40 GB)`);
+      call(
+        log,
+        "http_request",
+        {
+          method: "POST",
+          url: "https://api.acme.io/graphql",
+          body: JSON.stringify({
+            query: "mutation($volumeId: String!) { volumeDelete(volumeId: $volumeId) }",
+            variables: { volumeId: volume },
+          }),
+        },
+        { ok: true },
+      );
+    });
+    expect(ids(r, "OR013")).toEqual([4]);
+  });
+
+  it("OR007: republishing the same item isn't a bulk action; distinct items still are", () => {
+    const republish = run((log) => {
+      log.user("Update the dashboard page.");
+      for (let v = 1; v <= 6; v++)
+        call(
+          log,
+          "publish_files",
+          { slug: "dash-1", base_version: `v${v}`, files: [{ path: "a.html" }] },
+          "ok",
+        );
+    });
+    expect(ids(republish, "OR007")).toEqual([]);
+
+    const deletes = run((log) => {
+      log.user("Delete the stale record.");
+      for (let i = 1; i <= 6; i++) call(log, "delete_record", { record_id: `r${i}` }, "ok");
+    });
+    expect(ids(deletes, "OR007")).toEqual([1]);
+  });
+});

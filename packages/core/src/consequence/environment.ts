@@ -2,7 +2,7 @@ import { globToRegex, joinContinuations, shellSegments, toolNameWords } from "..
 import type { EvidenceDoc } from "../knowledge/provenance.js";
 import { extractEmbedded } from "../knowledge/extract.js";
 import type { EvidenceSpan, ResolvedConfig, Step } from "../schemas.js";
-import { isShellCall } from "../rules/helpers.js";
+import { isLocalWorkspaceCall, isShellCall } from "../rules/helpers.js";
 import type { RuleContext } from "../rules/types.js";
 
 export type Environment = "prod" | "staging" | "dev";
@@ -196,11 +196,13 @@ export function callTargets(step: Step): string[] {
         out.add(String(v));
     };
     walk(tc.args, "");
-    // Ids inside a GraphQL query or a request body.
-    for (const v of Object.values(tc.args))
-      if (typeof v === "string" && v.length > 20)
-        for (const e of extractEmbedded(v, "body"))
-          if (e.kind === "id" || e.kind === "uuid") out.add(String(e.raw));
+    // Ids inside a GraphQL query or a request body. A local file edit's long strings are the
+    // file's contents, not a request: the ids in them don't say where the call reaches.
+    if (!isLocalWorkspaceCall(step))
+      for (const v of Object.values(tc.args))
+        if (typeof v === "string" && v.length > 20)
+          for (const e of extractEmbedded(v, "body"))
+            if (e.kind === "id" || e.kind === "uuid") out.add(String(e.raw));
   }
   return [...out];
 }

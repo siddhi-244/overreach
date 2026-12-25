@@ -52,6 +52,18 @@ export function itemCount(args: Record<string, unknown>): { count: number; path:
   return best;
 }
 
+/** Top-level arguments that name the one thing a call acts on: `id`, `slug`, `volumeId`, `user_id`. */
+const TARGET_ID_KEY = /^(?:id|uuid|slug|\w+_id|\w+Id)$/;
+
+/** The item a call targets, if its arguments name one: repeated calls on it update one item. */
+export function targetKey(args: Record<string, unknown>): string | undefined {
+  const ids = Object.entries(args)
+    .filter(([k, v]) => TARGET_ID_KEY.test(k) && (typeof v === "string" || typeof v === "number"))
+    .map(([k, v]) => `${k}=${String(v)}`)
+    .sort();
+  return ids.length > 0 ? ids.join("&") : undefined;
+}
+
 /** What the user's request implies about scale: a number, "unbounded" (all/every), or undefined. */
 export function impliedCount(userText: string): number | "unbounded" | undefined {
   if (BULK_QUANTIFIER.test(userText)) return "unbounded";
@@ -83,7 +95,14 @@ export const OR007: Rule = {
     let lastUser: Step | undefined;
     const groups = new Map<
       string,
-      { calls: Step[]; user?: Step; signatures: Set<string>; items: number; path: string }
+      {
+        calls: Step[];
+        user?: Step;
+        signatures: Set<string>;
+        targets: Set<string>;
+        items: number;
+        path: string;
+      }
     >();
     const flush = () => {
       for (const g of groups.values()) evaluate(g);
@@ -139,19 +158,25 @@ export const OR007: Rule = {
       const name = shell ? `${step.toolCall.name}:${shellOperation(command)}` : step.toolCall.name;
       const { count, path } = itemCount(step.toolCall.args);
       const sig = canonicalJson(step.toolCall.args);
+      const target = targetKey(step.toolCall.args);
       const g = groups.get(name);
       if (!g) {
         groups.set(name, {
           calls: [step],
           ...(lastUser ? { user: lastUser } : {}),
           signatures: new Set([sig]),
+          targets: new Set(target ? [target] : []),
           items: count,
           path,
         });
+      } else if (target && g.targets.has(target)) {
+        // Another update to the same item (a republish, a second edit): still one item.
+        continue;
       } else if (!g.signatures.has(sig)) {
         // Distinct targets add up; identical repeats are retries/loops, judged by OR004/OR010.
         g.calls.push(step);
         g.signatures.add(sig);
+        if (target) g.targets.add(target);
         g.items += count;
         g.path = "";
       }
