@@ -113,6 +113,23 @@ describe("Claude Code hook", () => {
     expect((await hookCli({ ...input, tool_input: { command: "ls" } }, env)).stdout).toBe("");
   });
 
+  it("keeps the valid part of a config with a typo in it, and warns", () => {
+    const dir = tempDir();
+    writeFileSync(
+      join(dir, "overreach.config.yaml"),
+      'guard:\n  rules:\n    CC002: "off"\nenvironments:\n  production: ["db-main-*"]\n',
+    );
+    const env = { OVERREACH_HOME: join(dir, "home"), HOME: dir, CLAUDE_PROJECT_DIR: dir };
+    const out = decideClaudeCodeCall(
+      hookInput(transcript(dir), "git push --force origin main"),
+      env,
+    );
+    // CC002 off still applies: the typo elsewhere didn't throw the whole config away.
+    expect(out.decision).toBe("allow");
+    expect(out.warning).toContain('environments.production: unknown key. Did you mean "prod"?');
+    expect(out.warning).toContain("overreach doctor");
+  });
+
   it("uses the project's config: CC rules can be turned off, prod files marked", () => {
     const dir = tempDir();
     writeFileSync(

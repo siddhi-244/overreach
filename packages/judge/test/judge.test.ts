@@ -402,3 +402,12 @@ describe("output schemas", () => {
     }
   });
 });
+
+describe("judge rule IDs", () => {
+  it("are all names a config may use (core's RULE_ID_VALUES)", async () => {
+    const { RULE_ID_VALUES } = await import("@overreach/core");
+    const { JudgeFindingSchema } = await import("../src/schema.js");
+    const known: readonly string[] = RULE_ID_VALUES;
+    for (const id of JudgeFindingSchema.shape.ruleId.options) expect(known).toContain(id);
+  });
+});

@@ -9,7 +9,7 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   codingAgentSession,
   codingHits,
@@ -64,7 +64,11 @@ function projectDirOf(input: HookInput, env: Env): string | undefined {
   return env.CLAUDE_PROJECT_DIR ?? input.cwd;
 }
 
-/** The project's overreach config (`overreach.config.yaml` in the project), or the defaults. */
+/**
+ * The project's overreach config (`overreach.config.yaml` in the project), or the defaults.
+ * Unknown keys and rule IDs are dropped with a warning and the rest still applies; any other
+ * problem falls back to the defaults, with a warning.
+ */
 function hookConfig(projectDir: string | undefined): {
   config: ResolvedConfig;
   /** Changes when the config file does, so cached sessions are rebuilt. */
@@ -72,8 +76,16 @@ function hookConfig(projectDir: string | undefined): {
   warning?: string;
 } {
   try {
-    const { config, path } = loadConfig(undefined, projectDir);
-    return { config, key: path ? `${path}@${statSync(path).mtimeMs}` : "defaults" };
+    const { config, path, warnings } = loadConfig(undefined, projectDir, { lenient: true });
+    return {
+      config,
+      key: path ? `${path}@${statSync(path).mtimeMs}` : "defaults",
+      ...(path && warnings.length > 0
+        ? {
+            warning: `Overreach: ignoring unknown settings in ${basename(path)}: ${warnings.join(" ")} Run \`overreach doctor\` to check the config.`,
+          }
+        : {}),
+    };
   } catch (err) {
     return {
       config: resolveConfig(),

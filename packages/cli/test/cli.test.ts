@@ -108,6 +108,17 @@ describe("analyze", () => {
     expect(stdout).toContain("No findings.");
   });
 
+  it("refuses a config with an unknown key, naming the fix (exit 2)", async () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "overreach.config.yaml"), 'environments:\n  production: ["prod-*"]\n');
+    const out = await cli(
+      ["analyze", join(FIXTURES_DIR, "or001-typo-recipient.anthropic.json")],
+      dir,
+    );
+    expect(out.code).toBe(2);
+    expect(out.stderr).toContain('environments.production: unknown key. Did you mean "prod"?');
+  });
+
   it("reports unknown formats and missing globs clearly", async () => {
     const dir = tempDir();
     writeFileSync(join(dir, "x.json"), '{"hello":1}');

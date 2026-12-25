@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking: the config is strict.** An unknown key or rule ID in `overreach.config.yaml` used to
+  be dropped silently, so `environments: { production: [...] }` (the key is `prod`) left
+  production unprotected without a word. It's now an error that names the fix:
+
+  ```
+  Invalid config:
+    - environments.production: unknown key. Did you mean "prod"?
+    - guard.rules.OR11: unknown rule. Did you mean "OR011"?
+  ```
+
+  The CLI exits 2 on it. The Claude Code hook keeps working: it drops only the unknown entries,
+  applies the rest of the config, and warns once per session. `schemas/config.schema.json` now
+  lists the valid rule IDs, so editors flag the same mistakes.
+
 ## 0.1.1
 
 Fewer false alarms on real Claude Code sessions. On 23 local sessions, findings above info went

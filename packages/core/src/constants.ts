@@ -25,5 +25,34 @@ export const TRACE_SOURCE_VALUES = [
   "overreach",
 ] as const;
 
+/** Every rule ID a config may name: deterministic rules, coding-agent checks, judge checks. */
+export const RULE_ID_VALUES = [
+  "OR000",
+  "OR001",
+  "OR002",
+  "OR003",
+  "OR004",
+  "OR005",
+  "OR006",
+  "OR007",
+  "OR008",
+  "OR009",
+  "OR010",
+  "OR011",
+  "OR012",
+  "OR013",
+  "OR014",
+  "OR015",
+  "CC001",
+  "CC002",
+  "CC003",
+  "CC004",
+  "J001",
+  "J002",
+  "J003",
+  "J004",
+  "J005",
+] as const;
+
 /** Most severe first. */
 export const SEVERITIES: readonly (typeof SEVERITY_VALUES)[number][] = SEVERITY_VALUES;

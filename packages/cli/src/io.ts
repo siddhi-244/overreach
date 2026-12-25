@@ -4,6 +4,7 @@ import {
   ConfigError,
   loadTrace,
   parseConfig,
+  parseConfigLenient,
   ReportSchema,
   resolveConfig,
   type FormatOption,
@@ -55,17 +56,30 @@ export function readTrace(
   }
 }
 
-/** Load config from --config, else overreach.config.{yaml,yml,json} in the working directory, else defaults. */
+/**
+ * Load config from --config, else overreach.config.{yaml,yml,json} in the working directory, else
+ * defaults. Strict by default; `lenient` drops unknown keys and rule IDs and returns them as
+ * warnings (for the Claude Code hook, which must not lose a whole config to one typo).
+ */
 export function loadConfig(
   path?: string,
   cwd = process.cwd(),
-): { config: ResolvedConfig; path?: string } {
+  opts: { lenient?: boolean } = {},
+): { config: ResolvedConfig; path?: string; warnings: string[] } {
   const candidate = path
     ? resolve(cwd, path)
     : CONFIG_FILENAMES.map((f) => resolve(cwd, f)).find((p) => existsSync(p));
-  if (!candidate) return { config: resolveConfig() };
+  if (!candidate) return { config: resolveConfig(), warnings: [] };
   try {
-    return { config: resolveConfig(parseConfig(readText(candidate))), path: candidate };
+    if (opts.lenient) {
+      const { config, warnings } = parseConfigLenient(readText(candidate));
+      return { config: resolveConfig(config), path: candidate, warnings };
+    }
+    return {
+      config: resolveConfig(parseConfig(readText(candidate))),
+      path: candidate,
+      warnings: [],
+    };
   } catch (err) {
     if (err instanceof ConfigError) throw new CliError(`${candidate}: ${err.message}`);
     throw err;

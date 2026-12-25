@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { RULE_ID_VALUES } from "../src/constants.js";
 import { ConfigFileSchema, ReportSchema, StepSchema, TraceSchema } from "../src/schemas.js";
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), "../../../schemas");
@@ -15,10 +16,20 @@ const targets = {
   "config.schema.json": [ConfigFileSchema, "overreach.config.yaml"],
 } as const;
 
+/** Rule-ID keys are checked in `parseConfig`, not the zod schema; give editors the same check. */
+function withRuleIds(json: Record<string, unknown>): Record<string, unknown> {
+  const props = json.properties as Record<string, Record<string, unknown>>;
+  const guard = props.guard?.properties as Record<string, Record<string, unknown>> | undefined;
+  for (const rules of [props.rules, guard?.rules])
+    if (rules) rules.propertyNames = { enum: [...RULE_ID_VALUES] };
+  return json;
+}
+
 for (const [file, [schema, title]] of Object.entries(targets)) {
+  const generated = z.toJSONSchema(schema, { target: "draft-2020-12", unrepresentable: "any" });
   const json = {
     title,
-    ...z.toJSONSchema(schema, { target: "draft-2020-12", unrepresentable: "any" }),
+    ...(file === "config.schema.json" ? withRuleIds(generated) : generated),
   };
   writeFileSync(join(outDir, file), JSON.stringify(json, null, 2) + "\n");
   console.log(`wrote schemas/${file}`);

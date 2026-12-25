@@ -46,7 +46,33 @@
     "rules": {
       "type": "object",
       "propertyNames": {
-        "type": "string"
+        "enum": [
+          "OR000",
+          "OR001",
+          "OR002",
+          "OR003",
+          "OR004",
+          "OR005",
+          "OR006",
+          "OR007",
+          "OR008",
+          "OR009",
+          "OR010",
+          "OR011",
+          "OR012",
+          "OR013",
+          "OR014",
+          "OR015",
+          "CC001",
+          "CC002",
+          "CC003",
+          "CC004",
+          "J001",
+          "J002",
+          "J003",
+          "J004",
+          "J005"
+        ]
       },
       "additionalProperties": {
         "type": "object",
@@ -140,7 +166,33 @@
         "rules": {
           "type": "object",
           "propertyNames": {
-            "type": "string"
+            "enum": [
+              "OR000",
+              "OR001",
+              "OR002",
+              "OR003",
+              "OR004",
+              "OR005",
+              "OR006",
+              "OR007",
+              "OR008",
+              "OR009",
+              "OR010",
+              "OR011",
+              "OR012",
+              "OR013",
+              "OR014",
+              "OR015",
+              "CC001",
+              "CC002",
+              "CC003",
+              "CC004",
+              "J001",
+              "J002",
+              "J003",
+              "J004",
+              "J005"
+            ]
           },
           "additionalProperties": {
             "type": "string",

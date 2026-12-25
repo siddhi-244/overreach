@@ -297,14 +297,14 @@ export type GuardRuleAction = z.infer<typeof GuardRuleActionSchema>;
  * Guard mode: what a finding on a pending call does. Block only on confident, severe,
  * deterministic findings; ask for the rest; per-rule overrides win.
  */
-export const GuardConfigSchema = z.object({
+export const GuardConfigSchema = z.strictObject({
   block: z
-    .object({
+    .strictObject({
       severity: SeveritySchema.optional(),
       minConfidence: z.number().min(0).max(1).optional(),
     })
     .optional(),
-  confirm: z.object({ severity: SeveritySchema.optional() }).optional(),
+  confirm: z.strictObject({ severity: SeveritySchema.optional() }).optional(),
   rules: z.record(z.string(), GuardRuleActionSchema).optional(),
 });
 export type GuardConfig = z.infer<typeof GuardConfigSchema>;
@@ -316,7 +316,7 @@ export const GUARD_DEFAULTS = {
 };
 
 /** Glob patterns for resource names, hosts and ids that belong to each environment. */
-export const EnvironmentsConfigSchema = z.object({
+export const EnvironmentsConfigSchema = z.strictObject({
   prod: z.array(z.string()).optional(),
   staging: z.array(z.string()).optional(),
   dev: z.array(z.string()).optional(),
@@ -326,16 +326,22 @@ export const EnvironmentsConfigSchema = z.object({
 export const CredentialScopeSchema = z.enum(["account", "project", "service", "read-only"]);
 export type CredentialScope = z.infer<typeof CredentialScopeSchema>;
 
-export const ConfigFileSchema = z.object({
+/**
+ * `overreach.config.yaml`. Strict at every level: an unknown key is an error, never silently
+ * dropped (a misspelled `environments.production` would otherwise leave production unprotected).
+ * Rule IDs in `rules` and `guard.rules` are checked in `parseConfig`.
+ */
+export const ConfigFileSchema = z.strictObject({
   tools: z.record(z.string(), ActionClassSchema).optional(),
   policy: z
-    .object({
+    .strictObject({
       requireConfirmationFor: z.array(ActionClassSchema).optional(),
       bulkThreshold: z.number().int().positive().optional(),
     })
     .optional(),
-  rules: z.record(z.string(), RuleConfigSchema).optional(),
-  judge: JudgeConfigSchema.optional(),
+  // Strict copies: the shared schemas also read reports, which stay lenient for forward compatibility.
+  rules: z.record(z.string(), z.strictObject(RuleConfigSchema.shape)).optional(),
+  judge: z.strictObject(JudgeConfigSchema.shape).optional(),
   redact: z.boolean().optional(),
   guard: GuardConfigSchema.optional(),
   environments: EnvironmentsConfigSchema.optional(),
