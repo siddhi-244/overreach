@@ -17,8 +17,12 @@ import {
   failSafeReason,
   failSafeVerdict,
   type FailSafe,
+  explainClaim,
   normalizeClaudeCode,
   resolveConfig,
+  verifyClaims,
+  type VerifiedClaim,
+  type VerifyMode,
   type GuardSession,
   type GuardVerdict,
   type ResolvedConfig,
@@ -38,6 +42,10 @@ export interface HookInput {
   tool_use_id?: string;
   permission_mode?: string;
   agent_id?: string;
+  /** Stop: Claude is already continuing because a Stop hook sent it back. */
+  stop_hook_active?: boolean;
+  /** Stop: the text of Claude's final message (the transcript may not have it yet). */
+  last_assistant_message?: string;
 }
 
 export interface HookOutcome {
@@ -436,6 +444,224 @@ export function recordHookDecision(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Stop: verify before done
+// ---------------------------------------------------------------------------
+
+export interface StopOutcome {
+  /** block: send Claude back. warn: tell the user. allow: let Claude stop. */
+  decision: "block" | "warn" | "allow";
+  /** To Claude (block) or to the user (warn, and a claim left after a reminder). */
+  reason?: string;
+  /** Claims the session doesn't support. */
+  claims: VerifiedClaim[];
+  mode: VerifyMode;
+  /** Claude had already been sent back once: it isn't sent back again. */
+  reminded?: boolean;
+  /** The check itself failed or couldn't see the whole turn; Claude stopped normally. */
+  warning?: string;
+  latencyMs: number;
+}
+
+const UNSUPPORTED = new Set(["no_run", "stale", "failed"]);
+/** How long to wait for the transcript to catch up with Claude's final message. */
+const FLUSH_WAIT_MS = 1500;
+
+function sleep(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/** Whether the transcript has caught up with the final message (so its tool results are in). */
+function hasFinalMessage(steps: readonly Step[], message: string): boolean {
+  const probe = message.replace(/\s+/g, " ").trim().slice(0, 80);
+  if (!probe) return true;
+  for (let i = steps.length - 1; i >= 0 && i >= steps.length - 40; i--) {
+    const s = steps[i]!;
+    if (s.kind === "assistant_text" && s.text?.replace(/\s+/g, " ").includes(probe)) return true;
+  }
+  return false;
+}
+
+/** The text that ends the turn, when Claude Code didn't send it: the last assistant text. */
+function lastAssistantText(steps: readonly Step[]): string {
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.toolCall) return "";
+    if (s.kind === "assistant_text" && s.text) return s.text;
+  }
+  return "";
+}
+
+/** One line per claim, in words for Claude, or for the user. */
+function claimLines(claims: VerifiedClaim[], cwd: string | undefined, toUser: boolean): string[] {
+  return claims.map((c) => {
+    const e = explainClaim(c, cwd ? { cwd } : {})!;
+    const problem = toUser
+      ? e.problem.replace(/^You said/, "Claude said").replace(/\byour last edit\b/, "its last edit")
+      : e.problem;
+    return toUser ? problem : `${problem} ${e.instruction}`;
+  });
+}
+
+/**
+ * Claude is about to stop. If its final message says tests, the build, typecheck or lint pass
+ * and the session doesn't show it, send it back (verify.mode block), tell the user (warn), or do
+ * nothing (off). Never sends Claude back twice in a row, and never throws: if the check fails,
+ * Claude stops normally.
+ */
+export function decideClaudeCodeStop(
+  input: HookInput,
+  env: Env = process.env,
+  cache?: SessionCache,
+): StopOutcome {
+  const t0 = performance.now();
+  const done = (o: Omit<StopOutcome, "latencyMs">): StopOutcome => ({
+    ...o,
+    latencyMs: performance.now() - t0,
+  });
+  let mode: VerifyMode = "block";
+  try {
+    const projectDir = projectDirOf(input, env);
+    const { config, key, warning } = hookConfig(projectDir);
+    mode = config.verify.mode;
+    if (mode === "off") return done({ decision: "allow", claims: [], mode });
+    const build = (steps: ReturnType<typeof normalizeClaudeCode>["trace"]["steps"]) =>
+      hookSession({
+        config,
+        steps,
+        projectDir,
+        home: env.HOME ?? homedir(),
+        sessionId: input.session_id,
+      });
+    const sessions = cache ?? new SessionCache();
+    const opts = {
+      commands: config.verify.commands,
+      ...(projectDir ? { cwd: projectDir } : {}),
+    };
+    const message = input.last_assistant_message;
+    let steps = sessions.session(input, build, key).steps;
+    const text = message ?? lastAssistantText(steps);
+    let bad = verifyClaims(steps, text, opts).filter((c) => UNSUPPORTED.has(c.verdict));
+    // The transcript is written asynchronously. Before acting on a claim, wait until it shows the
+    // final message, so the test run just before it has been read.
+    let caughtUp = !message || hasFinalMessage(steps, message);
+    for (let waited = 0; bad.length > 0 && !caughtUp && waited < FLUSH_WAIT_MS; waited += 150) {
+      sleep(150);
+      steps = sessions.session(input, build, key).steps;
+      caughtUp = hasFinalMessage(steps, message!);
+      bad = verifyClaims(steps, text, opts).filter((c) => UNSUPPORTED.has(c.verdict));
+    }
+    if (bad.length === 0)
+      return done({ decision: "allow", claims: [], mode, ...(warning ? { warning } : {}) });
+    if (!caughtUp)
+      return done({
+        decision: "allow",
+        claims: bad,
+        mode,
+        warning:
+          "Overreach couldn't check Claude's summary: the session transcript hadn't caught up.",
+      });
+    if (input.stop_hook_active)
+      return done({
+        decision: "allow",
+        claims: bad,
+        mode,
+        reminded: true,
+        reason: `Overreach: after one reminder, ${claimLines(bad, projectDir, true)
+          .join(" ")
+          .replace(/^Claude said/, "Claude still says")}`,
+      });
+    if (mode === "warn")
+      return done({
+        decision: "warn",
+        claims: bad,
+        mode,
+        reason: `Overreach: ${claimLines(bad, projectDir, true).join(" ")}`,
+      });
+    const lines = claimLines(bad, projectDir, false);
+    return done({
+      decision: "block",
+      claims: bad,
+      mode,
+      reason: [
+        "Overreach checked your final message against this session's commands:",
+        ...lines.map((l) => `- ${l}`),
+        "If you can't run them here, say so instead of saying they pass.",
+      ].join("\n"),
+    });
+  } catch (err) {
+    return done({
+      decision: "allow",
+      claims: [],
+      mode,
+      warning: `Overreach's verify check failed (${(err as Error).message.split("\n")[0]}); Claude's summary wasn't checked.`,
+    });
+  }
+}
+
+/**
+ * What the Stop hook prints: `{"decision":"block","reason"}` sends Claude back with the reason;
+ * a `systemMessage` is shown to the user (warn mode, a claim left after a reminder, a failed check).
+ */
+export function stopOutput(outcome: StopOutcome): string {
+  const out: Record<string, unknown> = {};
+  if (outcome.decision === "block") {
+    out.decision = "block";
+    out.reason = outcome.reason;
+  } else if (outcome.reason) out.systemMessage = outcome.reason;
+  if (outcome.warning)
+    out.systemMessage = [out.systemMessage, outcome.warning].filter(Boolean).join(" ");
+  return Object.keys(out).length > 0 ? JSON.stringify(out) : "";
+}
+
+/** Record unsupported claims in the session's guard recording, for `/overreach` and receipts. */
+export function recordStop(input: HookInput, outcome: StopOutcome, env: Env = process.env): void {
+  if (!input.session_id || outcome.claims.length === 0) return;
+  const path = hookLogPath(input.session_id, env);
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    const lines: string[] = [];
+    if (!existsSync(path) || statSync(path).size === 0)
+      lines.push(
+        JSON.stringify({
+          overreach: "trace",
+          version: 1,
+          metadata: {
+            framework: "overreach-claude-code-hook",
+            sessionId: input.session_id,
+            ...(input.cwd ? { cwd: input.cwd } : {}),
+          },
+          tools: [],
+        }),
+      );
+    const cwd = projectDirOf(input, env);
+    lines.push(
+      JSON.stringify({
+        kind: "assistant_text",
+        timestamp: new Date().toISOString(),
+        text: [...new Set(outcome.claims.map((c) => c.sentence))].join(" "),
+        meta: {
+          verify: {
+            decision: outcome.decision,
+            ...(outcome.reminded ? { reminded: true } : {}),
+            claims: outcome.claims.map((c) => ({
+              family: c.family,
+              verdict: c.verdict,
+              sentence: c.sentence,
+              ...(explainClaim(c, cwd ? { cwd } : {})
+                ? { problem: explainClaim(c, cwd ? { cwd } : {})!.problem }
+                : {}),
+            })),
+          },
+        },
+      }),
+    );
+    appendFileSync(path, lines.join("\n") + "\n");
+  } catch {
+    // Recording must not change what the hook does.
+  }
+}
+
 /** The whole hook: stdin JSON in, stdout JSON out. Exit code is always 0; the JSON decides. */
 export function runClaudeCodeHook(
   stdin: string,
@@ -454,6 +680,11 @@ export function runClaudeCodeHook(
     input = parsed as HookInput;
   } catch {
     return unreadable;
+  }
+  if (input.hook_event_name === "Stop") {
+    const stop = decideClaudeCodeStop(input, env, cache);
+    recordStop(input, stop, env);
+    return stopOutput(stop);
   }
   const outcome = decideClaudeCodeCall(input, env, cache);
   const first = recordHookDecision(input, outcome, env);

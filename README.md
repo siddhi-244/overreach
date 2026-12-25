@@ -35,7 +35,8 @@ npm i -g @overreach/cli && overreach init --claude-code   # --user for every pro
 The hook checks every shell command, file edit and MCP call before it runs. It blocks wiping
 production data or infrastructure and actions a standing instruction forbids, asks you before
 force-pushes, `git reset --hard` and deletes outside the project, and leaves everything else to
-Claude Code's own permissions.
+Claude Code's own permissions. When Claude finishes a turn saying the tests or the build pass,
+and no passing run came after its last edit, it's sent back to run them or say they weren't run.
 
 **See what it would have done first**, on the sessions you already have. Nothing is run:
 

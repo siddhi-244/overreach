@@ -127,7 +127,10 @@ export interface InstallResult {
   warning?: string;
 }
 
-/** Add (or with `remove`, take out) the Overreach hook and `/overreach` skill. Idempotent. */
+/**
+ * Add (or with `remove`, take out) the Overreach hooks (PreToolUse and Stop) and the `/overreach`
+ * skill. Idempotent.
+ */
 export function installClaudeCode(opts: {
   scope: "project" | "user";
   cwd: string;
@@ -156,6 +159,11 @@ export function installClaudeCode(opts: {
       matcher: HOOK_MATCHER,
       hooks: [{ type: "command", command: cmd.command, args: cmd.args, timeout: 30 }],
     },
+  ];
+  // Stop: verify Claude's claims that tests or the build pass before it stops. No matcher.
+  hooks.Stop = [
+    ...(hooks.Stop ?? []),
+    { hooks: [{ type: "command", command: cmd.command, args: cmd.args, timeout: 30 }] },
   ];
   mkdirSync(base, { recursive: true });
   writeFileSync(settingsPath, JSON.stringify({ ...settings, hooks }, null, 2) + "\n");

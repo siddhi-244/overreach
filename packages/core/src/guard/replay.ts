@@ -106,6 +106,25 @@ export function decisionChanges(before: GuardReplay, after: GuardReplay): Decisi
   return out;
 }
 
+const VerifyReplaySchema = z.object({
+  /** verify.mode in the config used: block sends Claude back, warn tells the user. */
+  mode: z.enum(["block", "warn", "off"]),
+  turnEnds: z.number().int(),
+  flagged: z.array(
+    z.object({
+      stepIndex: z.number().int(),
+      claims: z.array(
+        z.object({
+          family: z.enum(["test", "build", "typecheck", "lint"]),
+          verdict: z.enum(["no_run", "stale", "failed"]),
+          sentence: z.string(),
+          problem: z.string(),
+        }),
+      ),
+    }),
+  ),
+});
+
 /** `overreach guard dry-run --json`: what the guard would have decided over recorded runs. */
 export const DryRunReportSchema = z.object({
   overreachVersion: z.string(),
@@ -129,6 +148,8 @@ export const DryRunReportSchema = z.object({
       counts: VerdictCountsSchema,
       /** Calls that would not have gone straight through (confirm or block). */
       flagged: z.array(ReplayedDecisionSchema),
+      /** Claude Code: what the Stop hook would have found at each turn end (verify before done). */
+      verify: VerifyReplaySchema.optional(),
       /** With `--against`: calls the second config decides differently. */
       changes: z
         .array(
@@ -150,6 +171,8 @@ export const DryRunReportSchema = z.object({
     counts: VerdictCountsSchema,
     /** Confirms and blocks per rule. */
     byRule: z.record(z.string(), z.object({ confirm: z.number().int(), block: z.number().int() })),
+    /** Claude Code: turn ends checked, and how many had a claim the session didn't support. */
+    verify: z.object({ turnEnds: z.number().int(), flagged: z.number().int() }).optional(),
     /** With `--against`: the second config's counts, and how many calls change. */
     against: z.object({ counts: VerdictCountsSchema, changes: z.number().int() }).optional(),
   }),

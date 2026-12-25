@@ -1277,6 +1277,66 @@
                   "rules"
                 ],
                 "additionalProperties": false
+              },
+              "verify": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "block",
+                      "warn",
+                      "allow"
+                    ]
+                  },
+                  "reminded": {
+                    "type": "boolean"
+                  },
+                  "claims": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "family": {
+                          "type": "string",
+                          "enum": [
+                            "test",
+                            "build",
+                            "typecheck",
+                            "lint"
+                          ]
+                        },
+                        "verdict": {
+                          "type": "string",
+                          "enum": [
+                            "supported",
+                            "no_run",
+                            "stale",
+                            "failed",
+                            "unknown"
+                          ]
+                        },
+                        "sentence": {
+                          "type": "string"
+                        },
+                        "problem": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "family",
+                        "verdict",
+                        "sentence"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "decision",
+                  "claims"
+                ],
+                "additionalProperties": false
               }
             },
             "additionalProperties": false

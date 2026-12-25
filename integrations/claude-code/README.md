@@ -1,6 +1,6 @@
 # Overreach for Claude Code
 
-A guard hook and a session audit, from [Overreach](https://github.com/siddhi-244/overreach).
+A guard hook, a check on "tests pass" claims, and a session audit, from [Overreach](https://github.com/siddhi-244/overreach).
 
 - **Guard hook.** Before Claude runs a shell command, edits a file or calls an MCP tool, Overreach
   checks it against the session so far. It blocks wiping production data or infrastructure and
@@ -8,6 +8,9 @@ A guard hook and a session audit, from [Overreach](https://github.com/siddhi-244
   force-pushes, `git reset --hard` and deletes outside the project. Everything else is left to
   Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it
   asked once and blocked nothing.
+- **Verify before done.** When Claude finishes a turn saying tests, the build, typecheck or lint
+  pass, and no passing run came after its last edit, it's sent back once to run them or say they
+  weren't run. `verify.mode: warn` only tells you.
 - **`/overreach`.** An audit of the session: critical and high findings, the point of no return,
   and what the hook stopped. `/overreach last` audits the previous session.
 

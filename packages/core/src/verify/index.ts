@@ -81,10 +81,12 @@ const EDIT_TOOL =
 const SUBAGENT_TOOL = /^(?:Task|Agent)$/;
 
 function outsideProject(path: string, cwd: string | undefined): boolean {
+  const root = cwd ? (cwd.endsWith("/") ? cwd : `${cwd}/`) : undefined;
+  // Inside the project counts, even when the project itself is under /tmp.
+  if (root && path.startsWith(root)) return false;
   // `$d/x.yaml`: a path in a variable is almost always a scratch directory.
   if (isTempPath(path) || /\/\.claude\//.test(path) || path.startsWith("$")) return true;
-  if (!cwd || !path.startsWith("/")) return false;
-  return !path.startsWith(cwd.endsWith("/") ? cwd : `${cwd}/`);
+  return !!root && path.startsWith("/");
 }
 
 /** Every check run, code edit and opaque call in the steps, in order. */
@@ -135,6 +137,78 @@ export function sessionChecks(steps: readonly Step[], opts: VerifyOptions = {}):
 }
 
 const baseName = (p: string) => p.replace(/^.*\//, "");
+
+/**
+ * Where the agent finished a turn: its text after the last tool call, before the user speaks
+ * again or the trace ends. That's where Claude Code's Stop hook runs, and where "all tests pass"
+ * is a report, not a plan. `index` is the turn's last text step; `steps` are all its text steps.
+ */
+export function turnEnds(
+  steps: readonly Step[],
+): Array<{ index: number; steps: Step[]; text: string }> {
+  const out: Array<{ index: number; steps: Step[]; text: string }> = [];
+  let tail: Step[] = [];
+  const close = () => {
+    if (tail.length > 0)
+      out.push({
+        index: tail[tail.length - 1]!.index,
+        steps: tail,
+        text: tail.map((s) => s.text).join("\n\n"),
+      });
+    tail = [];
+  };
+  for (const s of steps) {
+    if (s.kind === "assistant_text" && s.text) tail.push(s);
+    else if (s.toolCall) tail = [];
+    else if (s.kind === "user") close();
+  }
+  close();
+  return out;
+}
+
+/** What the Stop hook would have found at each turn end of a recorded session. */
+export interface VerifyReplay {
+  turnEnds: number;
+  /** Turn ends with a claim the session didn't support. */
+  flagged: Array<{
+    stepIndex: number;
+    claims: Array<{
+      family: CheckFamily;
+      verdict: ClaimVerdict;
+      sentence: string;
+      problem: string;
+    }>;
+  }>;
+}
+
+/** Replay the Stop hook's check over a recorded session: read-only, like `replayGuard`. */
+export function replayVerify(steps: readonly Step[], opts: VerifyOptions = {}): VerifyReplay {
+  const ends = turnEnds(steps);
+  const flagged: VerifyReplay["flagged"] = [];
+  for (const end of ends) {
+    const claims = checkClaims(end.text);
+    if (claims.length === 0) continue;
+    const bad = verdicts(
+      claims,
+      sessionChecks(
+        steps.filter((s) => s.index < end.steps[0]!.index),
+        opts,
+      ),
+    ).filter((c) => c.verdict === "no_run" || c.verdict === "stale" || c.verdict === "failed");
+    if (bad.length > 0)
+      flagged.push({
+        stepIndex: end.index,
+        claims: bad.map((c) => ({
+          family: c.family,
+          verdict: c.verdict,
+          sentence: c.sentence,
+          problem: explainClaim(c, opts.cwd ? { cwd: opts.cwd, steps: true } : { steps: true })!
+            .problem,
+        })),
+      });
+  }
+  return { turnEnds: ends.length, flagged };
+}
 
 /**
  * Check each claim in `text` that tests, the build, typecheck or lint passed against the steps

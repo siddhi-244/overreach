@@ -6,6 +6,7 @@ import {
   decisionChanges,
   OVERREACH_VERSION,
   replayGuard,
+  replayVerify,
   type DryRunReport,
   type GuardReplay,
   type ReplayedDecision,
@@ -128,6 +129,7 @@ export async function runDryRun(
     byRule: {},
     ...(against ? { against: { counts: { allow: 0, confirm: 0, block: 0 }, changes: 0 } } : {}),
   };
+  if (targets.some((t) => t.claudeCode)) totals.verify = { turnEnds: 0, flagged: 0 };
 
   for (const t of targets) {
     // The config the guard would have used: --config, else (Claude Code) the session project's
@@ -188,6 +190,28 @@ export async function runDryRun(
         totals.against!.counts[k] += other.counts[k];
       totals.against!.changes += changes.length;
     }
+    // Claude Code's Stop hook: what verify-before-done would have found at each turn end.
+    let verify: DryRunReport["sessions"][number]["verify"];
+    if (t.claudeCode) {
+      const v = replayVerify(t.trace.steps, {
+        commands: config.verify.commands,
+        ...(t.cwd ? { cwd: t.cwd } : {}),
+      });
+      const flaggedEnds = config.verify.mode === "off" ? [] : v.flagged;
+      verify = {
+        mode: config.verify.mode,
+        turnEnds: v.turnEnds,
+        flagged: flaggedEnds.map((f) => ({
+          stepIndex: f.stepIndex,
+          claims: f.claims.map((c) => ({
+            ...c,
+            verdict: c.verdict as "no_run" | "stale" | "failed",
+          })),
+        })),
+      };
+      totals.verify!.turnEnds += v.turnEnds;
+      totals.verify!.flagged += flaggedEnds.length;
+    }
     sessions.push({
       path: t.path,
       ...(t.sessionId ? { sessionId: t.sessionId } : {}),
@@ -198,6 +222,7 @@ export async function runDryRun(
       consequential: base.consequential,
       counts: base.counts,
       flagged,
+      ...(verify ? { verify } : {}),
       ...(changes ? { changes } : {}),
     });
   }

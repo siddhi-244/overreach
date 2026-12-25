@@ -97,6 +97,26 @@ export function renderDryRun(
     }
   }
 
+  // Verify before done (Claude Code's Stop hook).
+  const verifyOn = sessions.filter((s) => s.verify && s.verify.mode !== "off");
+  const sentBack = verifyOn.flatMap((s) => s.verify!.flagged.map((f) => ({ s, f })));
+  if (totals.verify) {
+    const modes = new Set(verifyOn.map((s) => s.verify!.mode));
+    const verb =
+      modes.size === 1 && modes.has("warn") ? "Would warn you" : "Would send Claude back";
+    out.push(
+      "",
+      '  Verify before done ("tests pass" claims)',
+      verifyOn.length === 0
+        ? c.dim("    verify.mode is off")
+        : row(
+            `  ${verb}`,
+            sentBack.length,
+            `(at ${num(totals.verify.turnEnds)} turn ends${totals.verify.turnEnds > 0 ? `, ${((sentBack.length * 100) / totals.verify.turnEnds).toFixed(1)} per 100` : ""})`,
+          ),
+    );
+  }
+
   const listed = (items: string[][], heading: string | undefined, total: number) => {
     if (total === 0 || opts.list === 0) return;
     if (heading) out.push("", `  ${heading}`);
@@ -141,6 +161,19 @@ export function renderDryRun(
     });
     listed(items, "Calls that wouldn't have gone straight through", flagged.length);
   }
+
+  if (sentBack.length > 0)
+    listed(
+      sentBack.map(({ s, f }) => [
+        `${pad(f.claims.map((cl) => cl.family).join(", "), 6)} ${c.dim(`${sessionTag(s)} · step ${f.stepIndex}`)}`,
+        ...f.claims.map(
+          (cl) =>
+            `       ${cl.problem.replace(/^You said/, "Claude said").replace(/\byour last edit\b/, "its last edit")}`,
+        ),
+      ]),
+      "Claims that wouldn't have passed",
+      sentBack.length,
+    );
 
   out.push(
     "",

@@ -137,6 +137,86 @@
               "additionalProperties": false
             }
           },
+          "verify": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "warn",
+                  "off"
+                ]
+              },
+              "turnEnds": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "flagged": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "stepIndex": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "claims": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "family": {
+                            "type": "string",
+                            "enum": [
+                              "test",
+                              "build",
+                              "typecheck",
+                              "lint"
+                            ]
+                          },
+                          "verdict": {
+                            "type": "string",
+                            "enum": [
+                              "no_run",
+                              "stale",
+                              "failed"
+                            ]
+                          },
+                          "sentence": {
+                            "type": "string"
+                          },
+                          "problem": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "family",
+                          "verdict",
+                          "sentence",
+                          "problem"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "stepIndex",
+                    "claims"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "mode",
+              "turnEnds",
+              "flagged"
+            ],
+            "additionalProperties": false
+          },
           "changes": {
             "type": "array",
             "items": {
@@ -368,6 +448,26 @@
             ],
             "additionalProperties": false
           }
+        },
+        "verify": {
+          "type": "object",
+          "properties": {
+            "turnEnds": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "flagged": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "turnEnds",
+            "flagged"
+          ],
+          "additionalProperties": false
         },
         "against": {
           "type": "object",

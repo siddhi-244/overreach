@@ -169,6 +169,26 @@ describe("guard dry-run: --claude-code", () => {
     expect(await ids("--all-projects")).toHaveLength(4);
   });
 
+  it("counts the turn ends where the Stop hook would have sent Claude back", async () => {
+    const cwd = "/home/dev/app";
+    const home = claudeHome(cwd, [
+      { fixture: "claude-code-verify-stale-run.claude-code.jsonl", id: "s-stale", ageDays: 0 },
+      { fixture: "claude-code-negative-verify-passed.claude-code.jsonl", id: "s-ok", ageDays: 0 },
+    ]);
+    const env = { CLAUDE_CONFIG_DIR: home };
+    const r = await cli(["guard", "dry-run", "--claude-code", "--json"], cwd, { env });
+    const report = json(r.stdout);
+    expect(report.totals.verify).toEqual({ turnEnds: 2, flagged: 1 });
+    const stale = report.sessions.find((s) => s.path.endsWith("s-stale.jsonl"))!;
+    expect(stale.verify?.mode).toBe("block");
+    expect(stale.verify?.flagged[0]!.claims[0]).toMatchObject({ family: "test", verdict: "stale" });
+    const text = await cli(["guard", "dry-run", "--claude-code"], cwd, { env });
+    expect(text.stdout).toMatch(/Would send Claude back\s+1\s+\(at 2 turn ends, 50\.0 per 100\)/);
+    expect(text.stdout).toMatch(
+      /Claude said "All tests pass\.", but the last test run, `pnpm test 2>&1 \| tail -4` \(step 3\), was before its last edit to `src\/money\.ts` \(step 5\)/,
+    );
+  });
+
   it("finds a project whose directory name was cut at 200 characters", async () => {
     const long = "/work/" + "very-long-folder-name/".repeat(12) + "app";
     expect(projectDirName(long).length).toBeGreaterThan(200);

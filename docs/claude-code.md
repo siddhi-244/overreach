@@ -97,6 +97,36 @@ PocketOS's volume delete (the environment was never established). Replayed over 
 Code sessions (4,440 consequential tool calls), it asked once (an HTTP DELETE against a
 production API) and blocked nothing.
 
+## Verify before done
+
+When Claude finishes a turn, the plugin's Stop hook reads its final message. If it says tests, the
+build, typecheck or lint pass, and the session shows no matching command that passed after
+Claude's last code edit, Claude is sent back with the reason:
+
+> You said "All tests pass.", but the last test run, `pnpm test`, was before your last edit to
+> `src/api.ts`. Run the tests again and report the result.
+
+- **Recognized checks:** package scripts (`pnpm test`, `npm run build`, `make lint`, `pnpm ci`),
+  known runners (vitest, jest, pytest, `go test`, `cargo test`, tsc, eslint, ruff, prettier
+  --check…), and the commands you list under `verify.commands`.
+- **Never fires on** quotes, hedges ("should pass"), an honest "I couldn't run the tests", claims
+  about CI, named checks of Claude's own ("the offline test passes"), or results it can't read.
+- **At most once in a row.** If Claude still says it after being sent back, it stops, and you're
+  told instead. The claim is also recorded for `/overreach`.
+
+Over 29 of the maintainer's sessions (501 turn ends), it would have sent Claude back twice, both
+real: a build run before the last edit, and a typecheck that had errored.
+
+```yaml
+verify:
+  mode: block # block (send Claude back, the default), warn (tell you only), off
+  commands:
+    test: ["./scripts/check.sh"] # also counts as a test run
+```
+
+`overreach guard dry-run --claude-code` shows how often it would have fired on your sessions. See
+[limits.md](limits.md#what-verify-before-done-cant-see) for what it can't see.
+
 ## Customize
 
 The hook reads `overreach.config.yaml` in the project root (`$CLAUDE_PROJECT_DIR`):

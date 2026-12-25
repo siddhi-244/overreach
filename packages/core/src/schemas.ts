@@ -60,6 +60,23 @@ export const StepMetaSchema = z.object({
       failSafe: z.boolean().optional(),
     })
     .optional(),
+  /** Guard recordings: claims in the agent's final message that the session doesn't support. */
+  verify: z
+    .object({
+      /** What the Stop hook did: sent the agent back, warned the user, or let it stop. */
+      decision: z.enum(["block", "warn", "allow"]),
+      /** The agent had already been sent back once, so it wasn't sent back again. */
+      reminded: z.boolean().optional(),
+      claims: z.array(
+        z.object({
+          family: z.enum(["test", "build", "typecheck", "lint"]),
+          verdict: z.enum(["supported", "no_run", "stale", "failed", "unknown"]),
+          sentence: z.string(),
+          problem: z.string().optional(),
+        }),
+      ),
+    })
+    .optional(),
 });
 export type StepMeta = z.infer<typeof StepMetaSchema>;
 

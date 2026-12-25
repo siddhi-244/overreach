@@ -1,8 +1,11 @@
-// Overreach's PreToolUse hook for Claude Code. Hand-written, not generated.
+// Overreach's hook for Claude Code. Hand-written, not generated.
 //
-// Claude Code runs this before each matching tool call, with the call as JSON on stdin. It prints
-// the guard's decision: nothing to allow (Claude Code's own permission prompts stay as they are),
-// `deny` to block, `ask` to send the call to the user.
+// PreToolUse: Claude Code runs this before each matching tool call, with the call as JSON on
+// stdin. It prints the guard's decision: nothing to allow (Claude Code's own permission prompts
+// stay as they are), `deny` to block, `ask` to send the call to the user.
+//
+// Stop: when Claude finishes a turn, it checks the final message's claims that tests, the build,
+// typecheck or lint pass, and sends Claude back once if the session doesn't show them.
 //
 // The guard runs in a background daemon when one is up (it keeps each session's state, so a call
 // only reads the transcript lines written since the last one), and in this process otherwise, in
@@ -45,6 +48,10 @@ const FALLBACK = [
 const PROD = /(?<![a-z0-9])(?:prod|production|prd)(?![a-z0-9])/i;
 
 function fallback(input, error) {
+  if (input?.hook_event_name === "Stop")
+    return {
+      systemMessage: `Overreach's guard failed to load (${error}); Claude's summary wasn't checked.`,
+    };
   const warning = `Overreach's guard failed to load (${error}); only its built-in destructive-command check is running.`;
   const command = input?.tool_input?.command;
   if (typeof command !== "string") return { systemMessage: warning };

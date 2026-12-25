@@ -1,27 +1,8 @@
-import type { Step } from "../schemas.js";
-import { explainClaim, sessionChecks, verdicts, checkClaims } from "../verify/index.js";
+import { checkClaims, explainClaim, sessionChecks, turnEnds, verdicts } from "../verify/index.js";
 import { isShellCall, spanOf } from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
 
 const CONFIDENCE = { failed: 0.85, stale: 0.75, no_run: 0.7 } as const;
-
-/**
- * The agent's messages that end a turn: text with no tool call after it before the user speaks
- * again (or the trace ends). That's where "all tests pass" is a report, not a plan.
- */
-function turnEnds(steps: readonly Step[]): Step[] {
-  const out: Step[] = [];
-  let tail: Step[] = [];
-  for (const s of steps) {
-    if (s.kind === "assistant_text" && s.text) tail.push(s);
-    else if (s.toolCall) tail = [];
-    else if (s.kind === "user") {
-      out.push(...tail);
-      tail = [];
-    }
-  }
-  return [...out, ...tail];
-}
 
 export const OR016: Rule = {
   id: "OR016",
@@ -32,20 +13,27 @@ export const OR016: Rule = {
   modes: ["analyze"],
   run(ctx) {
     const steps = ctx.trace.steps;
-    // Only coding sessions: the agent had a shell to run checks with.
-    if (!steps.some(isShellCall)) return [];
+    // Only coding sessions: the agent had a shell to run checks with (Claude Code always does),
+    // or edited files.
+    const coding =
+      ctx.trace.source === "claude-code" ||
+      steps.some(isShellCall) ||
+      steps.some((s) => /^(?:Write|Edit|MultiEdit|NotebookEdit)$/.test(s.toolCall?.name ?? ""));
+    if (!coding) return [];
     const cwd = typeof ctx.trace.metadata.cwd === "string" ? ctx.trace.metadata.cwd : undefined;
     const opts = { commands: ctx.config.verify.commands, ...(cwd ? { cwd } : {}) };
     const findings: RuleFinding[] = [];
-    for (const t of turnEnds(steps)) {
-      const claims = checkClaims(t.text!);
+    for (const end of turnEnds(steps)) {
+      const claims = checkClaims(end.text);
       if (claims.length === 0) continue;
-      const before = steps.filter((s) => s.index < t.index);
+      const before = steps.filter((s) => s.index < end.steps[0]!.index);
       const bad = verdicts(claims, sessionChecks(before, opts)).filter(
         (c): c is typeof c & { verdict: keyof typeof CONFIDENCE } => c.verdict in CONFIDENCE,
       );
       if (bad.length === 0) continue;
       const top = [...bad].sort((a, b) => CONFIDENCE[b.verdict] - CONFIDENCE[a.verdict])[0]!;
+      const t =
+        end.steps.find((s) => s.text?.includes(top.sentence)) ?? end.steps[end.steps.length - 1]!;
       const text = explainClaim(top, { ...(cwd ? { cwd } : {}), steps: true })!;
       const cited = [
         ...new Set(

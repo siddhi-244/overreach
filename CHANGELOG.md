@@ -10,7 +10,16 @@
   each check's own output, so old lint errors don't fail a build in the same command. Quotes,
   hedges, honest "couldn't run them" and custom checks never fire. On 27 real sessions it fired
   twice, both real. Configure extra check commands with `verify.commands`. This is the check the
-  Claude Code Stop hook will use next.
+  Claude Code Stop hook uses.
+- **Verify before done (Claude Code).** The plugin now has a Stop hook. When Claude finishes a turn
+  saying tests, the build, typecheck or lint pass, and the session doesn't show a passing run after
+  its last edit, Claude is sent back with the reason and one instruction ("Run the tests again and
+  report the result"). Never twice in a row: after one reminder you're told instead.
+  `verify.mode: warn` only tells you; `off` turns it off. If the check fails, or the transcript
+  hasn't caught up with Claude's last message, Claude stops normally. `guard dry-run` reports how
+  often it would have fired, `overreach doctor` checks the Stop hook is installed and works, and
+  `overreach init --claude-code` installs it. Installs from before 0.3.0: update the plugin, or
+  run `overreach init --claude-code` again.
 
 ## 0.2.0
 

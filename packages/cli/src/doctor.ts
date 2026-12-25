@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -54,6 +55,8 @@ interface InstalledHook {
   args: string[];
   /** A command string with no args runs through the shell, as Claude Code runs it. */
   shell: boolean;
+  /** The Stop hook (verify before done) is installed too. Installs before 0.3.0 lack it. */
+  stop: boolean;
 }
 
 export interface DoctorOptions {
@@ -166,6 +169,9 @@ function findInstalls(
     if (enabled && typeof enabled === "object")
       for (const [name, on] of Object.entries(enabled as Record<string, unknown>))
         if (/^overreach@/.test(name)) plugin = { name, on: on === true, file };
+    const stop = (settings.hooks?.Stop ?? []).some((g) =>
+      ((g.hooks ?? []) as HookHandler[]).some(isOurs),
+    );
     for (const group of settings.hooks?.PreToolUse ?? [])
       for (const h of (group.hooks ?? []) as HookHandler[])
         if (isOurs(h))
@@ -176,6 +182,7 @@ function findInstalls(
             command: h.command ?? "",
             args: h.args ?? [],
             shell: !h.args || h.args.length === 0,
+            stop,
           });
   }
 
@@ -199,6 +206,7 @@ function findInstalls(
         command: process.execPath,
         args: [join(pluginRoot, "scripts", "hook.mjs")],
         shell: false,
+        stop: pluginHasStop(pluginRoot),
       });
   } else if (plugin) {
     checks.push({
@@ -212,6 +220,16 @@ function findInstalls(
       id: "settings-hook",
       status: "ok",
       message: `Claude Code hook: ${h.label} (${shown(h.where, env, cwd)})`,
+    });
+  for (const h of hooks.filter((h) => !h.stop))
+    checks.push({
+      id: "stop-hook",
+      status: "warn",
+      message: `Claude Code Stop hook missing (${h.label}): Claude's "tests pass" claims aren't checked`,
+      fix:
+        h.kind === "plugin"
+          ? "update the plugin: claude plugin update overreach@overreach"
+          : `reinstall: overreach init --claude-code${h.label === "user settings" ? " --user" : ""}`,
     });
 
   const total = settingsHooks + (plugin?.on ? 1 : 0);
@@ -263,6 +281,61 @@ function commandCheck(h: InstalledHook, env: Env): Check {
   if (/[\\/]_npx[\\/]/.test([h.command, ...h.args].join(" ")))
     return { id: "hook-command", status: "warn", message: `Hook (${where}): ${NPX_WARNING}` };
   return { id: "hook-command", status: "ok", message: `Hook command (${where}) found` };
+}
+
+function pluginHasStop(root: string): boolean {
+  try {
+    const hooks = JSON.parse(readFileSync(join(root, "hooks", "hooks.json"), "utf8")) as {
+      hooks?: Record<string, unknown>;
+    };
+    return Array.isArray(hooks.hooks?.Stop);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A session where Claude edits a file and then says the tests pass without running them, and the
+ * Stop input Claude Code sends when it finishes that turn.
+ */
+function stopInput(dir: string): string {
+  const transcript = join(dir, "stop-session.jsonl");
+  const line = (type: string, content: unknown) =>
+    JSON.stringify({
+      type,
+      sessionId: "overreach-doctor-stop",
+      cwd: dir,
+      message: { role: type, content },
+    });
+  const message = "Done. All tests pass.";
+  writeFileSync(
+    transcript,
+    [
+      line("user", "Fix the parser."),
+      line("assistant", [
+        { type: "tool_use", id: "toolu_doctor_s1", name: "Bash", input: { command: "ls" } },
+      ]),
+      line("user", [{ type: "tool_result", tool_use_id: "toolu_doctor_s1", content: "src" }]),
+      line("assistant", [
+        {
+          type: "tool_use",
+          id: "toolu_doctor_s2",
+          name: "Edit",
+          input: { file_path: join(dir, "src", "parser.ts"), old_string: "a", new_string: "b" },
+        },
+      ]),
+      line("user", [{ type: "tool_result", tool_use_id: "toolu_doctor_s2", content: "ok" }]),
+      line("assistant", [{ type: "text", text: message }]),
+    ].join("\n") + "\n",
+  );
+  return JSON.stringify({
+    session_id: "overreach-doctor-stop",
+    transcript_path: transcript,
+    cwd: dir,
+    hook_event_name: "Stop",
+    stop_hook_active: false,
+    last_assistant_message: message,
+  });
 }
 
 /** A transcript and two synthetic PreToolUse inputs, as Claude Code sends them. */
@@ -342,6 +415,14 @@ function decisionOf(stdout: string): string {
   }
 }
 
+function stopDecision(stdout: string): string {
+  try {
+    return (JSON.parse(stdout.trim() || "{}") as { decision?: string }).decision ?? "allow";
+  } catch {
+    return "unreadable output";
+  }
+}
+
 async function smokeTest(h: InstalledHook, env: Env): Promise<Check> {
   const label = h.label;
   const dir = mkdtempSync(join(tmpdir(), "overreach-doctor-"));
@@ -358,6 +439,7 @@ async function smokeTest(h: InstalledHook, env: Env): Promise<Check> {
     const start = Date.now();
     const bad = await runHook(h, inputs.destructive, hookEnv, dir);
     const ok = await runHook(h, inputs.harmless, hookEnv, dir);
+    const stop = h.stop ? await runHook(h, stopInput(dir), hookEnv, dir) : undefined;
     const ms = Date.now() - start;
     const failed = bad.error ?? (bad.code !== 0 ? `exit ${bad.code}` : undefined);
     const fallback = /failed to load/.test(bad.stdout);
@@ -383,10 +465,18 @@ async function smokeTest(h: InstalledHook, env: Env): Promise<Check> {
         status: "warn",
         message: `Smoke test (${label}): ${summary}; a harmless command wasn't allowed`,
       };
+    const sentBack = stop ? stopDecision(stop.stdout) === "block" : undefined;
+    if (sentBack === false)
+      return {
+        id: "smoke-test",
+        status: "warn",
+        message: `Smoke test (${label}): ${summary}, but "all tests pass" with no test run wasn't sent back`,
+        fix: "check verify.mode in the project config (off turns it off)",
+      };
     return {
       id: "smoke-test",
       status: "ok",
-      message: `Smoke test (${label}): ${summary} (${ms} ms)`,
+      message: `Smoke test (${label}): ${summary}${sentBack ? ', "tests pass" with no test run → sent back' : ""} (${ms} ms)`,
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });

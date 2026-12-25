@@ -226,7 +226,9 @@ function initClaudeCode(
     );
     return;
   }
-  io.stdout(`Added the Overreach guard hook to ${res.settingsPath}.\n`);
+  io.stdout(
+    `Added the Overreach hooks to ${res.settingsPath}: the guard (before each call) and verify before done (when Claude stops).\n`,
+  );
   io.stdout(`Added /overreach at ${res.skillPath}.\n`);
   io.stdout(
     c.dim(

@@ -212,7 +212,7 @@ describe("overreach init --claude-code", () => {
     );
 
     const r = await cli(["init", "--claude-code", "--remove"], dir, { env });
-    expect(r.stdout).toContain("Removed 1 Overreach hook");
+    expect(r.stdout).toContain("Removed 2 Overreach hooks"); // PreToolUse and Stop
     expect(JSON.parse(readFileSync(settingsPath, "utf8"))).toEqual(mine);
     expect(existsSync(join(dir, ".claude/skills/overreach"))).toBe(false);
   });
