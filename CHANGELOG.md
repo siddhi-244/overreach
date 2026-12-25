@@ -35,6 +35,11 @@
   and blocks (per 1,000 calls), counts per rule and each flagged call. `--against <config>` lists
   the decisions a config change would move. Nothing is executed. `--json` follows the new
   `schemas/dry-run.schema.json`.
+- **`overreach doctor`: check the setup.** Finds the Claude Code hook (plugin and/or settings,
+  warns when both run), smoke-tests the installed hook (a `DROP TABLE` on production must be denied,
+  `ls` allowed), and checks Node, the hook command, the config (naming each mistake), the guard
+  daemon, the recordings directory, the transcripts and, with `--sidecar`, the HTTP sidecar. Local
+  only; exits 1 on a problem; `--json` available.
 
 ## 0.1.1
 

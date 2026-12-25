@@ -1,5 +1,6 @@
 import { existsSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
+import { homedir } from "node:os";
 import { resolve } from "node:path";
 import {
   explainStep,
@@ -23,6 +24,8 @@ import { registerIncidents } from "./commands/incidents.js";
 import { registerSuggestPolicy } from "./commands/suggest-policy.js";
 import { registerView } from "./commands/view.js";
 import { renderExplanation } from "./render/explain.js";
+import { renderDoctor } from "./render/doctor.js";
+import { runDoctor } from "./doctor.js";
 import { makeColors, type Colors } from "./render/style.js";
 
 export interface CliIO {
@@ -125,6 +128,28 @@ export function createProgram(ctx: Context): Command {
         );
       },
     );
+
+  program
+    .command("doctor")
+    .description("check that the Claude Code hook, config, daemon and recordings work (local only)")
+    .option("--sidecar [url]", "also check the HTTP sidecar (default http://127.0.0.1:4488)")
+    .option("--json", "print the machine-readable report")
+    .action(async (opts: { sidecar?: string | boolean; json?: boolean }) => {
+      const env = io.env ?? process.env;
+      const report = await runDoctor({
+        cwd: io.cwd,
+        env,
+        ...(opts.sidecar
+          ? { sidecar: typeof opts.sidecar === "string" ? opts.sidecar : "http://127.0.0.1:4488" }
+          : {}),
+      });
+      io.stdout(
+        opts.json
+          ? JSON.stringify(report, null, 2) + "\n"
+          : renderDoctor(report, c, env.HOME ?? homedir()),
+      );
+      if (report.problems > 0) ctx.setExitCode(1);
+    });
 
   program
     .command("init")

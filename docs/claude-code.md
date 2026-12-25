@@ -40,6 +40,18 @@ overreach init --claude-code --user     # every project: ~/.claude/settings.json
 This adds a `PreToolUse` hook (merged into whatever hooks you already have) and a `/overreach`
 skill. Start a new session, or open `/hooks`, to load them.
 
+Then check it works:
+
+```bash
+overreach doctor
+```
+
+It finds the plugin or settings hook (and warns if both are installed, so every call is checked
+twice), runs the installed hook on a synthetic `DROP TABLE` on production and on `ls`, and checks
+the config, the guard daemon, the recordings directory and the transcripts. Everything is local; it
+exits 1 if something is broken. A plugin loaded with `--plugin-dir` isn't in any settings file, so
+doctor can't see it.
+
 ## What the hook stops
 
 The hook runs for `Bash`, `PowerShell`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `WebFetch`,
@@ -145,6 +157,8 @@ starting Node. The background process listens on `~/.overreach/guard.sock` (a so
 open) and exits after 10 idle minutes. `OVERREACH_GUARD_DAEMON=0` turns it off.
 
 ## When something goes wrong
+
+Run `overreach doctor` first: it shows which part isn't working and what to do about it.
 
 A failed hook doesn't block in Claude Code; the call goes ahead. So Overreach fails in two
 layers:

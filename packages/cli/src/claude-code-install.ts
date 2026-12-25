@@ -49,24 +49,25 @@ export function hookCommand(env: Env, script = process.argv[1]): HookCommand {
   };
 }
 
-interface HookHandler {
+export interface HookHandler {
   type?: string;
   command?: string;
   args?: string[];
   [k: string]: unknown;
 }
-interface MatcherGroup {
+export interface MatcherGroup {
   matcher?: string;
   hooks?: HookHandler[];
   [k: string]: unknown;
 }
-type Settings = Record<string, unknown> & { hooks?: Record<string, MatcherGroup[]> };
+export type Settings = Record<string, unknown> & { hooks?: Record<string, MatcherGroup[]> };
 
-const isOurs = (h: HookHandler) =>
+/** Whether a settings hook handler runs Overreach's hook. */
+export const isOurs = (h: HookHandler) =>
   [h.command ?? "", ...(h.args ?? [])].join(" ").includes("claude-code hook") &&
   /overreach|cli\.js|bin\.js/.test([h.command ?? "", ...(h.args ?? [])].join(" "));
 
-function readSettings(path: string): Settings {
+export function readSettings(path: string): Settings {
   if (!existsSync(path)) return {};
   const text = readFileSync(path, "utf8");
   if (!text.trim()) return {};

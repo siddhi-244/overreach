@@ -65,6 +65,7 @@ function fallback(input, error) {
 
 const GUARD = fileURLToPath(new URL("./guard.mjs", import.meta.url));
 
+// Keep in step with daemonSocketPath in packages/cli/src/doctor.ts.
 function socketPath(env) {
   if (env.OVERREACH_GUARD_SOCKET) return env.OVERREACH_GUARD_SOCKET;
   if (process.platform === "win32") return `\\\\.\\pipe\\overreach-guard-${userInfo().username}`;
