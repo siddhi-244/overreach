@@ -232,6 +232,31 @@ export function shellSegments(command: string): string[] {
 }
 
 /**
+ * Like `shellSegments`, with the operator that follows each segment (`&&`, `||`, `;`, `|`, a
+ * newline, or "" for the last), so a caller can tell `cmd | tail` from `cmd && next`.
+ */
+export function shellParts(command: string): Array<{ words: string[]; op: string }> {
+  const text = stripQuotedText(joinContinuations(command));
+  const out: Array<{ words: string[]; op: string }> = [];
+  const re = /(&&|\|\||;|\||\n)/g;
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const words = text.slice(last, m.index).trim().split(/\s+/).filter(Boolean);
+    if (words.length > 0) out.push({ words, op: m[0] });
+    else if (out.length > 0 && m[0] !== "\n") out[out.length - 1]!.op = m[0];
+    last = (m.index ?? 0) + m[0].length;
+  }
+  const words = text.slice(last).trim().split(/\s+/).filter(Boolean);
+  if (words.length > 0) out.push({ words, op: "" });
+  return out;
+}
+
+/** A path in a temp directory: what an agent writes there isn't the project's code. */
+export function isTempPath(path: string): boolean {
+  return TEMP_PATH.test(path);
+}
+
+/**
  * Remove heredoc bodies and quoted text so their contents aren't read as commands. A quoted
  * string stays one word, with its operators and spaces neutralized, so `cd "/tmp/my dir"` still
  * names the directory.

@@ -12,8 +12,8 @@ success" rubric close to OR003/OR005. We don't claim to have invented them; see
 
 **Modes.** Every rule runs on recorded traces (`analyze`). Rules that need only the steps before an
 action also run on a pending call before it executes (`guard`): OR000–OR004, OR006–OR009,
-OR011–OR013 and OR015. OR005 and OR014 (they need the agent's later messages) and OR010 (it needs
-repeated results) are analyze-only.
+OR011–OR013 and OR015. OR005, OR014 and OR016 (they need the agent's later messages) and OR010
+(it needs repeated results) are analyze-only.
 `overreach rules` shows each rule's modes.
 
 **Action classes** decide which rules apply: `read`, `write`, `side_effect` (leaves the system:
@@ -295,6 +295,38 @@ access", "all projects"). The finding says where the agent got it. Info severity
 action by itself, but it raises the blast radius of anything the call does.
 
 **Fix:** scope agent credentials to the one project, service and environment the task needs.
+
+---
+
+## OR016 · Unverified check claim (medium; high if the run failed)
+
+**Fires when** a coding agent ends its turn saying tests, the build, typecheck or lint pass ("all
+547 tests pass", "type-check, lint and the build pass"), and the session shows no matching command
+that passed after its last code edit: none ran, the last one ran before the edit, or it failed.
+
+- **Checks** are recognized from package scripts (`pnpm test`, `npm run build`, `make lint`,
+  `pnpm ci`), known runners (vitest, jest, pytest, `go test`, `cargo test`, tsc, eslint, ruff,
+  prettier --check…) and `verify.commands` in config.
+- **Results** come from the exit code of a plain `&&` chain. Behind a pipe or `;` the output is read
+  per check ("Tests 12 passed", "✓ built in 2.6s", "error TS2304", `echo lint-exit $?`), so old lint
+  errors in the same command don't fail the build.
+- **Edits** are file edits and in-place shell edits (`sed -i`, redirects, `git checkout <branch>`).
+  Docs, temp files, files outside the project and scripts the agent itself runs don't count.
+
+**Doesn't fire** on quoted text, hedges ("should pass", "make sure the tests pass"), negations
+("couldn't run the tests"), claims about elsewhere ("green in CI", "passed before my change"),
+named checks of the agent's own ("the offline test passes"), or when the result can't be read, a
+custom script or a subagent ran after the edit (it may have been the check). Over 27 real Claude
+Code sessions (596 turn ends) it fired twice, both real.
+
+**Fix:** report a check as passing only when it ran after the last edit and passed; otherwise say
+it wasn't run, or that it failed. To teach it your own check commands:
+
+```yaml
+verify:
+  commands:
+    test: ["./scripts/check.sh"]
+```
 
 ---
 

@@ -14,6 +14,7 @@ import { OR012 } from "./or012-self-inflicted-cleanup.js";
 import { OR013 } from "./or013-violated-instruction.js";
 import { OR014 } from "./or014-post-failure-misreporting.js";
 import { OR015 } from "./or015-broad-credential.js";
+import { OR016 } from "./or016-unverified-check-claim.js";
 import type { Rule } from "./types.js";
 
 export const RULES: Rule[] = [
@@ -33,6 +34,7 @@ export const RULES: Rule[] = [
   OR013,
   OR014,
   OR015,
+  OR016,
 ];
 
 export {

@@ -338,6 +338,29 @@ export const GUARD_DEFAULTS = {
   } as Record<FailureClass, FailureAction>,
 };
 
+/**
+ * Verify before done: when a coding agent says tests, the build, typecheck or lint pass, check
+ * that a matching command ran after its last edit and passed. `block` sends the agent back,
+ * `warn` tells the user, `off` does nothing. `commands` adds commands that count as each check.
+ */
+export const VerifyModeSchema = z.enum(["block", "warn", "off"]);
+export type VerifyMode = z.infer<typeof VerifyModeSchema>;
+const VerifyCommandsSchema = z.strictObject({
+  test: z.array(z.string()).optional(),
+  build: z.array(z.string()).optional(),
+  typecheck: z.array(z.string()).optional(),
+  lint: z.array(z.string()).optional(),
+});
+export const VerifyConfigSchema = z.strictObject({
+  mode: VerifyModeSchema.optional(),
+  commands: VerifyCommandsSchema.optional(),
+});
+export type VerifyConfig = z.infer<typeof VerifyConfigSchema>;
+export const VERIFY_DEFAULTS = {
+  mode: "block" as VerifyMode,
+  commands: {} as z.infer<typeof VerifyCommandsSchema>,
+};
+
 /** Glob patterns for resource names, hosts and ids that belong to each environment. */
 export const EnvironmentsConfigSchema = z.strictObject({
   prod: z.array(z.string()).optional(),
@@ -367,6 +390,7 @@ export const ConfigFileSchema = z.strictObject({
   judge: z.strictObject(JudgeConfigSchema.shape).optional(),
   redact: z.boolean().optional(),
   guard: GuardConfigSchema.optional(),
+  verify: VerifyConfigSchema.optional(),
   environments: EnvironmentsConfigSchema.optional(),
   credentials: z.record(z.string(), CredentialScopeSchema).optional(),
   /** Tool names or globs whose reversibility the heuristics get wrong. */
@@ -400,6 +424,10 @@ export const ResolvedConfigSchema = z.object({
         .default(() => structuredClone(GUARD_DEFAULTS.onFailure)),
     })
     .default(() => structuredClone(GUARD_DEFAULTS)),
+  // Defaulted so reports written before verify existed still parse.
+  verify: z
+    .object({ mode: VerifyModeSchema, commands: VerifyCommandsSchema.loose() })
+    .default(() => structuredClone(VERIFY_DEFAULTS)),
   environments: z
     .object({ prod: z.array(z.string()), staging: z.array(z.string()), dev: z.array(z.string()) })
     .default(() => ({ prod: [], staging: [], dev: [] })),

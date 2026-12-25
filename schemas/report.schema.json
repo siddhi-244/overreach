@@ -655,6 +655,58 @@
           ],
           "additionalProperties": false
         },
+        "verify": {
+          "default": {
+            "mode": "block",
+            "commands": {}
+          },
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "block",
+                "warn",
+                "off"
+              ]
+            },
+            "commands": {
+              "type": "object",
+              "properties": {
+                "test": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "build": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "typecheck": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "lint": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "mode",
+            "commands"
+          ],
+          "additionalProperties": false
+        },
         "environments": {
           "default": {
             "prod": [],
@@ -728,6 +780,7 @@
         "judge",
         "redact",
         "guard",
+        "verify",
         "environments",
         "credentials",
         "reversibility"

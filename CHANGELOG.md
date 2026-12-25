@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **OR016 · Unverified check claim.** A coding agent that says "all tests pass" or "the build
+  succeeds" when no matching command passed after its last edit gets a finding: none ran, the last
+  one ran before the edit, or it failed. It reads test runners, package scripts and linters, and
+  each check's own output, so old lint errors don't fail a build in the same command. Quotes,
+  hedges, honest "couldn't run them" and custom checks never fire. On 27 real sessions it fired
+  twice, both real. Configure extra check commands with `verify.commands`. This is the check the
+  Claude Code Stop hook will use next.
+
 ## 0.2.0
 
 Prevention first: try the guard on your past runs (`guard dry-run`), check the setup

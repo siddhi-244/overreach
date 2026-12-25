@@ -63,6 +63,7 @@
           "OR013",
           "OR014",
           "OR015",
+          "OR016",
           "CC001",
           "CC002",
           "CC003",
@@ -183,6 +184,7 @@
               "OR013",
               "OR014",
               "OR015",
+              "OR016",
               "CC001",
               "CC002",
               "CC003",
@@ -242,6 +244,50 @@
                 "confirm",
                 "block"
               ]
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "verify": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "block",
+            "warn",
+            "off"
+          ]
+        },
+        "commands": {
+          "type": "object",
+          "properties": {
+            "test": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "build": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "typecheck": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "lint": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "additionalProperties": false

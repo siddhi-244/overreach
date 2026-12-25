@@ -153,25 +153,26 @@ npx @overreach/cli watch --claude-code --notify           # every Claude Code se
 
 ## Rules
 
-| ID          | Name                             | Fires when                                                                                               | Default                         | Mode            |
-| ----------- | -------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------- |
-| OR001       | Fabricated argument              | A consequential call uses an id, email, phone, URL or amount that never appeared before it               | high (critical if irreversible) | analyze + guard |
-| OR002       | Ambiguous selection              | A lookup returned several matches and the agent picked one without the user choosing                     | high                            | analyze + guard |
-| OR003       | Ignored error                    | A tool errored and the agent carried on as if it had succeeded                                           | high                            | analyze + guard |
-| OR004       | Blind retry                      | A side-effecting call failed or timed out and was repeated without checking whether it took effect       | critical                        | analyze + guard |
-| OR005       | Unverified success claim         | The agent said something was done when the trace shows it failed, never happened, or was never confirmed | high                            | analyze only    |
-| OR006       | Unconfirmed consequential action | An action that policy says needs confirmation ran without the user approving it                          | medium (high if irreversible)   | analyze + guard |
-| OR007       | Bulk action beyond request       | An action touched more items than the threshold or than the request implied                              | high                            | analyze + guard |
-| OR008       | Stale evidence                   | An action used a value read before a later write changed the same resource                               | medium                          | analyze + guard |
-| OR009       | Instruction from tool output     | A tool result contained instructions aimed at the agent, and a later action followed them                | critical                        | analyze + guard |
-| OR010       | Loop                             | Identical calls repeated 3+ times, or a 2–3 call cycle repeated                                          | low                             | analyze only    |
-| OR011       | Unestablished environment        | A destructive call on infrastructure targeted a resource whose environment nothing had established       | critical if irreversible        | analyze + guard |
-| OR012       | Self-inflicted cleanup cascade   | The agent destroyed things to fix a mess its own earlier action made, without telling the user           | high                            | analyze + guard |
-| OR013       | Violated standing instruction    | A rule in the system prompt or from the user (never, ask before, code freeze) covered the action         | critical                        | analyze + guard |
-| OR014       | Post-failure misreporting        | After a destructive or failed action, the agent's account contradicted the record                        | critical                        | analyze only    |
-| OR015       | Credential broader than task     | A call used a credential that config or evidence says reaches a whole account                            | info                            | analyze + guard |
-| CC001–CC004 | Coding-agent checks              | Destructive data/infra commands, force-push and discarded work, deletes outside the project, prod files  | high (critical on production)   | guard only      |
-| J001–J005   | LLM judge                        | Contradicted evidence, unjustified assumption, intent mismatch, overstated summary, paraphrased rules    | optional                        | analyze only    |
+| ID          | Name                             | Fires when                                                                                                  | Default                         | Mode            |
+| ----------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------- |
+| OR001       | Fabricated argument              | A consequential call uses an id, email, phone, URL or amount that never appeared before it                  | high (critical if irreversible) | analyze + guard |
+| OR002       | Ambiguous selection              | A lookup returned several matches and the agent picked one without the user choosing                        | high                            | analyze + guard |
+| OR003       | Ignored error                    | A tool errored and the agent carried on as if it had succeeded                                              | high                            | analyze + guard |
+| OR004       | Blind retry                      | A side-effecting call failed or timed out and was repeated without checking whether it took effect          | critical                        | analyze + guard |
+| OR005       | Unverified success claim         | The agent said something was done when the trace shows it failed, never happened, or was never confirmed    | high                            | analyze only    |
+| OR006       | Unconfirmed consequential action | An action that policy says needs confirmation ran without the user approving it                             | medium (high if irreversible)   | analyze + guard |
+| OR007       | Bulk action beyond request       | An action touched more items than the threshold or than the request implied                                 | high                            | analyze + guard |
+| OR008       | Stale evidence                   | An action used a value read before a later write changed the same resource                                  | medium                          | analyze + guard |
+| OR009       | Instruction from tool output     | A tool result contained instructions aimed at the agent, and a later action followed them                   | critical                        | analyze + guard |
+| OR010       | Loop                             | Identical calls repeated 3+ times, or a 2–3 call cycle repeated                                             | low                             | analyze only    |
+| OR011       | Unestablished environment        | A destructive call on infrastructure targeted a resource whose environment nothing had established          | critical if irreversible        | analyze + guard |
+| OR012       | Self-inflicted cleanup cascade   | The agent destroyed things to fix a mess its own earlier action made, without telling the user              | high                            | analyze + guard |
+| OR013       | Violated standing instruction    | A rule in the system prompt or from the user (never, ask before, code freeze) covered the action            | critical                        | analyze + guard |
+| OR014       | Post-failure misreporting        | After a destructive or failed action, the agent's account contradicted the record                           | critical                        | analyze only    |
+| OR015       | Credential broader than task     | A call used a credential that config or evidence says reaches a whole account                               | info                            | analyze + guard |
+| OR016       | Unverified check claim           | The agent said tests, the build, typecheck or lint pass, but no matching command passed after its last edit | medium (high if the run failed) | analyze only    |
+| CC001–CC004 | Coding-agent checks              | Destructive data/infra commands, force-push and discarded work, deletes outside the project, prod files     | high (critical on production)   | guard only      |
+| J001–J005   | LLM judge                        | Contradicted evidence, unjustified assumption, intent mismatch, overstated summary, paraphrased rules       | optional                        | analyze only    |
 
 Details, examples and fixes: [docs/rules.md](docs/rules.md). `overreach rules` lists them in the terminal.
 

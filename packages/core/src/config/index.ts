@@ -4,6 +4,7 @@ import { RULE_ID_VALUES } from "../constants.js";
 import {
   ConfigFileSchema,
   GUARD_DEFAULTS,
+  VERIFY_DEFAULTS,
   type ConfigFile,
   type ResolvedConfig,
   type Trace,
@@ -36,6 +37,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   judge: {},
   redact: false,
   guard: GUARD_DEFAULTS,
+  verify: VERIFY_DEFAULTS,
   environments: { prod: [], staging: [], dev: [] },
   credentials: {},
   reversibility: {},
@@ -250,6 +252,10 @@ export function resolveConfig(file: ConfigFile = {}): ResolvedConfig {
       confirm: { ...DEFAULT_CONFIG.guard.confirm, ...file.guard?.confirm },
       rules: { ...file.guard?.rules },
       onFailure: { ...DEFAULT_CONFIG.guard.onFailure, ...file.guard?.onFailure },
+    },
+    verify: {
+      mode: file.verify?.mode ?? DEFAULT_CONFIG.verify.mode,
+      commands: { ...file.verify?.commands },
     },
     environments: {
       prod: file.environments?.prod ?? [],
