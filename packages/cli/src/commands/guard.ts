@@ -3,6 +3,7 @@ import { startMcpProxy, startSidecar, webhookNotifier, type Notifier } from "@ov
 import type { Command } from "commander";
 import type { Context } from "../cli.js";
 import { CliError, loadConfig } from "../io.js";
+import { registerDryRun } from "./dry-run.js";
 
 const DEFAULT_RECORD = ".overreach/guard";
 
@@ -25,7 +26,9 @@ function notifierFrom(spec: string | undefined): Notifier | undefined {
 export function registerGuard(program: Command, ctx: Context): void {
   const guard = program
     .command("guard")
-    .description("run the rules on tool calls before they execute (sidecar, MCP proxy)");
+    .description("run the rules on tool calls before they execute (sidecar, MCP proxy, dry-run)");
+
+  registerDryRun(guard, ctx);
 
   guard
     .command("serve")

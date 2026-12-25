@@ -42,6 +42,34 @@ through. A setting only ever raises what the rules that did run decided, never l
 Claude Code hook's last-resort check (when the guard can't load at all) can't read the config and
 keeps its built-in destructive-command patterns.
 
+## Try it on past runs first: `guard dry-run`
+
+Before you turn the guard on, see what it would have done. `dry-run` replays recorded runs through
+the guard, call by call, each against the run as it actually happened up to that point. Nothing is
+executed.
+
+```bash
+overreach guard dry-run --claude-code              # your last 30 sessions in this directory
+overreach guard dry-run --claude-code --since 14d  # or --last 100, --all-projects
+overreach guard dry-run traces/*.jsonl             # any trace Overreach reads
+overreach guard dry-run --claude-code --against strict.yaml   # which decisions a config change moves
+```
+
+It prints how many calls were checked, how many it would have asked about or blocked (and the rate
+per 1,000 calls), a count per rule, and each flagged call with the `overreach explain-step`
+command to inspect it. Claude Code sessions are replayed through the hook's own matcher and
+session, with the config each project's hook would load, so the numbers are what the hook would
+have done. `--json` (or `--out report.json`) gives the report in the shape of
+[`schemas/dry-run.schema.json`](../schemas/dry-run.schema.json).
+
+Limits:
+
+- **One step at a time.** If a config would have blocked step 40, there's no knowing what the agent
+  would have done next; later steps are judged as they actually happened.
+- **Subagent calls** aren't in the main transcript, so they aren't replayed (the live hook does see
+  them).
+- **Claude Code deletes old transcripts** (after about a month by default, `cleanupPeriodDays`).
+
 ## TypeScript SDK (`@overreach/guard`)
 
 ```ts

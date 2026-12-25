@@ -29,6 +29,12 @@
   sidecar).
 - **The Claude Code hook says when it couldn't read its input** ("this call wasn't checked")
   instead of passing silently.
+- **`overreach guard dry-run`: what the guard would have done, on runs you already have.**
+  `--claude-code` replays your recent Claude Code sessions (`--last`, `--since`, `--all-projects`)
+  through the hook's own matcher and config; trace files work too. It reports calls checked, asks
+  and blocks (per 1,000 calls), counts per rule and each flagged call. `--against <config>` lists
+  the decisions a config change would move. Nothing is executed. `--json` follows the new
+  `schemas/dry-run.schema.json`.
 
 ## 0.1.1
 

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { RULE_ID_VALUES } from "../src/constants.js";
+import { DryRunReportSchema } from "../src/guard/replay.js";
 import { ConfigFileSchema, ReportSchema, StepSchema, TraceSchema } from "../src/schemas.js";
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), "../../../schemas");
@@ -14,6 +15,7 @@ const targets = {
   "trace.schema.json": [TraceSchema, "Overreach normalized trace"],
   "step.schema.json": [StepSchema, "Overreach native trace step (one JSONL line)"],
   "config.schema.json": [ConfigFileSchema, "overreach.config.yaml"],
+  "dry-run.schema.json": [DryRunReportSchema, "Overreach guard dry-run report"],
 } as const;
 
 /** Rule-ID keys are checked in `parseConfig`, not the zod schema; give editors the same check. */

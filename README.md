@@ -90,7 +90,8 @@ The hook checks every shell command, file edit and MCP call before it runs. It b
 production data or infrastructure and actions a standing instruction forbids, asks you before
 force-pushes, `git reset --hard` and deletes outside the project, and leaves everything else to
 Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it asked
-once and blocked nothing. Type `/overreach` in a session for the audit: findings, the point of no
+once and blocked nothing. Run `overreach guard dry-run --claude-code` to see what it would have
+done in your own sessions. Type `/overreach` in a session for the audit: findings, the point of no
 return, and what the hook stopped. See [docs/claude-code.md](docs/claude-code.md).
 
 ### Agent builders

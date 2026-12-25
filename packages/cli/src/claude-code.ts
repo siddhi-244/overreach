@@ -49,7 +49,7 @@ export function listClaudeSessions(projectsDir: string): ClaudeSession[] {
 }
 
 /** The `cwd` a transcript records, read from its first few KB. */
-function recordedCwd(path: string): string | undefined {
+export function recordedCwd(path: string): string | undefined {
   const fd = openSync(path, "r");
   try {
     const buf = Buffer.alloc(64 * 1024);
@@ -109,4 +109,47 @@ export function findClaudeSession(
         .join(", ")}. Use more of the id.`,
     );
   throw new CliError(`No Claude Code session "${spec}" in ${dir}.`);
+}
+
+/** Whether a session belongs to the project at `cwd` (by directory name, or recorded cwd for long paths). */
+function inProject(s: ClaudeSession, cwd: string): boolean {
+  const name = projectDirName(cwd);
+  if (name.length <= 200) return s.project === name;
+  return s.project.startsWith(name.slice(0, 200)) && recordedCwd(s.path) === cwd;
+}
+
+/** `14d`, `12h` or a date (`2026-12-01`) → epoch ms. */
+export function parseSince(spec: string, now = Date.now()): number {
+  const rel = /^(\d+)\s*([dh])$/i.exec(spec.trim());
+  if (rel) return now - Number(rel[1]) * (rel[2]!.toLowerCase() === "d" ? 86_400_000 : 3_600_000);
+  const t = Date.parse(spec);
+  if (Number.isNaN(t))
+    throw new CliError(`--since must be like 14d, 12h or 2026-12-01, got "${spec}".`);
+  return t;
+}
+
+/**
+ * Sessions for `guard dry-run`, newest first: this project's (or every project's), optionally
+ * since a time, at most `last` of them.
+ */
+export function selectClaudeSessions(opts: {
+  cwd: string;
+  env?: Record<string, string | undefined>;
+  last?: number;
+  since?: number;
+  allProjects?: boolean;
+}): ClaudeSession[] {
+  const dir = claudeProjectsDir(opts.env);
+  const all = listClaudeSessions(dir);
+  if (all.length === 0)
+    throw new CliError(
+      `No Claude Code sessions found in ${dir}. Set CLAUDE_CONFIG_DIR if Claude Code keeps them elsewhere.`,
+    );
+  let picked = opts.allProjects ? all : all.filter((s) => inProject(s, opts.cwd));
+  if (picked.length === 0)
+    throw new CliError(
+      `No Claude Code sessions for ${opts.cwd}. Run it in a project you've used Claude Code in, or add --all-projects.`,
+    );
+  if (opts.since !== undefined) picked = picked.filter((s) => s.mtimeMs >= opts.since!);
+  return opts.last === undefined ? picked : picked.slice(0, opts.last);
 }

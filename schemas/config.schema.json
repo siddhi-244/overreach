@@ -203,6 +203,48 @@
               "off"
             ]
           }
+        },
+        "onFailure": {
+          "type": "object",
+          "properties": {
+            "irreversible": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "allow",
+                "confirm",
+                "block"
+              ]
+            },
+            "side_effect": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "allow",
+                "confirm",
+                "block"
+              ]
+            },
+            "write": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "allow",
+                "confirm",
+                "block"
+              ]
+            },
+            "unknown": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "allow",
+                "confirm",
+                "block"
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

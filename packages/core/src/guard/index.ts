@@ -27,3 +27,15 @@ export {
   type FailSafeCall,
   type FailSafeVerdict,
 } from "./fail-safe.js";
+export {
+  decisionChanges,
+  DryRunReportSchema,
+  replayGuard,
+  ReplayedDecisionSchema,
+  VerdictCountsSchema,
+  type DecisionChange,
+  type DryRunReport,
+  type GuardReplay,
+  type ReplayedDecision,
+  type VerdictCounts,
+} from "./replay.js";

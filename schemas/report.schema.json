@@ -523,7 +523,13 @@
             "confirm": {
               "severity": "high"
             },
-            "rules": {}
+            "rules": {},
+            "onFailure": {
+              "irreversible": "auto",
+              "side_effect": "auto",
+              "write": "auto",
+              "unknown": "auto"
+            }
           },
           "type": "object",
           "properties": {
@@ -585,12 +591,67 @@
                   "off"
                 ]
               }
+            },
+            "onFailure": {
+              "default": {
+                "irreversible": "auto",
+                "side_effect": "auto",
+                "write": "auto",
+                "unknown": "auto"
+              },
+              "type": "object",
+              "properties": {
+                "irreversible": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "allow",
+                    "confirm",
+                    "block"
+                  ]
+                },
+                "side_effect": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "allow",
+                    "confirm",
+                    "block"
+                  ]
+                },
+                "write": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "allow",
+                    "confirm",
+                    "block"
+                  ]
+                },
+                "unknown": {
+                  "type": "string",
+                  "enum": [
+                    "auto",
+                    "allow",
+                    "confirm",
+                    "block"
+                  ]
+                }
+              },
+              "required": [
+                "irreversible",
+                "side_effect",
+                "write",
+                "unknown"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
             "block",
             "confirm",
-            "rules"
+            "rules",
+            "onFailure"
           ],
           "additionalProperties": false
         },

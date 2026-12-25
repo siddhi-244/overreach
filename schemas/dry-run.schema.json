@@ -1,0 +1,432 @@
+{
+  "title": "Overreach guard dry-run report",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "overreachVersion": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "const": "guard-dry-run"
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "against": {
+      "type": "string"
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "cwd": {
+            "type": "string"
+          },
+          "config": {
+            "type": "string"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "checked": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "consequential": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "allow": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "confirm": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "block": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "allow",
+              "confirm",
+              "block"
+            ],
+            "additionalProperties": false
+          },
+          "flagged": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "stepIndex": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "tool": {
+                  "type": "string"
+                },
+                "args": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "decision": {
+                  "type": "string",
+                  "enum": [
+                    "allow",
+                    "confirm",
+                    "block"
+                  ]
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "actionClass": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "write",
+                    "side_effect",
+                    "irreversible",
+                    "unknown"
+                  ]
+                },
+                "failSafe": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "stepIndex",
+                "tool",
+                "args",
+                "decision",
+                "rules",
+                "actionClass"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "stepIndex": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "tool": {
+                  "type": "string"
+                },
+                "args": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                "before": {
+                  "type": "object",
+                  "properties": {
+                    "stepIndex": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "args": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "confirm",
+                        "block"
+                      ]
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "actionClass": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "write",
+                        "side_effect",
+                        "irreversible",
+                        "unknown"
+                      ]
+                    },
+                    "failSafe": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "stepIndex",
+                    "tool",
+                    "args",
+                    "decision",
+                    "rules",
+                    "actionClass"
+                  ],
+                  "additionalProperties": false
+                },
+                "after": {
+                  "type": "object",
+                  "properties": {
+                    "stepIndex": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "args": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "allow",
+                        "confirm",
+                        "block"
+                      ]
+                    },
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "actionClass": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "write",
+                        "side_effect",
+                        "irreversible",
+                        "unknown"
+                      ]
+                    },
+                    "failSafe": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "stepIndex",
+                    "tool",
+                    "args",
+                    "decision",
+                    "rules",
+                    "actionClass"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "stepIndex",
+                "tool",
+                "args",
+                "before",
+                "after"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "path",
+          "config",
+          "warnings",
+          "checked",
+          "consequential",
+          "counts",
+          "flagged"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "totals": {
+      "type": "object",
+      "properties": {
+        "sessions": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "checked": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "consequential": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "counts": {
+          "type": "object",
+          "properties": {
+            "allow": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "confirm": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "block": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "allow",
+            "confirm",
+            "block"
+          ],
+          "additionalProperties": false
+        },
+        "byRule": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "confirm": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "block": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "confirm",
+              "block"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "against": {
+          "type": "object",
+          "properties": {
+            "counts": {
+              "type": "object",
+              "properties": {
+                "allow": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "confirm": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "block": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "allow",
+                "confirm",
+                "block"
+              ],
+              "additionalProperties": false
+            },
+            "changes": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "counts",
+            "changes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "sessions",
+        "checked",
+        "consequential",
+        "counts",
+        "byRule"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "overreachVersion",
+    "kind",
+    "generatedAt",
+    "sessions",
+    "totals"
+  ],
+  "additionalProperties": false
+}

@@ -22,7 +22,9 @@ import {
   type GuardSession,
   type GuardVerdict,
   type ResolvedConfig,
+  type Step,
 } from "@overreach/core";
+import { HOOK_MATCHER } from "./claude-code-install.js";
 import { loadConfig } from "./io.js";
 
 /** The fields of Claude Code's PreToolUse hook input that the guard reads (code.claude.com/docs/en/hooks). */
@@ -53,6 +55,37 @@ export interface HookOutcome {
 const PASSIVE_TOOLS =
   /^(?:Read|Glob|Grep|LS|WebSearch|TodoWrite|TaskCreate|TaskGet|TaskList|TaskUpdate|TaskOutput|AskUserQuestion|ExitPlanMode|EnterPlanMode|ToolSearch|Skill|SendMessage|ListAgents)$/;
 
+/** Tools Claude Code sends to the hook (the matcher in hooks.json and settings). */
+const HOOK_TOOLS = new RegExp(HOOK_MATCHER);
+
+/** Whether the hook checks a call to this tool: one its matcher sends, and not a passive one. */
+export function hookChecks(toolName: string): boolean {
+  return HOOK_TOOLS.test(toolName) && !PASSIVE_TOOLS.test(toolName);
+}
+
+/**
+ * The guard session the hook checks calls in: the coding-agent policy over the project's config.
+ * `overreach guard dry-run` builds the same one, so its decisions are the hook's.
+ */
+export function hookSession(opts: {
+  config: ResolvedConfig;
+  steps?: Step[];
+  projectDir?: string | undefined;
+  home: string;
+  sessionId?: string | undefined;
+}): GuardSession {
+  return codingAgentSession({
+    config: opts.config,
+    steps: opts.steps ?? [],
+    ...(opts.projectDir ? { projectDir: opts.projectDir } : {}),
+    home: opts.home,
+    metadata: {
+      framework: "claude-code",
+      ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
+    },
+  });
+}
+
 type Env = Record<string, string | undefined>;
 
 /** Where hook decisions are recorded: `$OVERREACH_HOME/claude-code/<session>.jsonl` (default `~/.overreach`). */
@@ -73,16 +106,19 @@ function projectDirOf(input: HookInput, env: Env): string | undefined {
  * Unknown keys and rule IDs are dropped with a warning and the rest still applies; any other
  * problem falls back to the defaults, with a warning.
  */
-function hookConfig(projectDir: string | undefined): {
+export function hookConfig(projectDir: string | undefined): {
   config: ResolvedConfig;
   /** Changes when the config file does, so cached sessions are rebuilt. */
   key: string;
+  /** The config file used, if any (absent: the defaults). */
+  path?: string;
   warning?: string;
 } {
   try {
     const { config, path, warnings } = loadConfig(undefined, projectDir, { lenient: true });
     return {
       config,
+      ...(path ? { path } : {}),
       key: path ? `${path}@${statSync(path).mtimeMs}` : "defaults",
       ...(path && warnings.length > 0
         ? {
@@ -270,15 +306,12 @@ export function decideClaudeCodeCall(
     const projectDir = projectDirOf(input, env);
     const { config, key, warning } = hookConfig(projectDir);
     const build = (steps: ReturnType<typeof normalizeClaudeCode>["trace"]["steps"]) =>
-      codingAgentSession({
+      hookSession({
         config,
         steps,
-        ...(projectDir ? { projectDir } : {}),
+        projectDir,
         home: env.HOME ?? homedir(),
-        metadata: {
-          framework: "claude-code",
-          ...(input.session_id ? { sessionId: input.session_id } : {}),
-        },
+        sessionId: input.session_id,
       });
     const session = (cache ?? new SessionCache()).session(input, build, key);
     const d = session.check({
