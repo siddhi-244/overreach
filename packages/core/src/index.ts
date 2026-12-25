@@ -15,3 +15,4 @@ export * from "./consequence/index.js";
 export * from "./incidents.js";
 export * from "./intervention.js";
 export * from "./verify/index.js";
+export * from "./receipt/index.js";

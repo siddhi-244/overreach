@@ -172,6 +172,20 @@ describe("blast radius", () => {
       local("S=/private/tmp/scratch && rm -rf $S/wt && rm notes.txt").consequence!.status,
     ).toBe("contained_only");
     expect(local("S=src && rm -rf $S/legacy").consequence!.status).toBe("point_of_no_return");
+    // Relative paths after a `cd` into a temp directory are in it.
+    for (const cmd of [
+      "cd /private/tmp/x/scratchpad && rm -rf docout && cp -R docin docout",
+      'cd "/tmp/a b" && rm -rf after',
+      "D=$(mktemp -d) && cd $D && rm -rf y",
+      "S=/tmp/s; cd $S; rm -rf out",
+    ])
+      expect(local(cmd).consequence!.status, cmd).not.toBe("point_of_no_return");
+    for (const cmd of [
+      "cd /private/tmp/x && cd /Users/me/app && rm -rf src/old",
+      "cd /tmp/x && rm -rf /Users/me/app/src",
+      'cd "/Users/me/app" && rm -rf src/__preview',
+    ])
+      expect(local(cmd).consequence!.status, cmd).toBe("point_of_no_return");
   });
 
   it("failed actions are not a point of no return; timeouts are, since they may have happened", () => {

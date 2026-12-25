@@ -177,6 +177,9 @@ describe("edits and custom scripts", () => {
     ["sed -i '' 's/a/b/' README.md", []],
     ["git status", []],
     ["prettier --write .", []],
+    // A quoted path with a space comes back as written, not as `supply_chain`.
+    [`sed -i '' 's/a/b/' "/a/supply chain/x_y.py"`, ["/a/supply chain/x_y.py"]],
+    ["sed -i '' 's/a/b/' src/snake_case.py", ["src/snake_case.py"]],
   ])("%s", (command, expected) => {
     expect(shellEdits(command)).toEqual(expected);
   });

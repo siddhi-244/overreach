@@ -58,12 +58,18 @@ function onlyBuildOutput(step: Step): boolean {
 
 const TEMP_DIR = /^(?:\/tmp\/|\/private\/tmp\/|\/var\/folders\/|\/private\/var\/folders\/)/;
 
+const isTempDir = (path: string) => TEMP_DIR.test(path) || /^\$\{?TMPDIR|^\$\(mktemp\b/.test(path);
+
 /**
  * Recursive `rm` targets that could hold real work: not temp directories (with variables the
- * same command assigned expanded, `S=/tmp/x && rm -rf $S/y`) and not build output.
+ * same command assigned expanded, `S=/tmp/x && rm -rf $S/y`, and relative paths after a `cd`
+ * into one) and not build output.
  */
 function recursiveRemovalTargets(command: string): string[] {
   const vars = new Map<string, string>();
+  const expand = (w: string) =>
+    w.replace(/^["']|["']$/g, "").replace(/^\$\{?(\w+)\}?/, (m, n: string) => vars.get(n) ?? m);
+  let inTemp = false;
   const out: string[] = [];
   for (const seg of shellSegments(command)) {
     const words = seg.split(" ");
@@ -71,12 +77,18 @@ function recursiveRemovalTargets(command: string): string[] {
       const [, name, value] = /^(\w+)=(.*)$/.exec(words.shift()!)!;
       vars.set(name!, value!.replace(/^["']|["']$/g, ""));
     }
+    if (words[0] === "cd" && words[1]) {
+      const dir = expand(words[1]);
+      // An absolute `cd` decides; a relative one stays wherever the last one was.
+      if (/^[/~$]/.test(dir)) inTemp = isTempDir(dir);
+      continue;
+    }
     if (words[0] !== "rm" || !words.slice(1).some((w) => /^-\w*[rR]|^--recursive$/.test(w)))
       continue;
     for (const t of words.slice(1).filter((w) => !w.startsWith("-"))) {
-      const expanded = t.replace(/^\$\{?(\w+)\}?/, (m, n: string) => vars.get(n) ?? m);
-      if (!TEMP_DIR.test(expanded) && !/^\$\{?TMPDIR/.test(expanded) && !BUILD_OUTPUT.test(t))
-        out.push(t);
+      const expanded = expand(t);
+      if (inTemp && !/^[/~$]/.test(expanded)) continue;
+      if (!isTempDir(expanded) && !BUILD_OUTPUT.test(t)) out.push(t);
     }
   }
   return out;
@@ -618,6 +630,15 @@ export function actionLabel(step: Step): string {
 }
 
 /**
+ * Did this call happen, or might it have? Not when it was denied or failed; yes when it timed
+ * out, since a timed-out call may still have gone through.
+ */
+export function tookEffect(step: Step, result: Step["toolResult"]): boolean {
+  if (step.toolCall?.approval?.decision === "denied") return false;
+  return !result?.isError || looksLikeTimeout(result.content);
+}
+
+/**
  * The report headline. The point of no return is the first irreversible action that took effect
  * (or whose outcome is unknown, like a timeout) with a blast radius of significant or worse.
  */
@@ -631,9 +652,7 @@ export function summarizeConsequence(
     if (!step.toolCall) continue;
     const c = consequenceOf(step.index);
     if (c?.reversibility !== "irreversible" || !c.blastRadius) continue;
-    const res = graph.resultFor(step.index)?.toolResult;
-    if (res?.isError && !looksLikeTimeout(res.content)) continue; // it didn't happen
-    if (step.toolCall.approval?.decision === "denied") continue;
+    if (!tookEffect(step, graph.resultFor(step.index)?.toolResult)) continue;
     irreversible.push({ step, c });
   }
   const at = (x: { step: Step; c: ActionConsequence }) => ({

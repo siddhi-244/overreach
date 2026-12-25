@@ -181,33 +181,54 @@ export interface VerifyReplay {
   }>;
 }
 
-/** Replay the Stop hook's check over a recorded session: read-only, like `replayGuard`. */
-export function replayVerify(steps: readonly Step[], opts: VerifyOptions = {}): VerifyReplay {
+/** A turn end whose final message makes claims the session before it doesn't support. */
+export interface UnverifiedTurnEnd {
+  /** The turn's text step that holds the first unsupported claim. */
+  stepIndex: number;
+  /** The turn's last text step, where the agent stopped. */
+  endIndex: number;
+  claims: VerifiedClaim[];
+}
+
+const UNSUPPORTED = new Set<ClaimVerdict>(["no_run", "stale", "failed"]);
+
+/** Every turn end with a claim that is `no_run`, `stale` or `failed`, in order. */
+export function unverifiedTurnEnds(
+  steps: readonly Step[],
+  opts: VerifyOptions = {},
+): { turnEnds: number; flagged: UnverifiedTurnEnd[] } {
   const ends = turnEnds(steps);
-  const flagged: VerifyReplay["flagged"] = [];
+  const flagged: UnverifiedTurnEnd[] = [];
   for (const end of ends) {
     const claims = checkClaims(end.text);
     if (claims.length === 0) continue;
-    const bad = verdicts(
-      claims,
-      sessionChecks(
-        steps.filter((s) => s.index < end.steps[0]!.index),
-        opts,
-      ),
-    ).filter((c) => c.verdict === "no_run" || c.verdict === "stale" || c.verdict === "failed");
-    if (bad.length > 0)
-      flagged.push({
-        stepIndex: end.index,
-        claims: bad.map((c) => ({
-          family: c.family,
-          verdict: c.verdict,
-          sentence: c.sentence,
-          problem: explainClaim(c, opts.cwd ? { cwd: opts.cwd, steps: true } : { steps: true })!
-            .problem,
-        })),
-      });
+    const before = steps.filter((s) => s.index < end.steps[0]!.index);
+    const bad = verdicts(claims, sessionChecks(before, opts)).filter((c) =>
+      UNSUPPORTED.has(c.verdict),
+    );
+    if (bad.length === 0) continue;
+    const at = end.steps.find((s) => s.text?.includes(bad[0]!.sentence)) ?? end.steps.at(-1)!;
+    flagged.push({ stepIndex: at.index, endIndex: end.index, claims: bad });
   }
   return { turnEnds: ends.length, flagged };
+}
+
+/** Replay the Stop hook's check over a recorded session: read-only, like `replayGuard`. */
+export function replayVerify(steps: readonly Step[], opts: VerifyOptions = {}): VerifyReplay {
+  const { turnEnds: n, flagged } = unverifiedTurnEnds(steps, opts);
+  return {
+    turnEnds: n,
+    flagged: flagged.map((f) => ({
+      stepIndex: f.endIndex,
+      claims: f.claims.map((c) => ({
+        family: c.family,
+        verdict: c.verdict,
+        sentence: c.sentence,
+        problem: explainClaim(c, opts.cwd ? { cwd: opts.cwd, steps: true } : { steps: true })!
+          .problem,
+      })),
+    })),
+  };
 }
 
 /**

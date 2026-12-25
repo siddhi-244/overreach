@@ -36,6 +36,7 @@ export function registerView(program: Command, ctx: Context): void {
     )
     .addOption(formatOption())
     .option("--config <path>", "config file")
+    .option("--step <n>", "open the timeline at this step")
     .option("--port <n>", "port to listen on (0 = any free port)", "4477")
     .option("--no-open", "do not open a browser")
     .action(
@@ -45,6 +46,7 @@ export function registerView(program: Command, ctx: Context): void {
           format: FormatOption;
           config?: string;
           port: string;
+          step?: string;
           open: boolean;
           claudeCode?: string | true;
         },
@@ -65,6 +67,14 @@ export function registerView(program: Command, ctx: Context): void {
         if (!report.steps)
           throw new CliError(
             "This report was saved without trace steps, so there is no timeline to view.",
+          );
+        const step = opts.step === undefined ? undefined : Number(opts.step);
+        if (
+          step !== undefined &&
+          (!Number.isInteger(step) || step < 0 || step >= report.steps.length)
+        )
+          throw new CliError(
+            `Invalid step "${opts.step}": this session has steps 0–${report.steps.length - 1}.`,
           );
         const html = reportHtml(report);
         const port = Number(opts.port);
@@ -94,7 +104,7 @@ export function registerView(program: Command, ctx: Context): void {
           server.listen(port, "127.0.0.1", () => ok());
         });
         const addr = server.address();
-        const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}/`;
+        const url = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : port}/${step !== undefined ? `?step=${step}` : ""}`;
         io.stdout(
           `${c.bold("Overreach viewer")} for ${report.trace.name ?? input}: ${url}\n${c.dim("Serving on localhost only. Press Ctrl+C to stop.")}\n`,
         );

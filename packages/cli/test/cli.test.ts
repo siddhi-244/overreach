@@ -383,4 +383,23 @@ describe("html export and view", () => {
     expect((await fetch(url + "other")).status).toBe(404);
     server!.close();
   });
+
+  it("view --step opens the page at that step, and refuses a step the session doesn't have", async () => {
+    let server: Server | undefined;
+    let url = "";
+    const args = ["view", "scenario-support-refund.anthropic.json", "--port", "0", "--no-open"];
+    const out = await cli([...args, "--step", "3"], FIXTURES_DIR, {
+      onServer: (s, u) => {
+        server = s;
+        url = u;
+      },
+    });
+    expect(out.code).toBe(0);
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/\?step=3$/);
+    expect((await fetch(url)).status).toBe(200);
+    server!.close();
+    const bad = await cli([...args, "--step", "9999"]);
+    expect(bad.code).not.toBe(0);
+    expect(bad.stderr).toMatch(/Invalid step "9999": this session has steps 0–\d+\./);
+  });
 });

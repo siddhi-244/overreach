@@ -458,13 +458,23 @@ const REDIRECT_TARGET_IGNORED = /^(?:\/dev\/|&\d)|\.(?:log|txt|out|json|xml|csv|
  * edits without naming one (`git checkout main`). Formatters (`prettier --write`) don't count:
  * they don't change what the code does.
  */
+/**
+ * The path as the command wrote it: shell parsing turns spaces inside quotes into `_`, so
+ * `"/a/supply chain/x.py"` comes back as `/a/supply_chain/x.py`.
+ */
+function asWritten(path: string, command: string): string {
+  if (!path.includes("_") || command.includes(path)) return path;
+  const re = new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/_/g, "[ _]"));
+  return re.exec(command)?.[0] ?? path;
+}
+
 export function shellEdits(command: string): string[] {
   const out: string[] = [];
   /** After `cd /tmp/x` (or `cd $S`), relative paths are scratch files, not the project. */
   let inScratch = false;
   const scratch = (p: string) => inScratch && !!p && !p.startsWith("/") && !p.startsWith("~");
   const add = (...paths: string[]) => {
-    for (const p of paths) if (!scratch(p)) out.push(p);
+    for (const p of paths) if (!scratch(p)) out.push(asWritten(p, command));
   };
   for (const { words } of shellParts(command)) {
     const w = program(words);
