@@ -26,6 +26,7 @@ import type {
   TraceSource,
 } from "../schemas.js";
 import { tryParseJson } from "../util.js";
+import { failSafeReason, failSafeVerdict, type FailSafe } from "./fail-safe.js";
 
 export type GuardVerdict = "allow" | "confirm" | "block";
 
@@ -245,18 +246,29 @@ export class GuardSession {
             b.confidence - a.confidence,
         );
       let decision = judged[0]?.verdict ?? "allow";
-      // A rule that crashed may have been the one that would have stopped this: fail closed for
-      // irreversible actions that could reach production.
-      const failSafe =
-        errors.length > 0 &&
-        decision !== "block" &&
-        consequence?.reversibility === "irreversible" &&
-        (consequence.blastRadius?.environment === "prod" ||
-          (consequence.blastRadius?.environment === "unknown" && !isLocalOnly(step)));
-      if (failSafe) decision = "block";
+      // A rule that crashed may have been the one that would have stopped this, so
+      // `guard.onFailure` may raise the decision (never lower it).
+      let failSafe: FailSafe | undefined;
+      if (errors.length > 0) {
+        const fs = failSafeVerdict(
+          {
+            actionClass,
+            irreversible: consequence?.reversibility === "irreversible",
+            ...(consequence?.blastRadius
+              ? { environment: consequence.blastRadius.environment }
+              : {}),
+            localOnly: isLocalOnly(step),
+          },
+          this.config.guard.onFailure,
+        );
+        if (VERDICT_ORDER.indexOf(fs.verdict) > VERDICT_ORDER.indexOf(decision)) {
+          failSafe = fs;
+          decision = fs.verdict;
+        }
+      }
       const decisive = judged.filter((f) => f.verdict === decision);
       const reason = failSafe
-        ? `Blocked by Overreach: a guard check failed, and this irreversible action could reach production, so it is blocked rather than allowed unchecked. ${errors[0]}`
+        ? failSafeReason(failSafe, errors[0]!)
         : reasonFor(decision, decisive);
       return {
         decision,
@@ -272,27 +284,32 @@ export class GuardSession {
         stepIndex: n,
         latencyMs: performance.now() - t0,
         errors,
-        ...(failSafe ? { failSafe } : {}),
+        ...(failSafe ? { failSafe: true } : {}),
       };
     } catch (err) {
       errors.push(`Guard failed: ${(err as Error).message}`);
-      // Without a verdict from the rules, irreversible calls that could reach beyond the agent's
-      // own working copy are blocked; the rest proceed.
+      // No verdict from the rules: `guard.onFailure` decides. By default, irreversible calls that
+      // could reach beyond the agent's own working copy are blocked and the rest proceed.
       let actionClass: ActionClass = "unknown";
       try {
         actionClass = this.classify(step.toolCall!).actionClass;
       } catch {
-        // Unclassifiable: treated as unknown, which is allowed.
+        // Unclassifiable: treated as unknown.
       }
-      const decision: GuardVerdict =
-        actionClass === "irreversible" && !isLocalOnly(step) ? "block" : "allow";
+      const fs = failSafeVerdict(
+        {
+          actionClass,
+          irreversible: actionClass === "irreversible",
+          environment: "unknown",
+          localOnly: isLocalOnly(step),
+        },
+        this.config.guard.onFailure,
+      );
+      const decision: GuardVerdict = fs.verdict;
+      const reason = failSafeReason(fs, errors[0]!);
       return {
         decision,
-        ...(decision === "block"
-          ? {
-              reason: `Blocked by Overreach: the guard failed (${errors[0]}) and this irreversible action could reach beyond the local working copy, so it is blocked rather than allowed unchecked.`,
-            }
-          : {}),
+        ...(reason ? { reason } : {}),
         findings: [],
         actionClass,
         stepIndex: n,

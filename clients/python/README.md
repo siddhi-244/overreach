@@ -23,4 +23,18 @@ def delete_volume(volume_id: str): ...
 "openai-responses", messages)` sends a whole conversation instead of individual steps. Every
 check is recorded by the sidecar as an Overreach trace you can open with `overreach view`.
 
+## When the sidecar can't answer
+
+If the sidecar is down, times out, errors, or replies without a decision, `check()` raises
+`GuardUnavailable` and a `@guarded` tool doesn't run. A reply without a decision is never read
+as "allow". To get a decision instead of an exception:
+
+```python
+Guard(session="run-42", on_unavailable="block")   # or "allow"; default "raise"
+```
+
+Once a guarded tool has run, a failure to record its result is a `RuntimeWarning`, never an
+exception: the agent must not think a tool failed when it ran (it might retry a payment).
+
 Tests: start a sidecar, then `OVERREACH_GUARD_URL=http://127.0.0.1:4488 python3 -m unittest`.
+`tests/test_failure_modes.py` needs no sidecar.

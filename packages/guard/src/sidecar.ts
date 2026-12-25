@@ -7,7 +7,7 @@ import {
   type ResolvedConfig,
 } from "@overreach/core";
 import { createGuard, type GuardRun } from "./guard.js";
-import type { Notifier } from "./notifier.js";
+import { askNotifier, type Notifier } from "./notifier.js";
 
 export interface SidecarOptions {
   config: ResolvedConfig;
@@ -171,7 +171,7 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
         const decision = run.check(call);
         const ask = decision.decision === "allow" ? undefined : run.ask(decision, call);
         if (decision.decision === "confirm" && opts.notifier) {
-          const confirmed = await opts.notifier.confirm({
+          const confirmed = await askNotifier(opts.notifier, {
             call,
             decision,
             ...(ask ? { ask } : {}),

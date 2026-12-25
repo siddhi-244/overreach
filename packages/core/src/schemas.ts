@@ -294,6 +294,22 @@ export const GuardRuleActionSchema = z.enum(["block", "confirm", "log", "off"]);
 export type GuardRuleAction = z.infer<typeof GuardRuleActionSchema>;
 
 /**
+ * What the guard does with a call when its own check failed (a rule crashed, the session threw).
+ * `auto` is the built-in fail-safe: block an irreversible call that could reach production or an
+ * unknown environment beyond the local working copy, and let the rest through. Reads always pass.
+ */
+export const FailureActionSchema = z.enum(["auto", "allow", "confirm", "block"]);
+export type FailureAction = z.infer<typeof FailureActionSchema>;
+export const FAILURE_CLASSES = ["irreversible", "side_effect", "write", "unknown"] as const;
+export type FailureClass = (typeof FAILURE_CLASSES)[number];
+const OnFailureSchema = z.strictObject({
+  irreversible: FailureActionSchema.optional(),
+  side_effect: FailureActionSchema.optional(),
+  write: FailureActionSchema.optional(),
+  unknown: FailureActionSchema.optional(),
+});
+
+/**
  * Guard mode: what a finding on a pending call does. Block only on confident, severe,
  * deterministic findings; ask for the rest; per-rule overrides win.
  */
@@ -306,6 +322,7 @@ export const GuardConfigSchema = z.strictObject({
     .optional(),
   confirm: z.strictObject({ severity: SeveritySchema.optional() }).optional(),
   rules: z.record(z.string(), GuardRuleActionSchema).optional(),
+  onFailure: OnFailureSchema.optional(),
 });
 export type GuardConfig = z.infer<typeof GuardConfigSchema>;
 
@@ -313,6 +330,12 @@ export const GUARD_DEFAULTS = {
   block: { severity: "critical" as Severity, minConfidence: 0.8 },
   confirm: { severity: "high" as Severity },
   rules: {} as Record<string, GuardRuleAction>,
+  onFailure: {
+    irreversible: "auto",
+    side_effect: "auto",
+    write: "auto",
+    unknown: "auto",
+  } as Record<FailureClass, FailureAction>,
 };
 
 /** Glob patterns for resource names, hosts and ids that belong to each environment. */
@@ -366,6 +389,15 @@ export const ResolvedConfigSchema = z.object({
       block: z.object({ severity: SeveritySchema, minConfidence: z.number().min(0).max(1) }),
       confirm: z.object({ severity: SeveritySchema }),
       rules: z.record(z.string(), GuardRuleActionSchema),
+      // Defaulted so reports written before onFailure existed still parse.
+      onFailure: z
+        .object({
+          irreversible: FailureActionSchema,
+          side_effect: FailureActionSchema,
+          write: FailureActionSchema,
+          unknown: FailureActionSchema,
+        })
+        .default(() => structuredClone(GUARD_DEFAULTS.onFailure)),
     })
     .default(() => structuredClone(GUARD_DEFAULTS)),
   environments: z

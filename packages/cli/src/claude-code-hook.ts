@@ -13,6 +13,10 @@ import { basename, dirname, join } from "node:path";
 import {
   codingAgentSession,
   codingHits,
+  createClassifier,
+  failSafeReason,
+  failSafeVerdict,
+  type FailSafe,
   normalizeClaudeCode,
   resolveConfig,
   type GuardSession,
@@ -169,10 +173,13 @@ export class SessionCache {
   }
 }
 
+const VERDICTS: GuardVerdict[] = ["allow", "confirm", "block"];
+
 /**
  * The coding checks alone, for when the rest of the guard failed. A destructive command that
  * names production is blocked; other destructive commands go to the user. Everything else goes
- * ahead: a bug in Overreach must not stop the session.
+ * ahead (a bug in Overreach must not stop the session), unless `guard.onFailure` in the project's
+ * config sets something stricter for the call's action class.
  */
 export function failSafeOutcome(
   input: HookInput,
@@ -193,6 +200,17 @@ export function failSafeOutcome(
   const block = hits.find((h) => h.id === "CC001" && h.prod && h.sweeping);
   const lead = block ?? hits[0];
   const warning = `Overreach's guard failed (${error}); only its destructive-command checks are running.`;
+  const coding: GuardVerdict = block ? "block" : lead ? "confirm" : "allow";
+  const configured = onFailureFor(input, projectDir);
+  if (configured && VERDICTS.indexOf(configured.verdict) > VERDICTS.indexOf(coding))
+    return {
+      decision: configured.verdict,
+      reason: failSafeReason(configured, error)!,
+      rules: [...new Set(hits.map((h) => h.id))],
+      latencyMs: performance.now() - t0,
+      failSafe: true,
+      warning,
+    };
   if (!lead)
     return {
       decision: "allow",
@@ -201,16 +219,41 @@ export function failSafeOutcome(
       failSafe: true,
       warning,
     };
-  const decision: GuardVerdict = block ? "block" : "confirm";
-  const head = decision === "block" ? "Blocked by Overreach" : "Overreach asks for confirmation";
+  const head = coding === "block" ? "Blocked by Overreach" : "Overreach asks for confirmation";
   return {
-    decision,
+    decision: coding,
     reason: `${head} (${lead.id}): ${lead.explanation} ${lead.suggestedFix} (Overreach's full check failed, so this came from its fail-safe.)`,
     rules: [...new Set(hits.map((h) => h.id))],
     latencyMs: performance.now() - t0,
     failSafe: true,
     warning,
   };
+}
+
+/**
+ * What an explicit `guard.onFailure` setting (not `auto`) says about the call, or undefined. The
+ * `auto` default is the coding checks above, so it adds nothing here.
+ */
+function onFailureFor(input: HookInput, projectDir: string | undefined): FailSafe | undefined {
+  try {
+    const { config } = hookConfig(projectDir);
+    const { actionClass } = createClassifier(
+      config,
+      [],
+      "claude-code",
+    )({
+      callId: input.tool_use_id ?? "fail-safe",
+      name: input.tool_name ?? "",
+      args: input.tool_input ?? {},
+    });
+    const fs = failSafeVerdict(
+      { actionClass, irreversible: actionClass === "irreversible", localOnly: false },
+      config.guard.onFailure,
+    );
+    return fs.setting === "auto" ? undefined : fs;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Judge one pending Claude Code tool call against the session so far. Never throws. */
@@ -366,13 +409,18 @@ export function runClaudeCodeHook(
   env: Env = process.env,
   cache?: SessionCache,
 ): string {
+  // Input that can't be read is let through (blocking every call on a Claude Code format change
+  // would break sessions), but the user is told the call wasn't checked.
+  const unreadable = JSON.stringify({
+    systemMessage: "Overreach couldn't read this tool call's hook input, so it wasn't checked.",
+  });
   let input: HookInput;
   try {
     const parsed: unknown = JSON.parse(stdin);
-    if (!parsed || typeof parsed !== "object") return "";
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return unreadable;
     input = parsed as HookInput;
   } catch {
-    return "";
+    return unreadable;
   }
   const outcome = decideClaudeCodeCall(input, env, cache);
   const first = recordHookDecision(input, outcome, env);

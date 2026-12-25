@@ -249,6 +249,7 @@ export function resolveConfig(file: ConfigFile = {}): ResolvedConfig {
       block: { ...DEFAULT_CONFIG.guard.block, ...file.guard?.block },
       confirm: { ...DEFAULT_CONFIG.guard.confirm, ...file.guard?.confirm },
       rules: { ...file.guard?.rules },
+      onFailure: { ...DEFAULT_CONFIG.guard.onFailure, ...file.guard?.onFailure },
     },
     environments: {
       prod: file.environments?.prod ?? [],

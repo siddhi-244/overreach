@@ -26,6 +26,7 @@ serveStdio(() => {
   }));
   server.setRequestHandler("tools/call", (request) => {
     const { name, arguments: args = {} } = request.params;
+    if (process.env.OVERREACH_TEST_UPSTREAM_CRASH) process.exit(1);
     let result;
     if (name === "list_volumes")
       result = { content: [{ type: "text", text: JSON.stringify({ volumes }) }] };

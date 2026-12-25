@@ -1,11 +1,21 @@
-// Starts the guard MCP proxy in front of upstream-server.mjs. Config comes from OVERREACH_TEST_CONFIG.
+// Starts the guard MCP proxy in front of upstream-server.mjs. Config comes from OVERREACH_TEST_CONFIG;
+// OVERREACH_TEST_CONFIRM_WEBHOOK asks that webhook about confirms; the rest of the env reaches the
+// upstream (OVERREACH_TEST_UPSTREAM_CRASH makes it exit on a call).
 import { join } from "node:path";
 import { resolveConfig } from "@overreach/core";
-import { startMcpProxy } from "../../src/index.js";
+import { startMcpProxy, webhookNotifier } from "../../src/index.js";
 
+const webhook = process.env.OVERREACH_TEST_CONFIRM_WEBHOOK;
 await startMcpProxy({
-  upstream: { command: process.execPath, args: [join(import.meta.dirname, "upstream-server.mjs")] },
+  upstream: {
+    command: process.execPath,
+    args: [join(import.meta.dirname, "upstream-server.mjs")],
+    env: process.env as Record<string, string>,
+  },
   config: resolveConfig(JSON.parse(process.env.OVERREACH_TEST_CONFIG ?? "{}")),
   ...(process.env.OVERREACH_TEST_RECORD ? { record: process.env.OVERREACH_TEST_RECORD } : {}),
+  ...(webhook
+    ? { onConfirm: "ask" as const, notifier: webhookNotifier(webhook, { timeoutMs: 1000 }) }
+    : {}),
   log: () => {},
 });

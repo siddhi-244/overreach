@@ -16,6 +16,20 @@
   applies the rest of the config, and warns once per session. `schemas/config.schema.json` now
   lists the valid rule IDs, so editors flag the same mistakes.
 
+- **`guard.onFailure`: choose what happens when the guard itself fails.** Per action class
+  (`irreversible`, `side_effect`, `write`, `unknown`): `auto` (the default, today's behavior:
+  block irreversible calls that could reach production or an unknown environment, allow the
+  rest), `allow`, `confirm` or `block`. Applies to the SDK, sidecar, MCP proxy and the Claude Code
+  hook. See [docs/guard.md](docs/guard.md#when-the-guard-itself-fails).
+- **Python client: a reply without a decision is never "allow".** It used to default to allow;
+  it now raises `GuardUnavailable`. New `Guard(on_unavailable="raise" | "block" | "allow")`.
+  After a guarded tool has run, a recording failure is a warning, not an exception, so an agent
+  doesn't retry something that already happened.
+- **A notifier that throws refuses the call** instead of crashing the agent's tool call (SDK and
+  sidecar).
+- **The Claude Code hook says when it couldn't read its input** ("this call wasn't checked")
+  instead of passing silently.
+
 ## 0.1.1
 
 Fewer false alarms on real Claude Code sessions. On 23 local sessions, findings above info went

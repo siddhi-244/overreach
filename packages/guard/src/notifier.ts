@@ -14,6 +14,18 @@ export interface Notifier {
 }
 
 /**
+ * Ask a notifier, treating anything but a clear yes as no: a custom notifier that throws or
+ * rejects must refuse the call, not crash the agent's tool call.
+ */
+export async function askNotifier(notifier: Notifier, req: ConfirmRequest): Promise<boolean> {
+  try {
+    return (await notifier.confirm(req)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Ask on the controlling terminal (`/dev/tty`), so it works even when the agent owns stdin and
  * stdout. No terminal, or anything but "y"/"yes", means no.
  */

@@ -9,6 +9,7 @@ export {
 } from "./guard.js";
 export { createFlightRecorder, type FlightRecorder } from "./recorder.js";
 export {
+  askNotifier,
   fixedNotifier,
   terminalNotifier,
   webhookNotifier,

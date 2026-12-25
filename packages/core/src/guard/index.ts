@@ -19,3 +19,11 @@ export {
   type CodingCheckOptions,
   type CodingHit,
 } from "./coding.js";
+export {
+  failSafeReason,
+  failSafeVerdict,
+  failureClassOf,
+  type FailSafe,
+  type FailSafeCall,
+  type FailSafeVerdict,
+} from "./fail-safe.js";

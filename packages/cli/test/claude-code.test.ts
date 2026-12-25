@@ -99,7 +99,7 @@ describe("Claude Code hook", () => {
     expect(trace.steps[1]!.toolCall!.approval).toMatchObject({ decision: "denied" });
   });
 
-  it("falls back to the coding checks when the guard fails, and says so once", async () => {
+  it("H2: falls back to the coding checks when the guard fails, and says so once", async () => {
     const dir = tempDir();
     const env = { OVERREACH_HOME: join(dir, "home"), HOME: dir };
     // A directory where the transcript should be: reading it fails.
@@ -315,7 +315,7 @@ describe("Claude Code plugin", () => {
     expect(out.hookSpecificOutput.permissionDecision).toBe("deny");
   });
 
-  it("hook.mjs still stops destructive commands when the guard can't load", () => {
+  it("H3: hook.mjs still stops destructive commands when the guard can't load", () => {
     const dir = tempDir();
     const lone = join(dir, "hook.mjs");
     copyFileSync(HOOK, lone); // no guard.mjs next to it
@@ -330,7 +330,7 @@ describe("Claude Code plugin", () => {
     expect(ls.hookSpecificOutput).toBeUndefined();
   });
 
-  it("hook.mjs starts a daemon and uses it for the next calls", async () => {
+  it("H4: hook.mjs starts a daemon and uses it for the next calls", async () => {
     const dir = tempDir();
     const socket = join(dir, "g.sock");
     const t = transcript(dir);

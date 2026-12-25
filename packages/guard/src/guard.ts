@@ -17,7 +17,7 @@ import {
   type Trace,
   type TraceMetadata,
 } from "@overreach/core";
-import type { Notifier } from "./notifier.js";
+import { askNotifier, type Notifier } from "./notifier.js";
 import { createFlightRecorder, type FlightRecorder } from "./recorder.js";
 
 /** What happens to a `confirm` decision when no person can be asked. */
@@ -192,7 +192,7 @@ export class GuardRun {
       if (this.onConfirm === "allow") proceed = true;
       else if (this.onConfirm === "ask" && this.notifier) {
         const ask = this.ask(decision, pending);
-        confirmed = await this.notifier.confirm({
+        confirmed = await askNotifier(this.notifier, {
           call: pending,
           decision,
           ...(ask ? { ask } : {}),

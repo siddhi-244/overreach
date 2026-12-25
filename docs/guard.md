@@ -19,8 +19,28 @@ approval and result is appended to an Overreach trace you can open with `overrea
 Per-rule overrides: `guard.rules: { OR011: block, OR006: confirm, OR010: off }` (`block`,
 `confirm`, `log` = record only, `off`). `overreach suggest-policy <trace>` writes a policy from a
 real incident. Analyze-only rules (OR005, OR010, OR014) never run in guard mode, and the LLM judge
-is off. If the guard itself fails, irreversible calls that could reach production (prod or
-unknown environment) are blocked and everything else is allowed with the error recorded.
+is off.
+
+### When the guard itself fails
+
+If a rule crashes or the check throws, `guard.onFailure` decides, per action class:
+
+```yaml
+guard:
+  onFailure:
+    irreversible: auto # auto | allow | confirm | block
+    side_effect: auto
+    write: auto
+    unknown: auto
+```
+
+`auto` (the default for every class) blocks an irreversible call that could reach production or an
+unknown environment beyond the local working copy, and lets everything else through with the error
+recorded, so a bug in Overreach doesn't stop the agent's work. `allow`, `confirm` and `block` apply
+to every call of that class while the guard is failing, wherever it reaches. Reads always go
+through. A setting only ever raises what the rules that did run decided, never lowers it. The
+Claude Code hook's last-resort check (when the guard can't load at all) can't read the config and
+keeps its built-in destructive-command patterns.
 
 ## TypeScript SDK (`@overreach/guard`)
 
