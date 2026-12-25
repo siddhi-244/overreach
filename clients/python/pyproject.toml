@@ -1,6 +1,6 @@
 [project]
 name = "overreach-guard"
-version = "0.1.1"
+version = "0.2.0"
 description = "Check an AI agent's tool calls before they run. Needs the Overreach guard sidecar (Node): npx @overreach/cli guard serve."
 readme = "README.md"
 requires-python = ">=3.9"

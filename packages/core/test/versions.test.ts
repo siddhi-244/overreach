@@ -20,6 +20,10 @@ describe("everything released together has one version", () => {
     expect(jsonVersion(path)).toBe(cli);
   });
 
+  it("packages/core/src/version.ts", () => {
+    expect(read("packages/core/src/version.ts")).toContain(`OVERREACH_VERSION = "${cli}"`);
+  });
+
   it("clients/python/pyproject.toml", () => {
     expect(read("clients/python/pyproject.toml")).toMatch(new RegExp(`^version = "${cli}"$`, "m"));
   });

@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-- **Breaking: the config is strict.** An unknown key or rule ID in `overreach.config.yaml` used to
+Prevention first: try the guard on your past runs (`guard dry-run`), check the setup
+(`overreach doctor`), and know what happens when it fails.
+
+### Breaking
+
+- **The config is strict.** An unknown key or rule ID in `overreach.config.yaml` used to
   be dropped silently, so `environments: { production: [...] }` (the key is `prod`) left
   production unprotected without a word. It's now an error that names the fix:
 
@@ -16,19 +21,8 @@
   applies the rest of the config, and warns once per session. `schemas/config.schema.json` now
   lists the valid rule IDs, so editors flag the same mistakes.
 
-- **`guard.onFailure`: choose what happens when the guard itself fails.** Per action class
-  (`irreversible`, `side_effect`, `write`, `unknown`): `auto` (the default, today's behavior:
-  block irreversible calls that could reach production or an unknown environment, allow the
-  rest), `allow`, `confirm` or `block`. Applies to the SDK, sidecar, MCP proxy and the Claude Code
-  hook. See [docs/guard.md](docs/guard.md#when-the-guard-itself-fails).
-- **Python client: a reply without a decision is never "allow".** It used to default to allow;
-  it now raises `GuardUnavailable`. New `Guard(on_unavailable="raise" | "block" | "allow")`.
-  After a guarded tool has run, a recording failure is a warning, not an exception, so an agent
-  doesn't retry something that already happened.
-- **A notifier that throws refuses the call** instead of crashing the agent's tool call (SDK and
-  sidecar).
-- **The Claude Code hook says when it couldn't read its input** ("this call wasn't checked")
-  instead of passing silently.
+### New
+
 - **`overreach guard dry-run`: what the guard would have done, on runs you already have.**
   `--claude-code` replays your recent Claude Code sessions (`--last`, `--since`, `--all-projects`)
   through the hook's own matcher and config; trace files work too. It reports calls checked, asks
@@ -40,21 +34,37 @@
   `ls` allowed), and checks Node, the hook command, the config (naming each mistake), the guard
   daemon, the recordings directory, the transcripts and, with `--sidecar`, the HTTP sidecar. Local
   only; exits 1 on a problem; `--json` available.
+- **`guard.onFailure`: choose what happens when the guard itself fails.** Per action class
+  (`irreversible`, `side_effect`, `write`, `unknown`): `auto` (the default, today's behavior:
+  block irreversible calls that could reach production or an unknown environment, allow the
+  rest), `allow`, `confirm` or `block`. Applies to the SDK, sidecar, MCP proxy and the Claude Code
+  hook. See [docs/guard.md](docs/guard.md#when-the-guard-itself-fails).
+- **`pip install overreach-guard`.** The Python client is on PyPI, published from a tag by a
+  GitHub Actions workflow with trusted publishing (no stored token). It still needs the sidecar:
+  `npx @overreach/cli guard serve`. CI builds the package and checks its metadata on every push.
 - **`docs/limits.md`: what Overreach can't see.** Not a sandbox; what each surface sees; blind
   spots (scripts the agent writes, programs with their own credentials, subagents, unknown tools);
   what happens when the guard itself fails, each case linked to its test; what data leaves your
   machine (only what you turn on); and what to pair it with.
 - **The README and site lead with prevention:** "Stop your AI agent before it does damage." The
   Claude Code install and `guard dry-run` come first; the flight recorder follows.
+
+### Fixed
+
+- **Python client: a reply without a decision is never "allow".** It used to default to allow;
+  it now raises `GuardUnavailable`. New `Guard(on_unavailable="raise" | "block" | "allow")`.
+  After a guarded tool has run, a recording failure is a warning, not an exception, so an agent
+  doesn't retry something that already happened.
+- **A notifier that throws refuses the call** instead of crashing the agent's tool call (SDK and
+  sidecar).
+- **The Claude Code hook says when it couldn't read its input** ("this call wasn't checked")
+  instead of passing silently.
 - **Fewer false alarms, found by `guard dry-run` on real sessions.** Writing or editing a local
   file no longer takes ids from the file's contents to decide which environment it touches (OR013
   blocked scratch-file writes because an id in them had appeared near the word "Production").
   Repeated updates to the same item (same `id`, `slug`, `…_id`) count as one item for OR007, so
   republishing one page isn't a bulk action. Over 27 sessions: 18 asks and 3 blocks became 10 asks
   and 0 blocks; the incident replays are caught as before.
-- **`pip install overreach-guard`.** The Python client is on PyPI, published from a tag by a
-  GitHub Actions workflow with trusted publishing (no stored token). It still needs the sidecar:
-  `npx @overreach/cli guard serve`. CI builds the package and checks its metadata on every push.
 
 ## 0.1.1
 
