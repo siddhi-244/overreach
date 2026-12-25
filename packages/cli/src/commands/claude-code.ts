@@ -1,11 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
-import { loadTrace, type Step } from "@overreach/core";
+import { buildReceipt, loadTrace, type Step } from "@overreach/core";
 import type { ProviderName } from "@overreach/judge";
 import { Option, type Command } from "commander";
 import type { Context } from "../cli.js";
 import { findClaudeSession } from "../claude-code.js";
 import { hookLogPath, runClaudeCodeHook } from "../claude-code-hook.js";
 import { renderBrief } from "../render/brief.js";
+import { renderReceiptMarkdown } from "../render/receipt.js";
+import { detachedLauncher, maybeStartReceipt, runReceiptWriter } from "../receipts.js";
 import { runAnalyze } from "./analyze.js";
 
 async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
@@ -26,8 +28,20 @@ export function registerClaudeCode(program: Command, ctx: Context): void {
     .action(async () => {
       const { io } = ctx;
       const stdin = await (io.readStdin?.() ?? readAll(process.stdin));
-      const out = runClaudeCodeHook(stdin, io.env ?? process.env);
+      const launch =
+        io.receiptLauncher ??
+        detachedLauncher(process.argv[1] ?? "", ["claude-code", "write-receipt"]);
+      const out = runClaudeCodeHook(stdin, io.env ?? process.env, undefined, {
+        afterStop: (input, projectDir, env) => maybeStartReceipt(input, projectDir, env, launch),
+      });
       if (out) io.stdout(out + "\n");
+    });
+
+  // Started detached by the Stop hook of a settings install; not for people.
+  cc.command("write-receipt", { hidden: true })
+    .argument("<job>", "JSON: sessionId, transcriptPath, projectDir")
+    .action(async (job: string) => {
+      await runReceiptWriter(job, ctx.io.env ?? process.env);
     });
 
   cc.command("audit")
@@ -84,11 +98,15 @@ export function registerClaudeCode(program: Command, ctx: Context): void {
             io.stderr(c.dim(`Could not read the guard recording ${log}.\n`));
           }
         }
+        const view = `npx @overreach/cli view --claude-code ${session.sessionId}`;
+        // The receipt first; the brief adds only what the receipt lacks.
+        const receipt = buildReceipt(report!, { guardSteps, view });
         io.stdout(
-          renderBrief(report!, {
+          `${renderReceiptMarkdown(receipt)}\n\n${renderBrief(report!, {
             guardSteps,
-            viewCommand: `npx @overreach/cli view --claude-code ${session.sessionId}`,
-          }) + "\n",
+            viewCommand: view,
+            afterReceipt: true,
+          })}\n`,
         );
       },
     );

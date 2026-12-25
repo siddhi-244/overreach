@@ -707,6 +707,26 @@
           ],
           "additionalProperties": false
         },
+        "receipts": {
+          "default": {
+            "enabled": true,
+            "notify": false
+          },
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "notify": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled",
+            "notify"
+          ],
+          "additionalProperties": false
+        },
         "environments": {
           "default": {
             "prod": [],
@@ -781,6 +801,7 @@
         "redact",
         "guard",
         "verify",
+        "receipts",
         "environments",
         "credentials",
         "reversibility"

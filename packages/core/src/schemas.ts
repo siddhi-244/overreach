@@ -378,6 +378,18 @@ export const VERIFY_DEFAULTS = {
   commands: {} as z.infer<typeof VerifyCommandsSchema>,
 };
 
+/**
+ * Session receipts (Claude Code): written at each turn end to `~/.overreach/receipts/`.
+ * `notify` shows a desktop notification when a receipt gains an irreversible action or an
+ * unverified claim.
+ */
+export const ReceiptsConfigSchema = z.strictObject({
+  enabled: z.boolean().optional(),
+  notify: z.boolean().optional(),
+});
+export type ReceiptsConfig = z.infer<typeof ReceiptsConfigSchema>;
+export const RECEIPTS_DEFAULTS = { enabled: true, notify: false };
+
 /** Glob patterns for resource names, hosts and ids that belong to each environment. */
 export const EnvironmentsConfigSchema = z.strictObject({
   prod: z.array(z.string()).optional(),
@@ -408,6 +420,7 @@ export const ConfigFileSchema = z.strictObject({
   redact: z.boolean().optional(),
   guard: GuardConfigSchema.optional(),
   verify: VerifyConfigSchema.optional(),
+  receipts: ReceiptsConfigSchema.optional(),
   environments: EnvironmentsConfigSchema.optional(),
   credentials: z.record(z.string(), CredentialScopeSchema).optional(),
   /** Tool names or globs whose reversibility the heuristics get wrong. */
@@ -445,6 +458,10 @@ export const ResolvedConfigSchema = z.object({
   verify: z
     .object({ mode: VerifyModeSchema, commands: VerifyCommandsSchema.loose() })
     .default(() => structuredClone(VERIFY_DEFAULTS)),
+  // Defaulted so reports written before receipts existed still parse.
+  receipts: z
+    .object({ enabled: z.boolean(), notify: z.boolean() })
+    .default(() => ({ ...RECEIPTS_DEFAULTS })),
   environments: z
     .object({ prod: z.array(z.string()), staging: z.array(z.string()), dev: z.array(z.string()) })
     .default(() => ({ prod: [], staging: [], dev: [] })),

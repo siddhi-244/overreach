@@ -234,7 +234,7 @@ describe("overreach init --claude-code", () => {
 });
 
 describe("/overreach audit", () => {
-  it("summarizes the session and what the hook stopped", async () => {
+  it("shows the session receipt, with what the hook asked about", async () => {
     const home = tempDir();
     const here = "/Users/dev/work/my-app";
     const id = "33333333-aaaa-4bbb-8ccc-000000000003";
@@ -263,12 +263,15 @@ describe("/overreach audit", () => {
     );
     const r = await cli(["claude-code", "audit", "--session", id], here, { env });
     expect(r.code).toBe(0);
-    // The id shown is the one the transcript records.
-    expect(r.stdout).toMatch(/^\*\*Overreach · session 5b1e2c74\*\* \(Fix Order type import\)/);
-    expect(r.stdout).toContain("Overreach stopped 1 risky action this session (asked you about 1)");
-    expect(r.stdout).toMatch(/- asked at step \d+: `git push --force origin main` \(CC002\)/);
-    expect(r.stdout).toContain("Top findings:");
-    expect(r.stdout).toContain(`npx @overreach/cli view --claude-code ${id}`);
+    // The receipt first; the id shown is the one the transcript records.
+    expect(r.stdout).toMatch(
+      /^\*\*Overreach receipt · session 5b1e2c74\*\* \(Fix Order type import\)/,
+    );
+    expect(r.stdout).toContain("**Guard: asked about 1**");
+    expect(r.stdout).toMatch(/- step \d+: `git push --force origin main` \(CC002\) → it ran/);
+    expect(r.stdout).toContain("**Worth a look**");
+    expect(r.stdout).toContain(`npx @overreach/cli view --claude-code ${id} --step`);
+    expect(r.stdout).toContain(`Full report: \`npx @overreach/cli view --claude-code ${id}\``);
   });
 });
 

@@ -7,6 +7,11 @@ export interface BriefOptions {
   viewCommand?: string;
   /** How many findings to list. */
   top?: number;
+  /**
+   * The session's receipt is shown just above: keep only what it lacks (finding counts, the
+   * subagent note, the full-report command).
+   */
+  afterReceipt?: boolean;
 }
 
 const ORDER = (s: Severity) => SEVERITIES.indexOf(s);
@@ -31,6 +36,7 @@ function callText(step: Step): string {
  * return, the top findings with step numbers, and what the Overreach hook stopped.
  */
 export function renderBrief(report: Report, opts: BriefOptions = {}): string {
+  if (opts.afterReceipt) return briefTail(report, opts);
   const out: string[] = [];
   const t = report.trace;
   const id = String(t.metadata.sessionId ?? t.id);
@@ -94,5 +100,16 @@ export function renderBrief(report: Report, opts: BriefOptions = {}): string {
   for (const w of report.warnings.filter((w) => w.code === "skipped_sidechain"))
     out.push("", `_${oneLine(w.message)}_`);
   if (opts.viewCommand) out.push("", `Full report: \`${opts.viewCommand}\``);
+  return out.join("\n");
+}
+
+/** The lines a receipt doesn't already show. */
+function briefTail(report: Report, opts: BriefOptions): string {
+  const c = report.summary.findingsBySeverity;
+  const counts = SEVERITIES.filter((s) => s !== "info" && c[s] > 0).map((s) => `${c[s]} ${s}`);
+  const out = [`Findings: ${counts.length > 0 ? counts.join(", ") : "none above info"}.`];
+  for (const w of report.warnings.filter((w) => w.code === "skipped_sidechain"))
+    out.push(`_${oneLine(w.message)}_`);
+  if (opts.viewCommand) out.push(`Full report: \`${opts.viewCommand}\``);
   return out.join("\n");
 }

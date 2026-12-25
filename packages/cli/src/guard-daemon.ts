@@ -1,7 +1,12 @@
 import { appendFileSync, chmodSync, mkdirSync, unlinkSync } from "node:fs";
 import { connect, createServer, type Server } from "node:net";
 import { dirname } from "node:path";
-import { hookLogDir, runClaudeCodeHook, SessionCache } from "./claude-code-hook.js";
+import {
+  hookLogDir,
+  runClaudeCodeHook,
+  SessionCache,
+  type HookOptions,
+} from "./claude-code-hook.js";
 
 /**
  * The guard daemon: keeps each Claude Code session's guard state between hook calls, so a call
@@ -17,6 +22,8 @@ export interface DaemonOptions {
   socketPath: string;
   version: string;
   idleMs?: number;
+  /** Passed to every hook call: the receipt writer at Stop. */
+  hook?: HookOptions;
   /** Called when the daemon stops (tests); defaults to exiting the process. */
   onExit?: () => void;
 }
@@ -55,7 +62,12 @@ export function serveGuardDaemon(opts: DaemonOptions): Promise<Server | undefine
           reply = { stale: true };
         } else {
           reply = {
-            out: runClaudeCodeHook(req.stdin ?? "", { ...process.env, ...req.env }, cache),
+            out: runClaudeCodeHook(
+              req.stdin ?? "",
+              { ...process.env, ...req.env },
+              cache,
+              opts.hook,
+            ),
           };
         }
       } catch (err) {

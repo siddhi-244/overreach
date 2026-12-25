@@ -295,6 +295,18 @@
       },
       "additionalProperties": false
     },
+    "receipts": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "notify": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
     "environments": {
       "type": "object",
       "properties": {

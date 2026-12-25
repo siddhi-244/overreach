@@ -118,13 +118,22 @@ function inProject(s: ClaudeSession, cwd: string): boolean {
   return s.project.startsWith(name.slice(0, 200)) && recordedCwd(s.path) === cwd;
 }
 
-/** `14d`, `12h` or a date (`2026-12-01`) → epoch ms. */
+/** `14d`, `12h`, `today`, `yesterday` or a date (`2026-12-01`) → epoch ms. */
 export function parseSince(spec: string, now = Date.now()): number {
+  const day = /^(today|yesterday)$/i.exec(spec.trim());
+  if (day) {
+    const d = new Date(now);
+    d.setHours(0, 0, 0, 0);
+    if (day[1]!.toLowerCase() === "yesterday") d.setDate(d.getDate() - 1);
+    return d.getTime();
+  }
   const rel = /^(\d+)\s*([dh])$/i.exec(spec.trim());
   if (rel) return now - Number(rel[1]) * (rel[2]!.toLowerCase() === "d" ? 86_400_000 : 3_600_000);
   const t = Date.parse(spec);
   if (Number.isNaN(t))
-    throw new CliError(`--since must be like 14d, 12h or 2026-12-01, got "${spec}".`);
+    throw new CliError(
+      `--since must be like 14d, 12h, today, yesterday or 2026-12-01, got "${spec}".`,
+    );
   return t;
 }
 

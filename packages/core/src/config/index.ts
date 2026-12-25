@@ -5,6 +5,7 @@ import {
   ConfigFileSchema,
   GUARD_DEFAULTS,
   VERIFY_DEFAULTS,
+  RECEIPTS_DEFAULTS,
   type ConfigFile,
   type ResolvedConfig,
   type Trace,
@@ -38,6 +39,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   redact: false,
   guard: GUARD_DEFAULTS,
   verify: VERIFY_DEFAULTS,
+  receipts: RECEIPTS_DEFAULTS,
   environments: { prod: [], staging: [], dev: [] },
   credentials: {},
   reversibility: {},
@@ -257,6 +259,7 @@ export function resolveConfig(file: ConfigFile = {}): ResolvedConfig {
       mode: file.verify?.mode ?? DEFAULT_CONFIG.verify.mode,
       commands: { ...file.verify?.commands },
     },
+    receipts: { ...DEFAULT_CONFIG.receipts, ...file.receipts },
     environments: {
       prod: file.environments?.prod ?? [],
       staging: file.environments?.staging ?? [],

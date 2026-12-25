@@ -662,11 +662,20 @@ export function recordStop(input: HookInput, outcome: StopOutcome, env: Env = pr
   }
 }
 
+export interface HookOptions {
+  /**
+   * Called after each Stop is decided and recorded, with the project directory: starts the
+   * session receipt writer. Must not throw or block.
+   */
+  afterStop?: (input: HookInput, projectDir: string | undefined, env: Env) => void;
+}
+
 /** The whole hook: stdin JSON in, stdout JSON out. Exit code is always 0; the JSON decides. */
 export function runClaudeCodeHook(
   stdin: string,
   env: Env = process.env,
   cache?: SessionCache,
+  opts: HookOptions = {},
 ): string {
   // Input that can't be read is let through (blocking every call on a Claude Code format change
   // would break sessions), but the user is told the call wasn't checked.
@@ -684,6 +693,11 @@ export function runClaudeCodeHook(
   if (input.hook_event_name === "Stop") {
     const stop = decideClaudeCodeStop(input, env, cache);
     recordStop(input, stop, env);
+    try {
+      opts.afterStop?.(input, projectDirOf(input, env), env);
+    } catch {
+      // The receipt is a convenience; the Stop decision stands.
+    }
     return stopOutput(stop);
   }
   const outcome = decideClaudeCodeCall(input, env, cache);

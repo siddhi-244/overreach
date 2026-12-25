@@ -46,6 +46,9 @@ export const ReceiptSchema = z.object({
     cwd: z.string().optional(),
     steps: z.number().int().nonnegative(),
     turnEnds: z.number().int().nonnegative(),
+    /** First and last step timestamps, when the trace has them. */
+    startedAt: z.string().optional(),
+    endedAt: z.string().optional(),
   }),
   /** Irreversible actions that took effect (or may have: a timeout). */
   irreversible: z.object({
@@ -204,7 +207,10 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
     const command = tc.args.command;
     // `cd /other/repo && sed -i … src/x.py`: relative paths are under that directory.
     const dir = /^\s*cd\s+(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))/.exec(command);
-    const base = dir ? (dir[1] ?? dir[2] ?? dir[3])!.replace(/\/$/, "") : undefined;
+    const named = dir ? (dir[1] ?? dir[2] ?? dir[3])!.replace(/\/$/, "") : undefined;
+    // A relative `cd` is from the project directory.
+    const base =
+      named && !/^[/~$]/.test(named) && cwd ? `${cwd}/${named.replace(/^\.\//, "")}` : named;
     for (const p of shellEdits(command))
       edited(
         base?.startsWith("/") && p && !/^[/~$]/.test(p) ? `${base}/${p.replace(/^\.\//, "")}` : p,
@@ -331,6 +337,7 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
         : undefined);
 
   const files = [...edits].sort((a, b) => b[1] - a[1]);
+  const stamps = steps.flatMap((s) => (s.timestamp ? [s.timestamp] : []));
   return {
     overreachVersion: report.overreachVersion,
     generatedAt: (opts.now ?? (() => new Date()))().toISOString(),
@@ -342,6 +349,7 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
       ...(cwd ? { cwd } : {}),
       steps: report.trace.stepCount,
       turnEnds: verify.turnEnds,
+      ...(stamps[0] ? { startedAt: stamps[0], endedAt: stamps[stamps.length - 1]! } : {}),
     },
     irreversible: { listed, contained },
     changed: {

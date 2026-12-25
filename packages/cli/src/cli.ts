@@ -18,6 +18,8 @@ import { registerGuard } from "./commands/guard.js";
 import { registerImport } from "./commands/import.js";
 import { registerWatch } from "./commands/watch.js";
 import { registerClaudeCode } from "./commands/claude-code.js";
+import { registerReceipt } from "./commands/receipt.js";
+import type { ReceiptLauncher } from "./receipts.js";
 import { installClaudeCode } from "./claude-code-install.js";
 import type { Watcher } from "./watch.js";
 import { registerIncidents } from "./commands/incidents.js";
@@ -47,6 +49,10 @@ export interface CliIO {
   interactive?: boolean;
   /** Read all of stdin (the Claude Code hook's input). Defaults to process.stdin. */
   readStdin?: () => Promise<string>;
+  /** Test hook: replaces the detached receipt writer the Stop hook starts. */
+  receiptLauncher?: ReceiptLauncher;
+  /** Test hook: replaces desktop notifications. */
+  notify?: (title: string, body: string) => void;
 }
 
 export const defaultIO = (): CliIO => ({
@@ -97,6 +103,7 @@ export function createProgram(ctx: Context): Command {
   registerImport(program, ctx);
   registerWatch(program, ctx);
   registerClaudeCode(program, ctx);
+  registerReceipt(program, ctx);
 
   program
     .command("explain-step")

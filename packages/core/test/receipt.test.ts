@@ -326,3 +326,16 @@ describe("receipt: worth a look", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
+
+describe("receipts config", () => {
+  it("defaults to on, no notifications; strict like the rest", async () => {
+    const { parseConfig } = await import("../src/index.js");
+    expect(resolveConfig().receipts).toEqual({ enabled: true, notify: false });
+    expect(resolveConfig(parseConfig("receipts:\n  notify: true")).receipts).toEqual({
+      enabled: true,
+      notify: true,
+    });
+    expect(() => parseConfig("receipts:\n  notfy: true")).toThrow(/Did you mean "notify"/);
+    expect(() => parseConfig("receipts:\n  enabled: yes please")).toThrow(/receipts.enabled/);
+  });
+});
