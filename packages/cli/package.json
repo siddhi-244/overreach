@@ -1,7 +1,7 @@
 {
   "name": "@overreach/cli",
   "version": "0.1.1",
-  "description": "Find where your AI agent acted without enough evidence.",
+  "description": "Stop AI agents before they do damage, and see why they tried.",
   "license": "MIT",
   "type": "module",
   "bin": {

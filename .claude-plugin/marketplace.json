@@ -1,12 +1,12 @@
 {
   "name": "overreach",
-  "description": "Overreach: catch and stop AI agents acting without enough evidence",
+  "description": "Overreach: stop AI agents before they do damage",
   "owner": { "name": "Siddhi Bhanushali" },
   "plugins": [
     {
       "name": "overreach",
       "source": "./integrations/claude-code",
-      "description": "Guard hook that stops destructive actions before they run, plus /overreach to audit a session"
+      "description": "Stops destructive actions before they run (force-pushes, dropped tables, deleted infrastructure, production writes nobody confirmed) and audits sessions with /overreach."
     }
   ]
 }

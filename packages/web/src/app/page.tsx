@@ -11,6 +11,10 @@ const HERO_INCIDENT = "pocketos-railway-volume";
 
 const STEPS = [
   {
+    title: "Guard",
+    body: "The same rules run on a pending tool call and answer allow, ask or block: a TypeScript SDK, an HTTP sidecar with a Python client, an MCP proxy, and a Claude Code hook. Every decision is recorded.",
+  },
+  {
     title: "Analyze",
     body: "Drop in a trace: Anthropic or OpenAI messages, a Claude Code session, a Langfuse export, OpenTelemetry GenAI spans. Overreach rebuilds what the agent had seen before every action and traces each argument to its source, or marks it unsupported.",
   },
@@ -21,10 +25,6 @@ const STEPS = [
   {
     title: "Intervention",
     body: "For each serious finding: the step where a guard could have stepped in, the question it should have asked, and the policy that stops it, checked by replaying the trace through the guard.",
-  },
-  {
-    title: "Guard",
-    body: "The same rules run on a pending tool call and answer allow, ask or block: a TypeScript SDK, an HTTP sidecar with a Python client, an MCP proxy, and a Claude Code hook. Every decision is recorded.",
   },
 ];
 
@@ -38,6 +38,7 @@ export default function Home() {
   const repo = (path: string) => (REPO_URL ? `${REPO_URL}/blob/main/${path}` : undefined);
   const priorArt = repo("docs/prior-art.md");
   const claudeDoc = repo("docs/claude-code.md");
+  const limitsDoc = repo("docs/limits.md");
   return (
     <>
       <SiteHeader />
@@ -45,21 +46,28 @@ export default function Home() {
         <section className={styles.hero}>
           <div className={styles.heroInner}>
             <p className={styles.kicker}>Open source · runs locally</p>
-            <h1 className={styles.heroTitle}>Your agent&apos;s flight recorder.</h1>
+            <h1 className={styles.heroTitle}>Stop your AI agent before it does damage.</h1>
             <p className={styles.heroSub}>
-              See the exact moment an AI agent crossed the point of no return, what it knew, and the
-              rule that would have stopped it.
+              Overreach checks every tool call before it runs. It blocks the destructive ones and
+              asks you about the risky ones. When something does go wrong, its flight recorder shows
+              what the agent knew, where it went wrong, and the rule that would have stopped it.
             </p>
             <div className={styles.heroCtas}>
-              <Link className="btn btn-primary" href={`/incidents/${HERO_INCIDENT}?replay`}>
-                Watch an incident replay
-              </Link>
-              <Link className="btn" href="/analyze">
-                Analyze a trace
+              <a className="btn btn-primary" href="#claude-code">
+                Add it to Claude Code
+              </a>
+              <Link className="btn" href={`/incidents/${HERO_INCIDENT}?replay`}>
+                Watch it stop an incident
               </Link>
             </div>
             <p className={styles.heroNote}>
-              Analysis runs in your browser. Traces are not uploaded.
+              Runs locally. A check, not a sandbox
+              {limitsDoc ? (
+                <>
+                  : <a href={limitsDoc}>what it can&apos;t see</a>
+                </>
+              ) : null}
+              .
             </p>
           </div>
           {hero && (
@@ -72,11 +80,58 @@ export default function Home() {
               <figcaption>
                 <Link href={`/incidents/${HERO_INCIDENT}`}>{hero.incident.name}</Link>
                 {hero.flagged &&
-                  ` · flagged at step ${hero.flagged.stepIndex} (${hero.flagged.finding.ruleId})`}
+                  ` · Overreach would have stopped this at step ${hero.flagged.stepIndex} (${hero.flagged.finding.ruleId})`}
                 <span className={styles.heroDisclaimer}>{RECONSTRUCTION_DISCLAIMER}</span>
               </figcaption>
             </figure>
           )}
+        </section>
+
+        <section className={styles.section} aria-labelledby="claude-code">
+          <h2 id="claude-code" className={styles.h2}>
+            Add it to Claude Code
+          </h2>
+          <div className={styles.ccGrid}>
+            <div>
+              <p className={styles.lead}>
+                A hook checks every shell command, file edit and MCP call before it runs. Wiping
+                production data or infrastructure is blocked, and Claude gets a reason it can act
+                on. Force-pushes, <code>git reset --hard</code> and deletes outside the project go
+                to you as a permission prompt. Everything else is left to Claude Code&apos;s own
+                permissions. <code>/overreach</code> audits the session from inside Claude Code.
+              </p>
+              <pre className={styles.codeBlock}>
+                <code>{`claude plugin marketplace add siddhi-244/overreach
+claude plugin install overreach@overreach`}</code>
+              </pre>
+              <p className={styles.ccNote}>
+                See what it would have done in your past sessions first, without running anything:{" "}
+                <code>npx @overreach/cli guard dry-run --claude-code</code>. Or{" "}
+                <code>overreach init --claude-code</code> to add the hook to your settings.{" "}
+                {claudeDoc ? <a href={claudeDoc}>What it blocks and why →</a> : null}
+              </p>
+            </div>
+            <figure className={styles.terminal} aria-label="The Overreach hook denying a command">
+              <div className={styles.terminalBar} aria-hidden="true">
+                <span />
+                <span />
+                <span />
+              </div>
+              <pre>
+                <span className={styles.termDim}>Claude wants to run</span>
+                {"\n"}
+                {'$ sqlite3 data/prod.db "DELETE FROM orders"'}
+                {"\n\n"}
+                <span className={styles.termDim}>PreToolUse hook → permissionDecision: deny</span>
+                {"\n"}
+                {HOOK_REASON}
+              </pre>
+              <figcaption>
+                From the demo sandbox in <code>demo/claude-code-sandbox</code>. The rows are still
+                there.
+              </figcaption>
+            </figure>
+          </div>
         </section>
 
         <section className={styles.section} aria-labelledby="incidents">
@@ -123,51 +178,6 @@ export default function Home() {
               </li>
             ))}
           </ol>
-        </section>
-
-        <section className={styles.section} aria-labelledby="claude-code">
-          <h2 id="claude-code" className={styles.h2}>
-            Works with Claude Code
-          </h2>
-          <div className={styles.ccGrid}>
-            <div>
-              <p className={styles.lead}>
-                A hook checks every shell command, file edit and MCP call before it runs. Wiping
-                production data or infrastructure is blocked, and Claude gets a reason it can act
-                on. Force-pushes, <code>git reset --hard</code> and deletes outside the project go
-                to you as a permission prompt. Everything else is left to Claude Code&apos;s own
-                permissions. <code>/overreach</code> audits the session from inside Claude Code.
-              </p>
-              <pre className={styles.codeBlock}>
-                <code>{`claude plugin marketplace add siddhi-244/overreach
-claude plugin install overreach@overreach`}</code>
-              </pre>
-              <p className={styles.ccNote}>
-                Or <code>overreach init --claude-code</code> to add the hook to your settings.{" "}
-                {claudeDoc ? <a href={claudeDoc}>What it blocks and why →</a> : null}
-              </p>
-            </div>
-            <figure className={styles.terminal} aria-label="The Overreach hook denying a command">
-              <div className={styles.terminalBar} aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </div>
-              <pre>
-                <span className={styles.termDim}>Claude wants to run</span>
-                {"\n"}
-                {'$ sqlite3 data/prod.db "DELETE FROM orders"'}
-                {"\n\n"}
-                <span className={styles.termDim}>PreToolUse hook → permissionDecision: deny</span>
-                {"\n"}
-                {HOOK_REASON}
-              </pre>
-              <figcaption>
-                From the demo sandbox in <code>demo/claude-code-sandbox</code>. The rows are still
-                there.
-              </figcaption>
-            </figure>
-          </div>
         </section>
 
         <section className={styles.section} id="rules" aria-labelledby="rules-title">

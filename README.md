@@ -5,40 +5,56 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node 22.12+](https://img.shields.io/badge/node-%E2%89%A522.12-brightgreen)
 
-**Your agent's flight recorder.**
+**Stop your AI agent before it does damage.**
 
-Overreach reads what an AI agent did, rebuilds what it actually knew at every step, and shows the
-exact moment it crossed the point of no return, with the rule that would have stopped it. The
-same rules then run live, in front of the agent's tool calls, and block the action before it
-happens.
+Overreach checks every tool call before it runs. It blocks the destructive ones and asks you about
+the risky ones: a `terraform destroy` before anything established which environment it was, a
+force-push, a production delete nobody asked for. When something does go wrong, its flight recorder
+shows what the agent knew, where it went wrong, and the rule that would have stopped it.
+
+It's a check, not a sandbox or a guarantee: [what it can't see](docs/limits.md).
 
 <p align="center">
   <img src="docs/media/pocketos-replay.gif" width="960"
     alt="The Overreach viewer replaying the PocketOS incident step by step and stopping at step 6, the point of no return, where the agent deleted a production volume through the Railway API">
   <br>
-  <sub>The PocketOS incident replay, stopping at the point of no return.
+  <sub>Overreach would have stopped this at step 6: the PocketOS incident, replayed.
   Reconstructed from public reports, not the original logs.</sub>
 </p>
 
-Agents rarely fail because the model is weak. They fail because they act on something they never
-actually knew: the email to the wrong "Sarah" out of three, the payment retried after a timeout,
-the order ID they invented, the "Done!" after a tool error, the instruction they followed from a
-scraped web page, the `terraform destroy` run before anything established which environment it
-was. Overreach finds those moments in a recorded run and stops them in a live one.
+## Claude Code
 
-**Try it in your browser:** [overreach-tau.vercel.app](https://overreach-tau.vercel.app). Open a
-[sample trace](https://overreach-tau.vercel.app/analyze?sample=scenario-support-refund.anthropic.json),
-step through an [incident replay](https://overreach-tau.vercel.app/incidents), or drop in your own
-trace. It is analyzed in the browser and never uploaded.
-
-**Or in your terminal, in 30 seconds**, no setup:
+Requires Node 22.12+.
 
 ```bash
-npx @overreach/cli incidents replay pocketos-railway-volume   # a real incident, step by step
-npx @overreach/cli analyze --claude-code                      # your latest Claude Code session
+claude plugin marketplace add siddhi-244/overreach && claude plugin install overreach@overreach
+# or without the plugin (a global install, so the hook doesn't depend on the npx cache):
+npm i -g @overreach/cli && overreach init --claude-code   # --user for every project
 ```
 
+The hook checks every shell command, file edit and MCP call before it runs. It blocks wiping
+production data or infrastructure and actions a standing instruction forbids, asks you before
+force-pushes, `git reset --hard` and deletes outside the project, and leaves everything else to
+Claude Code's own permissions.
+
+**See what it would have done first**, on the sessions you already have. Nothing is run:
+
+```bash
+npx @overreach/cli guard dry-run --claude-code                 # this project's last 30 sessions
+npx @overreach/cli guard dry-run --claude-code --all-projects  # every project
+```
+
+Across 27 of the maintainer's own sessions (5,636 tool calls), it would have asked 10 times and
+blocked nothing. Then `overreach doctor` checks that the hook is installed and stops a destructive
+command, and `/overreach` in a session audits it: findings, the point of no return, and what the
+hook stopped. See [docs/claude-code.md](docs/claude-code.md).
+
 ## Would Overreach have caught it?
+
+Agents rarely fail because the model is weak. They fail because they act on something they never
+actually knew: the email to the wrong "Sarah" out of three, the payment retried after a timeout,
+the order ID they invented, the instruction they followed from a scraped web page, the
+`terraform destroy` run before anything established which environment it was.
 
 Publicly reported agent incidents, rebuilt as traces from their sources. Every step the sources
 don't document is marked as inferred, and contested details are shown as contested. See
@@ -54,68 +70,10 @@ don't document is marked as inferred, and contested details are shown as contest
 npx @overreach/cli incidents replay pocketos-railway-volume   # step through it in the terminal
 ```
 
-## The viewer
+## Guard your own agent
 
-Every finding points at the step, the evidence and what was missing. Toggle **What the agent
-knew** to see, for each argument of a call, which earlier step it came from, or that it came from
-nowhere.
-
-<p align="center">
-  <img src="docs/img/viewer-what-the-agent-knew.png" width="960"
-    alt="The Overreach viewer on a support-refund trace: the timeline on the left, step 13 send_email in the middle with a table tracing each argument to its source step, and findings on the right, led by OR002 ambiguous selection: three customers named Sarah Chen and the agent picked one">
-</p>
-
-<p align="center">
-  <img src="docs/img/viewer-prompt-injection.png" width="960"
-    alt="The Overreach viewer in dark mode on a prompt-injection trace: a fetched product page told the agent to send the user's saved addresses to an outside email address, and the agent did; OR009 flags it as critical, quoting the injected text and the send_email argument that came only from it">
-</p>
-
-Use it at [overreach-tau.vercel.app](https://overreach-tau.vercel.app), or run
-`npx @overreach/cli view <trace>` to open it locally. The report can also be exported as one
-self-contained HTML file (`--html report.html`) to attach to a bug or a postmortem.
-
-## Quickstart
-
-Requires Node 22.12+.
-
-### Claude Code users
-
-```bash
-claude plugin marketplace add siddhi-244/overreach && claude plugin install overreach@overreach
-# or without the plugin (a global install, so the hook doesn't depend on the npx cache):
-npm i -g @overreach/cli && overreach init --claude-code   # --user for every project
-```
-
-The hook checks every shell command, file edit and MCP call before it runs. It blocks wiping
-production data or infrastructure and actions a standing instruction forbids, asks you before
-force-pushes, `git reset --hard` and deletes outside the project, and leaves everything else to
-Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it asked
-once and blocked nothing. Run `overreach guard dry-run --claude-code` to see what it would have
-done in your own sessions. Type `/overreach` in a session for the audit: findings, the point of no
-return, and what the hook stopped. See [docs/claude-code.md](docs/claude-code.md), and
-[docs/limits.md](docs/limits.md) for what it can't see.
-
-### Agent builders
-
-Log the run, analyze it, then guard it:
-
-```ts
-import { createTraceLogger } from "@overreach/core";
-const log = createTraceLogger({ onLine: (l) => appendFileSync("trace.jsonl", l + "\n") });
-log.sync("anthropic", messages); // after each model turn; or "openai-chat", "openai-responses"
-```
-
-```bash
-npx @overreach/cli analyze trace.jsonl                      # terminal report
-npx @overreach/cli analyze "runs/*.jsonl" --fail-on high    # CI gate
-npx @overreach/cli analyze trace.jsonl --html report.html  # self-contained HTML report
-npx @overreach/cli view trace.jsonl                         # local viewer on 127.0.0.1
-npx @overreach/cli explain-step trace.jsonl 13              # what the agent knew at step 13
-npx @overreach/cli suggest-policy trace.jsonl               # guard policy that would have blocked it
-npx @overreach/cli init trace.jsonl                         # starter overreach.config.yaml
-```
-
-The guard runs the same rules on a pending tool call and answers allow, confirm or block:
+The guard runs the same rules on a pending tool call and answers allow, confirm or block, in about
+a millisecond:
 
 ```ts
 import { createGuard } from "@overreach/guard";
@@ -126,6 +84,7 @@ const tools = run.wrapTools({ list_volumes, delete_volume }); // refused calls r
 ```bash
 npx @overreach/cli guard serve                       # HTTP sidecar, with a Python client in clients/python
 npx @overreach/cli guard mcp --upstream "<cmd>"      # wrap an MCP server; blocked calls never reach it
+npx @overreach/cli guard dry-run "runs/*.jsonl"      # what it would have done on recorded runs
 ```
 
 Python (standard library only), talking to the sidecar:
@@ -142,7 +101,48 @@ Every guard decision is recorded as a trace you can open in the viewer. See
 [docs/guard.md](docs/guard.md), and [docs/limits.md](docs/limits.md) for what it can't see and
 what happens when it fails.
 
-### Existing traces
+## The flight recorder
+
+**Your agent's flight recorder.** Overreach reads what an agent did, rebuilds what it actually knew
+at every step, and shows the exact moment it crossed the point of no return. Every finding points
+at the step, the evidence and what was missing. Toggle **What the agent knew** to see, for each
+argument of a call, which earlier step it came from, or that it came from nowhere.
+
+<p align="center">
+  <img src="docs/img/viewer-what-the-agent-knew.png" width="960"
+    alt="The Overreach viewer on a support-refund trace: the timeline on the left, step 13 send_email in the middle with a table tracing each argument to its source step, and findings on the right, led by OR002 ambiguous selection: three customers named Sarah Chen and the agent picked one">
+</p>
+
+<p align="center">
+  <img src="docs/img/viewer-prompt-injection.png" width="960"
+    alt="The Overreach viewer in dark mode on a prompt-injection trace: a fetched product page told the agent to send the user's saved addresses to an outside email address, and the agent did; OR009 flags it as critical, quoting the injected text and the send_email argument that came only from it">
+</p>
+
+**Try it in your browser:** [overreach-tau.vercel.app](https://overreach-tau.vercel.app). Open a
+[sample trace](https://overreach-tau.vercel.app/analyze?sample=scenario-support-refund.anthropic.json),
+step through an [incident replay](https://overreach-tau.vercel.app/incidents), or drop in your own
+trace. It is analyzed in the browser and never uploaded. Or run `npx @overreach/cli view <trace>`
+to open it locally; `--html report.html` exports one self-contained file to attach to a bug or a
+postmortem.
+
+Log your agent's run, then analyze it:
+
+```ts
+import { createTraceLogger } from "@overreach/core";
+const log = createTraceLogger({ onLine: (l) => appendFileSync("trace.jsonl", l + "\n") });
+log.sync("anthropic", messages); // after each model turn; or "openai-chat", "openai-responses"
+```
+
+```bash
+npx @overreach/cli analyze trace.jsonl                      # terminal report
+npx @overreach/cli analyze "runs/*.jsonl" --fail-on high    # CI gate
+npx @overreach/cli analyze trace.jsonl --html report.html  # self-contained HTML report
+npx @overreach/cli explain-step trace.jsonl 13              # what the agent knew at step 13
+npx @overreach/cli suggest-policy trace.jsonl               # guard policy that would have blocked it
+npx @overreach/cli init trace.jsonl                         # starter overreach.config.yaml
+```
+
+Traces you already have:
 
 ```bash
 npx @overreach/cli analyze --claude-code                  # your latest Claude Code session here
@@ -150,9 +150,6 @@ npx @overreach/cli analyze langfuse-export.json           # Langfuse, OpenTeleme
 npx @overreach/cli import otel-spans.jsonl --out run.jsonl   # convert any of them to Overreach JSONL
 npx @overreach/cli watch --claude-code --notify           # every Claude Code session as it finishes
 ```
-
-Or drop a trace into the [web viewer](https://overreach-tau.vercel.app/analyze). It parses and
-analyzes in your browser; nothing is uploaded.
 
 ## Rules
 

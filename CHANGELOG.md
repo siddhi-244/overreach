@@ -44,6 +44,8 @@
   spots (scripts the agent writes, programs with their own credentials, subagents, unknown tools);
   what happens when the guard itself fails, each case linked to its test; what data leaves your
   machine (only what you turn on); and what to pair it with.
+- **The README and site lead with prevention:** "Stop your AI agent before it does damage." The
+  Claude Code install and `guard dry-run` come first; the flight recorder follows.
 - **Fewer false alarms, found by `guard dry-run` on real sessions.** Writing or editing a local
   file no longer takes ids from the file's contents to decide which environment it touches (OR013
   blocked scratch-file writes because an id in them had appeared near the word "Production").

@@ -18,7 +18,7 @@ const mono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: { default: "Overreach", template: "%s · Overreach" },
-  description: "Find where your AI agent acted without enough evidence.",
+  description: "Stop your AI agent before it does damage, and see why it tried.",
   icons: { icon: "/icon.svg" },
 };
 
