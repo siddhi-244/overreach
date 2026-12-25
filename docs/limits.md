@@ -1,0 +1,101 @@
+# What Overreach can and can't do
+
+Overreach checks each tool call before it runs. It asks whether the agent had a reason to do it
+and whether the action can be undone. Then it allows the call, asks you, or blocks it. This page
+covers what it sees, what it misses, and what happens when Overreach itself breaks.
+
+## What it is, and isn't
+
+- **It is** a check on each tool call before the call runs, using the rules that
+  `overreach analyze` uses on recorded runs.
+- **It isn't a sandbox.** Once a call is allowed, Overreach doesn't limit what the command
+  touches. If `make deploy` is allowed, everything `make deploy` does happens.
+- **It isn't a guarantee.** The rules look for known patterns of overreach: destructive actions
+  without a request, ignored instructions, guessed IDs, and production without confirmation. An
+  action that matches none of them goes through.
+
+## What each surface sees
+
+| Surface                      | Sees                                                                                                    | Doesn't see                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Claude Code hook             | Shell commands, file edits, web fetches and MCP calls (the hook's matcher), plus the session transcript | Reads, searches and conversation tools (left out so they never wait on the hook) |
+| MCP proxy                    | Calls to the one MCP server it wraps, and their results                                                 | The conversation, so rules that need the user's words have less to go on         |
+| SDK and sidecar (and Python) | What your code records: the messages and tool calls you pass in                                         | Anything you don't record                                                        |
+
+## Blind spots
+
+- **Scripts the agent writes and then runs.** The hook sees `bash deploy.sh`, not what's inside
+  `deploy.sh`. It saw the file edit that wrote the script, but it doesn't connect the two.
+- **Programs with their own credentials.** A test suite that reads a production URL from `.env`
+  looks like `npm test` to Overreach.
+- **Tools outside the hook's matcher.** In Claude Code, reads and searches aren't checked. In your
+  own agent, only calls that go through the guard are checked.
+- **Subagents.** The Claude Code hook checks a subagent's calls, but the history it reads may not
+  include the instructions the subagent was given. Rules that compare an action to what was asked
+  then have less to go on.
+- **Tool names it doesn't recognize.** A tool that Overreach can't classify from its name or
+  arguments is `unknown`. Rules that depend on the action's class (delete, send, deploy) may not
+  fire on it. Set its class in `overreach.config.yaml` (`tools:`).
+- **Missing or incomplete history.** If the transcript can't be read, or the sidecar restarted,
+  calls are still checked, but without the conversation. Rules that compare an action to what the
+  user said (OR011, OR013) have nothing to compare it to.
+- **One step at a time in `guard dry-run`.** If a config would have blocked step 40, nobody knows
+  what the agent would have done next. Later steps are judged as they actually happened.
+
+## When the guard itself fails
+
+A broken safety check that quietly allows everything is worse than none, because you think you're
+protected. The rule here is: **when Overreach can't check a call, it never allows something
+irreversible that could reach production, and it tells you it couldn't check.** You can tighten
+this per class of action with [`guard.onFailure`](guard.md#when-the-guard-itself-fails).
+
+Every row has a test, named by its ID.
+
+| ID  | Surface     | What fails                                       | What happens                                                                                                                                                                                 | Test                                                                                                                                                     |
+| --- | ----------- | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| H1  | Claude Code | A rule throws                                    | The other rules still run. An irreversible call that could reach production (or an unknown environment) is blocked. `guard.onFailure` can change this                                        | [core failure-modes](../packages/core/test/failure-modes.test.ts) ("H1/S1/M1")                                                                           |
+| H2  | Claude Code | The whole check throws                           | The coding checks (CC001–CC004) run on the call alone: destructive and production → deny, other destructive → ask. One warning per session                                                   | [claude-code](../packages/cli/test/claude-code.test.ts), [cli failure-modes](../packages/cli/test/failure-modes.test.ts) ("H2")                          |
+| H3  | Claude Code | The guard can't load                             | `hook.mjs` uses its built-in pattern list: destructive and production → deny, other destructive → ask, with a warning                                                                        | [claude-code](../packages/cli/test/claude-code.test.ts) ("H3")                                                                                           |
+| H4  | Claude Code | The daemon is down, stale or answers garbage     | The call is checked in-process instead (same result, slower), and the daemon is restarted                                                                                                    | [claude-code](../packages/cli/test/claude-code.test.ts), [cli failure-modes](../packages/cli/test/failure-modes.test.ts) ("H4")                          |
+| H5  | Claude Code | The config has mistakes                          | Unknown keys and rule IDs are dropped and the rest applies. A config that can't be read at all falls back to the defaults. Both warn once per session; `overreach doctor` names each mistake | [cli failure-modes](../packages/cli/test/failure-modes.test.ts) ("H5"), [claude-code](../packages/cli/test/claude-code.test.ts) ("keeps the valid part") |
+| H6  | Claude Code | The transcript is missing or unreadable          | The call is still checked, without history                                                                                                                                                   | [cli failure-modes](../packages/cli/test/failure-modes.test.ts) ("H6")                                                                                   |
+| H7  | Claude Code | The recording can't be written                   | The decision is unaffected                                                                                                                                                                   | [cli failure-modes](../packages/cli/test/failure-modes.test.ts) ("H7")                                                                                   |
+| H8  | Claude Code | The hook input can't be read                     | The call goes ahead, and you're told it wasn't checked                                                                                                                                       | [cli failure-modes](../packages/cli/test/failure-modes.test.ts) ("H8")                                                                                   |
+| H9  | Claude Code | The hook is killed or passes its 30 s timeout    | Claude Code goes ahead (a failed hook doesn't block). Outside Overreach's control; a decision takes milliseconds                                                                             | [cli failure-modes](../packages/cli/test/failure-modes.test.ts) ("H9", speed)                                                                            |
+| S1  | SDK         | A rule or the check throws                       | As H1                                                                                                                                                                                        | [core failure-modes](../packages/core/test/failure-modes.test.ts) ("H1/S1/M1")                                                                           |
+| S2  | SDK         | The notifier throws, rejects or times out (60 s) | The call is refused                                                                                                                                                                          | [guard failure-modes](../packages/guard/test/failure-modes.test.ts) ("S2")                                                                               |
+| S3  | SDK         | `confirm` with nobody to ask                     | The call is refused (default `onConfirm: "refuse"`)                                                                                                                                          | [guard](../packages/guard/test/guard.test.ts) ("confirm without anyone to ask")                                                                          |
+| S4  | SDK         | The recording fails                              | `onError` is called; the agent's tool call is unaffected                                                                                                                                     | [guard failure-modes](../packages/guard/test/failure-modes.test.ts) ("S4")                                                                               |
+| P1  | Sidecar     | A bad request                                    | `400` with an error                                                                                                                                                                          | [guard failure-modes](../packages/guard/test/failure-modes.test.ts) ("P1/P2")                                                                            |
+| P2  | Sidecar     | Malformed history                                | Tolerated: the call is checked with what could be read, never a `500`                                                                                                                        | [guard failure-modes](../packages/guard/test/failure-modes.test.ts) ("P1/P2")                                                                            |
+| P3  | Sidecar     | It restarts                                      | Session history is lost; calls are still checked, without it (as H6)                                                                                                                         | [guard failure-modes](../packages/guard/test/failure-modes.test.ts) ("P3")                                                                               |
+| Y1  | Python      | The sidecar is down, errors or times out (5 s)   | `GuardUnavailable` is raised and a `guarded()` tool doesn't run. `Guard(on_unavailable="block" \| "allow")` changes this                                                                     | [python](../clients/python/tests/test_failure_modes.py) (`test_y1_*`, `test_on_unavailable_*`)                                                           |
+| Y2  | Python      | A reply without a decision                       | `GuardUnavailable`, never "allow"                                                                                                                                                            | [python](../clients/python/tests/test_failure_modes.py) (`test_y2_*`)                                                                                    |
+| Y3  | Python      | Recording fails after a guarded tool ran         | A warning, not an exception, so the agent doesn't retry something that already happened                                                                                                      | [python](../clients/python/tests/test_failure_modes.py) (`test_y3_*`)                                                                                    |
+| M1  | MCP proxy   | A rule or the check throws                       | As H1                                                                                                                                                                                        | [core failure-modes](../packages/core/test/failure-modes.test.ts) ("H1/S1/M1")                                                                           |
+| M2  | MCP proxy   | `confirm`                                        | Allowed and recorded by default, because MCP clients ask the user themselves. `--on-confirm refuse` or `webhook:<url>` changes this                                                          | [mcp-proxy](../packages/guard/test/mcp-proxy.test.ts) ("passes tools through")                                                                           |
+| M3  | MCP proxy   | The notifier fails                               | The call is refused before it reaches the server                                                                                                                                             | [guard failure-modes](../packages/guard/test/failure-modes.test.ts) ("M3")                                                                               |
+| M4  | MCP proxy   | The wrapped server crashes                       | The client gets an error, not a hang                                                                                                                                                         | [guard failure-modes](../packages/guard/test/failure-modes.test.ts) ("M4")                                                                               |
+
+Run `overreach doctor` to check that the hook is installed, runs, and stops a destructive command.
+
+## Your data
+
+- **Everything runs on your machine.** Checks, recordings (`~/.overreach`), `guard dry-run` and
+  `overreach doctor` make no network calls. There is no telemetry.
+- **Data leaves only when you turn something on:**
+  - The LLM judge (`--judge`, off in guard mode) sends trace excerpts to the provider you choose.
+  - A confirm webhook (`webhook:<url>`) receives the call, the reason and the findings.
+  - `overreach doctor --sidecar <url>` calls that URL's health check.
+- The web viewer analyzes traces in your browser; they aren't uploaded.
+- `--redact` masks emails, phone numbers, API keys and tokens in everything Overreach prints.
+
+## What to pair it with
+
+Overreach is one layer. Use it alongside:
+
+- **Claude Code's own permissions and sandboxing**, which limit what commands can touch at all.
+  Overreach leaves Claude Code's permission prompts as they are.
+- **Scoped credentials.** An agent that can't reach production can't break it. Give it staging
+  keys and read-only tokens where you can.
+- **Backups and soft deletes**, so the action that gets through can be undone.

@@ -40,6 +40,10 @@
   `ls` allowed), and checks Node, the hook command, the config (naming each mistake), the guard
   daemon, the recordings directory, the transcripts and, with `--sidecar`, the HTTP sidecar. Local
   only; exits 1 on a problem; `--json` available.
+- **`docs/limits.md`: what Overreach can't see.** Not a sandbox; what each surface sees; blind
+  spots (scripts the agent writes, programs with their own credentials, subagents, unknown tools);
+  what happens when the guard itself fails, each case linked to its test; what data leaves your
+  machine (only what you turn on); and what to pair it with.
 
 ## 0.1.1
 

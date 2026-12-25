@@ -262,6 +262,6 @@ describe("overreach doctor", () => {
     expect(r.stdout).toMatch(/✓ Node/);
     expect(r.stdout).toMatch(/✗ Claude Code hook: not installed/);
     expect(r.stdout).toMatch(/→ claude plugin install/);
-    expect(r.stdout).toMatch(/1 problem, 0 warnings\.\n$/);
+    expect(r.stdout).toMatch(/1 problem, 0 warnings\.\n/);
   });
 });

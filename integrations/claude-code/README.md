@@ -36,4 +36,6 @@ environments:
 ```
 
 Full reference: [docs/claude-code.md](https://github.com/siddhi-244/overreach/blob/main/docs/claude-code.md).
+What it can't see, and what happens when it fails: [docs/limits.md](https://github.com/siddhi-244/overreach/blob/main/docs/limits.md).
+Check your setup: `overreach doctor`.
 Feedback and false positives: [open an issue](https://github.com/siddhi-244/overreach/issues/new/choose).

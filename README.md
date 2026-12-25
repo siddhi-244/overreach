@@ -92,7 +92,8 @@ force-pushes, `git reset --hard` and deletes outside the project, and leaves eve
 Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it asked
 once and blocked nothing. Run `overreach guard dry-run --claude-code` to see what it would have
 done in your own sessions. Type `/overreach` in a session for the audit: findings, the point of no
-return, and what the hook stopped. See [docs/claude-code.md](docs/claude-code.md).
+return, and what the hook stopped. See [docs/claude-code.md](docs/claude-code.md), and
+[docs/limits.md](docs/limits.md) for what it can't see.
 
 ### Agent builders
 
@@ -138,7 +139,8 @@ from overreach_guard import Guard, TraceLogger
 ```
 
 Every guard decision is recorded as a trace you can open in the viewer. See
-[docs/guard.md](docs/guard.md).
+[docs/guard.md](docs/guard.md), and [docs/limits.md](docs/limits.md) for what it can't see and
+what happens when it fails.
 
 ### Existing traces
 

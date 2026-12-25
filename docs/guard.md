@@ -23,6 +23,8 @@ is off.
 
 ### When the guard itself fails
 
+Every failure case, per surface, with its test: [limits.md](limits.md#when-the-guard-itself-fails).
+
 If a rule crashes or the check throws, `guard.onFailure` decides, per action class:
 
 ```yaml

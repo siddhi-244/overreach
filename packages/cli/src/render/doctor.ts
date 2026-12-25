@@ -28,5 +28,10 @@ export function renderDoctor(report: DoctorReport, c: Colors, home: string): str
       ? c.green("No problems found.")
       : `${plural(problems, "problem")}, ${plural(warnings, "warning")}.`,
   );
+  lines.push(
+    c.dim(
+      "What Overreach can't see: https://github.com/siddhi-244/overreach/blob/main/docs/limits.md",
+    ),
+  );
   return lines.join("\n") + "\n";
 }
