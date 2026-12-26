@@ -64,6 +64,8 @@ export const ApprovalCardSchema = z.object({
   effect: z.object({
     kind: z.enum(["measured", "estimated", "not_previewed"]),
     text: z.string(),
+    /** How many things would be lost (files, changed files, commits, stashes), when measured. */
+    affected: z.number().int().nonnegative().optional(),
   }),
   /** How bad it would be if wrong: "production volume, backups also deleted". */
   impact: z.string().optional(),
@@ -115,6 +117,11 @@ export const StepMetaSchema = z.object({
       failSafe: z.boolean().optional(),
       /** What the person (confirm) or the agent (block) was shown. */
       card: ApprovalCardSchema.optional(),
+      /**
+       * The checks asked, but a preview measured nothing at stake (no such files, a clean tree),
+       * so the call was allowed; `card` holds the measurement.
+       */
+      lowered: z.object({ from: z.enum(["confirm"]), by: z.enum(["preview"]) }).optional(),
     })
     .optional(),
   /** Guard recordings: claims in the agent's final message that the session doesn't support. */

@@ -94,11 +94,16 @@ fact per line:
 ```text
 Overreach asks: Force-push `main` to origin
 Why (CC002): This force-pushes to the shared branch main, replacing its history on the remote.
-Effect: not previewed
+Effect (estimated): Would replace `origin/main`; as of your last fetch 2 commits there aren't in yours
 Impact: branch, no backup in evidence
 Undo: can't be undone
 Instead: Push without --force, or ask the user to confirm the force-push and the branch.
 ```
+
+Before asking, the hook measures what a destructive local command would touch (files an `rm`
+would delete and which git can restore, changes a `git reset --hard` would discard, commits a
+force-push would replace) with read-only probes. When there's nothing at stake (the files don't
+exist, the tree is clean) it doesn't ask. See [measured preview](guard.md#measured-preview).
 
 The guard recording keeps the card on the call, and the session receipt lists each ask or block
 by its title and reason.

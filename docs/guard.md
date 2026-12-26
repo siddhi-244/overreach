@@ -118,11 +118,11 @@ A refusal looks like this, so the agent can recover instead of retrying blindly:
 overreach guard serve --policy overreach.config.yaml      # 127.0.0.1:4488, records to .overreach/guard
 ```
 
-| Endpoint          | Body                                                                           | Returns                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
-| `POST /v1/check`  | `{session, call: {name, args, callId?}, history?: {format, messages}, steps?}` | `{decision, reason?, ask?, card?, actionClass, reversibility, blastRadius, findings, latencyMs}` |
-| `POST /v1/record` | `{session, call?, result?, isError?, history?, steps?}`                        | `{ok}`                                                                                           |
-| `GET /v1/health`  |                                                                                | `{ok, version, sessions}`                                                                        |
+| Endpoint          | Body                                                                                     | Returns                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `POST /v1/check`  | `{session, call: {name, args, callId?}, history?: {format, messages}, steps?, preview?}` | `{decision, reason?, ask?, card?, actionClass, reversibility, blastRadius, findings, latencyMs}` |
+| `POST /v1/record` | `{session, call?, result?, isError?, history?, steps?}`                                  | `{ok}`                                                                                           |
+| `GET /v1/health`  |                                                                                          | `{ok, version, sessions}`                                                                        |
 
 `confirm` is returned to the caller to handle, unless the sidecar runs with
 `--confirm webhook:<url>`, in which case it asks the webhook and answers `allow` or `block`.
@@ -183,7 +183,7 @@ same approval card, built from the decision by `buildCard` in `@overreach/core`
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `title`    | The action in words: "Force-push `main` to origin", "Delete `~/backups` and everything in it"                                                        |
 | `why`      | One sentence per deciding rule                                                                                                                       |
-| `effect`   | What the call would do; `measured` only when a read-only probe ran, else `not_previewed`                                                             |
+| `effect`   | What the call would do: `measured` when a read-only probe ran, `estimated` for a lower bound or a fetch-time view, else `not_previewed` (see below)  |
 | `impact`   | The blast radius in a few words, when it isn't contained                                                                                             |
 | `undo`     | `can`, `cannot` or `unknown`, in words                                                                                                               |
 | `evidence` | Up to three earlier steps the decision rests on, quoted                                                                                              |
@@ -193,3 +193,53 @@ same approval card, built from the decision by `buildCard` in `@overreach/core`
 `renderCardText`, `renderCardLine` and `renderCardBox` render it; flight recordings keep it on the
 call (`meta.guard.card`), and the SDK's outcome and the sidecar's `/v1/check` answer carry it as
 `card` for `confirm` and `block`.
+
+## Measured preview
+
+Before the Claude Code hook asks about or blocks a shell command, it measures what the command
+would touch with read-only probes, and the card's `effect` says so. Nothing runs in a copy and
+nothing is written: git runs with `GIT_OPTIONAL_LOCKS=0`, so even `git status` leaves the index
+alone.
+
+| Command                                  | Measured                                                                                                | Example                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `rm`, `rm -r`, `rmdir`, `find … -delete` | Files and bytes, globs expanded as the shell would; which are committed, modified, untracked or ignored | Would delete 214 files (38 MB); 3 have uncommitted changes, 12 are untracked, 199 git can restore |
+| `mv a b` over an existing file           | The file it overwrites                                                                                  | Would overwrite `b.txt` (4 KB, untracked)                                                         |
+| `git reset --hard [ref]`                 | Changed files and lines, untracked files kept, commits left on no branch                                | Would discard changes in 5 files (+120 −40) and keep 2 untracked files                            |
+| `git checkout -- .`, `git restore .`     | Unstaged changes                                                                                        | Would discard changes in 5 files (+120 −40)                                                       |
+| `git clean -f[d][x]`                     | `git clean -n` with the same flags                                                                      | Would delete 9 untracked files (12 KB)                                                            |
+| `git stash drop` / `clear`               | The stash and its files                                                                                 | Would drop stash@{0} (`WIP on main: 1a2b3c4 init`): 3 files                                       |
+| `git branch -D`                          | Commits on no other branch or remote                                                                    | Would delete `feat`; 4 of its commits are on no other branch                                      |
+| `git push --force[-with-lease]`          | Commits on the remote branch that yours lacks, from the local tracking ref (no network)                 | Would replace `origin/main`; as of your last fetch 2 commits there aren't in yours                |
+
+- **Budget:** 300 ms and 20,000 files per call. Past it, the effect is `estimated` ("at least
+  20,000 files").
+- **`estimated`, not `measured`:** a count cut off by the budget; a force-push without a lease (the
+  remote is known only as of your last fetch; with `--force-with-lease` git refuses the push if
+  the remote moved, so the count is exact); a command after another in the same line that changes
+  things first (`npm run build && rm -rf dist` is measured as things are now).
+- **Not previewed:** targets the shell computes (`rm -rf "$DIR"`, `$(…)`, `{a,b}`), `find` with
+  `-exec`, scripts, MCP tools and HTTP. A probe that fails says so on the card.
+- **Decisions:** a CC002 or CC003 ask whose every destructive part measured nothing at stake (no
+  such files, a clean tree, nothing to clean) or only files git can restore (committed and
+  unchanged) is allowed instead, and the guard recording keeps the measurement
+  (`meta.guard.lowered`, with the card). Everything else is unchanged: other rules, force-pushes,
+  estimates, failed probes.
+
+**Your own tools** can preview themselves. In the SDK, give `wrapTools` a tool as
+`{ execute, preview }`; `preview(args)` returns `{ text, affected?, estimated? }` and is called only
+for calls that would be asked about or blocked, within the same 300 ms. One that throws or runs over
+leaves the card at "not previewed". Sidecar clients send the same object as `preview` next to
+`call` in `/v1/check`.
+
+```ts
+const tools = run.wrapTools({
+  delete_volume: {
+    execute: deleteVolume,
+    preview: async ({ volumeId }) => ({
+      text: `Would delete ${volumeId} (${await sizeOf(volumeId)}) and its 3 snapshots`,
+      affected: 1,
+    }),
+  },
+});
+```

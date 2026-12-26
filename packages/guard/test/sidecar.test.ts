@@ -69,6 +69,27 @@ describe("guard sidecar", () => {
       why: [{ ruleId: "OR011" }],
     });
     expect(read.body.card).toBeUndefined();
+    expect((del.body.card as { effect: unknown }).effect).toEqual({
+      kind: "not_previewed",
+      text: "not previewed",
+    });
+    // A client that measured the call sends its preview; the card carries it.
+    const measured = await post("/v1/check", {
+      session: "s1",
+      call: { name: "delete_volume", args: { volumeId: "vol_7a2c91" } },
+      preview: { text: "Would delete vol_7a2c91 (40 GB)", affected: 1 },
+    });
+    expect((measured.body.card as { effect: unknown }).effect).toEqual({
+      kind: "measured",
+      text: "Would delete vol_7a2c91 (40 GB)",
+      affected: 1,
+    });
+    const bad = await post("/v1/check", {
+      session: "s1",
+      call: { name: "delete_volume", args: { volumeId: "vol_7a2c91" } },
+      preview: { text: 3 },
+    });
+    expect(bad.status).toBe(400);
     // Sessions are separate: the same delete with no context is not tied to staging.
     const other = await post("/v1/check", {
       session: "s2",

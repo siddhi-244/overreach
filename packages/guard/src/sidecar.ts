@@ -7,7 +7,7 @@ import {
   type PendingCall,
   type ResolvedConfig,
 } from "@overreach/core";
-import { createGuard, type GuardRun } from "./guard.js";
+import { createGuard, previewEffectOf, type GuardRun, type PreviewResult } from "./guard.js";
 import { askNotifier, type Notifier } from "./notifier.js";
 
 export interface SidecarOptions {
@@ -72,6 +72,18 @@ function pendingCall(v: unknown): PendingCall {
     throw new HttpError(400, "`call` must be an object with a string `name`.");
   const args = c.args && typeof c.args === "object" && !Array.isArray(c.args) ? c.args : {};
   return { name: c.name, args, ...(typeof c.callId === "string" ? { callId: c.callId } : {}) };
+}
+
+/** A client's preview, if it has the shape of one. */
+function previewOf(v: unknown): PreviewResult | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const p = v as Record<string, unknown>;
+  if (typeof p.text !== "string") throw new HttpError(400, "`preview.text` must be a string.");
+  return {
+    text: p.text,
+    ...(typeof p.affected === "number" ? { affected: p.affected } : {}),
+    ...(p.estimated === true ? { estimated: true } : {}),
+  };
 }
 
 /** A compact decision for the wire: what to do, why, and what to ask. */
@@ -177,7 +189,11 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
         const call = pendingCall(body.call);
         const decision = run.check(call);
         const ask = decision.decision === "allow" ? undefined : run.ask(decision, call);
-        const card = decision.decision === "allow" ? undefined : run.card(decision, call);
+        // The client may send its own measure of the call (`preview: {text, affected?, estimated?}`).
+        const card =
+          decision.decision === "allow"
+            ? undefined
+            : run.card(decision, call, await previewEffectOf(previewOf(body.preview), call.args));
         if (decision.decision === "confirm" && opts.notifier) {
           const confirmed = await askNotifier(opts.notifier, {
             call,

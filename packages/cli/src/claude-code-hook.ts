@@ -19,6 +19,9 @@ import {
   failSafeVerdict,
   type FailSafe,
   explainClaim,
+  lowerForPreview,
+  planPreview,
+  previewEffect,
   renderCardText,
   type ApprovalCard,
   normalizeClaudeCode,
@@ -33,6 +36,7 @@ import {
 } from "@overreach/core";
 import { HOOK_MATCHER } from "./claude-code-install.js";
 import { loadConfig } from "./io.js";
+import { runPreview } from "./preview.js";
 
 /** The fields of Claude Code's PreToolUse hook input that the guard reads (code.claude.com/docs/en/hooks). */
 export interface HookInput {
@@ -62,6 +66,8 @@ export interface HookOutcome {
   failSafe?: boolean;
   /** Shown to the user (never to Claude) when the guard is degraded. */
   warning?: string;
+  /** The checks asked, but the preview measured nothing at stake, so the call is allowed. */
+  lowered?: { from: "confirm"; by: "preview" };
 }
 
 /** Tools that only read or talk to the user: nothing for the guard to stop. */
@@ -347,23 +353,43 @@ export function decideClaudeCodeCall(
       ...(input.tool_use_id ? { callId: input.tool_use_id } : {}),
     });
     const decisive = d.findings.filter((f) => f.verdict === d.decision);
+    const args = input.tool_input ?? {};
+    const home = env.HOME ?? homedir();
+    // Measure what the call would touch, only when it would be asked about or blocked.
+    let effect: ApprovalCard["effect"] | undefined;
+    let decision = d.decision;
+    if (d.decision !== "allow") {
+      const cwd = input.cwd ?? projectDir;
+      const plan = planPreview(name, args, { ...(cwd ? { cwd } : {}), home });
+      if (plan.probes.length > 0) {
+        const outcomes = runPreview(plan);
+        effect = previewEffect(plan, outcomes);
+        const hits = codingHits(name, args, { ...(projectDir ? { projectDir } : {}), home });
+        decision = lowerForPreview(d, hits, plan, outcomes);
+      }
+    }
     const card =
       d.decision === "allow"
         ? undefined
-        : buildCard(d, {
-            call: { name, args: input.tool_input ?? {} },
-            steps: session.steps,
-            ...(projectDir ? { cwd: projectDir } : {}),
-            home: env.HOME ?? homedir(),
-          });
+        : {
+            ...buildCard(d, {
+              call: { name, args },
+              steps: session.steps,
+              ...(projectDir ? { cwd: projectDir } : {}),
+              home,
+              ...(effect ? { effect } : {}),
+            }),
+            decision,
+          };
     return {
-      decision: d.decision,
-      ...(d.reason ? { reason: d.reason } : {}),
+      decision,
+      ...(d.reason && decision !== "allow" ? { reason: d.reason } : {}),
       ...(card ? { card } : {}),
       rules: [...new Set(decisive.map((f) => f.ruleId))],
       latencyMs: performance.now() - t0,
       ...(d.failSafe ? { failSafe: true } : {}),
       ...(warning ? { warning } : {}),
+      ...(decision !== d.decision ? { lowered: { from: "confirm", by: "preview" } as const } : {}),
     };
   } catch (err) {
     return failSafeOutcome(input, env, (err as Error).message, t0);
@@ -459,6 +485,7 @@ export function recordHookDecision(
             latencyMs: Math.round(outcome.latencyMs * 10) / 10,
             ...(outcome.failSafe ? { failSafe: true } : {}),
             ...(outcome.card ? { card: outcome.card } : {}),
+            ...(outcome.lowered ? { lowered: outcome.lowered } : {}),
           },
           ...(firstWarning ? { note: `warned: ${outcome.warning}` } : {}),
         },

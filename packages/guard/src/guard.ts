@@ -103,6 +103,66 @@ export function createGuard(opts: GuardOptions = {}): Guard {
 
 type Executor = (args: Record<string, unknown>) => unknown;
 
+/**
+ * What a tool's own preview says it would do, for the approval card: a builder's read-only
+ * measure of the call ("would email 1,204 customers"). Called only for calls that would be asked
+ * about or blocked, with the same 300 ms budget as Overreach's own probes; one that throws or runs
+ * over leaves the card at "not previewed".
+ */
+export interface PreviewResult {
+  text: string;
+  /** How many things the call would change or remove. */
+  affected?: number;
+  /** The numbers are a guess or a lower bound, not a measurement. */
+  estimated?: boolean;
+}
+export type Previewer = (args: Record<string, unknown>) => PreviewResult | Promise<PreviewResult>;
+
+/** A tool for `wrapTools`: its executor, or the executor and a preview. */
+export type WrappedTool = Executor | { execute: Executor; preview?: Previewer };
+
+const PREVIEW_MS = 300;
+
+/** A builder's preview as the card's effect, or undefined when it failed or ran over. */
+export async function previewEffectOf(
+  preview: Previewer | PreviewResult | undefined,
+  args: Record<string, unknown>,
+): Promise<ApprovalCard["effect"] | undefined> {
+  if (!preview) return undefined;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const r =
+      typeof preview === "function"
+        ? await Promise.race([
+            Promise.resolve().then(() => preview(args)),
+            new Promise<undefined>((resolve) => {
+              timer = setTimeout(() => resolve(undefined), PREVIEW_MS);
+            }),
+          ])
+        : preview;
+    if (!r || typeof r.text !== "string" || !r.text.trim()) return undefined;
+    const affected =
+      typeof r.affected === "number" && Number.isInteger(r.affected) && r.affected >= 0
+        ? r.affected
+        : undefined;
+    return {
+      kind: r.estimated ? "estimated" : "measured",
+      text: r.text.trim().slice(0, 300),
+      ...(affected !== undefined ? { affected } : {}),
+    };
+  } catch {
+    return undefined;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+type ResultOf<T> = T extends (...args: never[]) => infer R
+  ? R
+  : T extends { execute: (...args: never[]) => infer R }
+    ? R
+    : never;
+
 /** One agent run under the guard. */
 export class GuardRun {
   readonly session: GuardSession;
@@ -157,10 +217,11 @@ export class GuardRun {
   }
 
   /** The approval card for a decision about `call` (checked against the session as it is now). */
-  card(decision: GuardDecision, call: PendingCall): ApprovalCard {
+  card(decision: GuardDecision, call: PendingCall, effect?: ApprovalCard["effect"]): ApprovalCard {
     return buildCard(decision, {
       call: { name: call.name, args: call.args },
       steps: this.session.steps.slice(0, decision.stepIndex),
+      ...(effect ? { effect } : {}),
     });
   }
 
@@ -193,6 +254,8 @@ export class GuardRun {
     opts: {
       /** How to record the tool's return value (default: as JSON or text, not an error). */
       describe?: (result: R) => { content: string; isError: boolean };
+      /** What the call would do, for the card when it's asked about or blocked. */
+      preview?: Previewer;
     } = {},
   ): Promise<GuardedOutcome<R>> {
     const callId = call.callId ?? `guard_${++this.counter}`;
@@ -200,7 +263,10 @@ export class GuardRun {
     const decision = this.session.check(pending);
     let proceed = decision.decision === "allow";
     let confirmed: boolean | undefined;
-    const card = decision.decision === "allow" ? undefined : this.card(decision, pending);
+    const card =
+      decision.decision === "allow"
+        ? undefined
+        : this.card(decision, pending, await previewEffectOf(opts.preview, pending.args));
     if (decision.decision === "confirm") {
       if (this.onConfirm === "allow") proceed = true;
       else if (this.onConfirm === "ask" && this.notifier) {
@@ -315,21 +381,26 @@ export class GuardRun {
     };
   }
 
-  /** Wrap tool executors so every call goes through `run`. Refused calls return the refusal. */
-  wrapTools<T extends Record<string, (args: Record<string, unknown>) => unknown>>(
+  /**
+   * Wrap tool executors so every call goes through `run`. Refused calls return the refusal. A tool
+   * can be `{ execute, preview }`: the preview measures what a call would do, for the card.
+   */
+  wrapTools<T extends Record<string, WrappedTool>>(
     executors: T,
   ): {
-    [K in keyof T]: (
-      args?: Record<string, unknown>,
-    ) => Promise<Awaited<ReturnType<T[K]>> | Refusal>;
+    [K in keyof T]: (args?: Record<string, unknown>) => Promise<Awaited<ResultOf<T[K]>> | Refusal>;
   } {
     const out: Record<string, (args?: Record<string, unknown>) => Promise<unknown>> = {};
-    for (const [name, fn] of Object.entries(executors))
-      out[name] = async (args) => (await this.run({ name, args: args ?? {} }, fn)).result;
+    for (const [name, tool] of Object.entries(executors)) {
+      const execute = typeof tool === "function" ? tool : tool.execute;
+      const preview = typeof tool === "function" ? undefined : tool.preview;
+      out[name] = async (args) =>
+        (await this.run({ name, args: args ?? {} }, execute, preview ? { preview } : {})).result;
+    }
     return out as {
       [K in keyof T]: (
         args?: Record<string, unknown>,
-      ) => Promise<Awaited<ReturnType<T[K]>> | Refusal>;
+      ) => Promise<Awaited<ResultOf<T[K]>> | Refusal>;
     };
   }
 

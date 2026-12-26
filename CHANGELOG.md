@@ -13,6 +13,17 @@
   unmasked arguments) ties the card to the exact call. Schema:
   [`schemas/approval-card.schema.json`](schemas/approval-card.schema.json).
 - `overreach guard dry-run --json` includes the card for each call it would ask about or block.
+- **Measured preview.** Before asking about a destructive local command, the Claude Code hook
+  measures what it would touch with read-only probes, and the card says so: "Would delete 214
+  files (38 MB); 3 have uncommitted changes, 12 are untracked", "Would discard changes in 5 files
+  (+120 −40)", "Would replace `origin/main`; as of your last fetch 2 commits there aren't in
+  yours". Covers `rm`, `find -delete`, `mv`, `git reset --hard`, `checkout -- .`/`restore`,
+  `clean`, `stash drop`/`clear`, `branch -D` and force-pushes, within 300 ms and 20,000 files.
+  Nothing is run or written. When a CC002 or CC003 ask measures nothing at stake (no such files,
+  a clean tree) or only files git can restore, it's allowed instead, and the recording keeps the
+  measurement.
+- **Your tools can preview themselves.** `wrapTools({ t: { execute, preview } })` in the SDK, or
+  `preview` in the sidecar's `/v1/check`: the card shows what your tool says the call would do.
 
 ## 0.3.1
 

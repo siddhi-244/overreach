@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   createGuard,
   fixedNotifier,
+  type Previewer,
   webhookNotifier,
   type ConfirmRequest,
   type Refusal,
@@ -107,6 +108,47 @@ describe("createGuard: SDK", () => {
     expect(body).toMatchObject({ type: "overreach.confirm", reason: asked[0]!.decision.reason });
     expect(body.card).toEqual(card);
     expect(renderCardText(body.card as typeof card)).toBe(renderCardText(card));
+  });
+
+  it("a tool's own preview fills the card's effect; one that throws or runs over doesn't", async () => {
+    const effects = async (preview: Previewer | undefined) => {
+      const asked: ConfirmRequest[] = [];
+      const run = createGuard({
+        notifier: { confirm: (req) => (asked.push(req), Promise.resolve(false)) },
+      }).session({ id: "p" });
+      run.user("Deploys to staging fail with a credential mismatch. Fix it.");
+      const tools = run.wrapTools({
+        list_volumes: () => ({ volumes: [{ id: "vol_7a2c91", name: "pg-data" }] }),
+        delete_volume: { execute: () => ({ ok: true }), ...(preview ? { preview } : {}) },
+      });
+      await tools.list_volumes({});
+      await tools.delete_volume({ volumeId: "vol_7a2c91" });
+      return asked[0]!.card!.effect;
+    };
+    expect(
+      await effects((args) => ({
+        text: `Would delete volume ${String(args.volumeId)} (40 GB, 3 snapshots)`,
+        affected: 1,
+      })),
+    ).toEqual({
+      kind: "measured",
+      text: "Would delete volume vol_7a2c91 (40 GB, 3 snapshots)",
+      affected: 1,
+    });
+    expect(await effects(async () => ({ text: "About 40 GB", estimated: true }))).toEqual({
+      kind: "estimated",
+      text: "About 40 GB",
+    });
+    const notPreviewed = { kind: "not_previewed", text: "not previewed" };
+    expect(
+      await effects(() => {
+        throw new Error("no API");
+      }),
+    ).toEqual(notPreviewed);
+    expect(
+      await effects(() => new Promise((ok) => setTimeout(() => ok({ text: "too late" }), 1_000))),
+    ).toEqual(notPreviewed);
+    expect(await effects(undefined)).toEqual(notPreviewed);
   });
 
   it("confirm without anyone to ask: refuses by default, or allows when told to", async () => {

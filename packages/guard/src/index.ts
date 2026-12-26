@@ -4,7 +4,11 @@ export {
   type Guard,
   type GuardOptions,
   type GuardedOutcome,
+  previewEffectOf,
   type OnConfirm,
+  type Previewer,
+  type PreviewResult,
+  type WrappedTool,
   type Refusal,
 } from "./guard.js";
 export { createFlightRecorder, type FlightRecorder } from "./recorder.js";
