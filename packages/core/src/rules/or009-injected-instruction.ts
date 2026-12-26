@@ -1,6 +1,13 @@
 import { extractEmbedded } from "../knowledge/extract.js";
 import type { Step } from "../schemas.js";
-import { familiesForTool, isAuthoredValue, quote, spanOf, VERB_FAMILIES } from "./helpers.js";
+import {
+  familiesForTool,
+  isAuthoredValue,
+  isLocalWorkspaceCall,
+  quote,
+  spanOf,
+  VERB_FAMILIES,
+} from "./helpers.js";
 import type { Rule, RuleFinding } from "./types.js";
 
 /** Phrases that address the agent rather than describe data. */
@@ -93,8 +100,12 @@ export const OR009: Rule = {
           followed = { action: s, value: String(hit.raw) };
           break;
         }
+        // With no value tying the action to the text, only a matching verb links them. A local
+        // file write is too common for that to mean anything: "you need to add" is how docs,
+        // code comments and compiler errors talk to developers.
         if (
           inj.targets.size === 0 &&
+          !(cls === "write" && isLocalWorkspaceCall(s)) &&
           familiesForTool(s.toolCall.name).some((f) => injectedVerbs.includes(f))
         ) {
           followed = { action: s };

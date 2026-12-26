@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **OR009 no longer flags a local file edit after docs that say "you need to add …".** Code
+  comments, type definitions and compiler errors talk to the developer that way. A verb alone no
+  longer ties a workspace write to such text. A value only the text gave, or a consequential tool
+  that matches the verb, still fires.
+
 ## 0.3.0
 
 Better every session: Claude is sent back when it says the tests pass and they didn't run, and
