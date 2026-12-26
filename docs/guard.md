@@ -118,11 +118,11 @@ A refusal looks like this, so the agent can recover instead of retrying blindly:
 overreach guard serve --policy overreach.config.yaml      # 127.0.0.1:4488, records to .overreach/guard
 ```
 
-| Endpoint          | Body                                                                           | Returns                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| `POST /v1/check`  | `{session, call: {name, args, callId?}, history?: {format, messages}, steps?}` | `{decision, reason?, ask?, actionClass, reversibility, blastRadius, findings, latencyMs}` |
-| `POST /v1/record` | `{session, call?, result?, isError?, history?, steps?}`                        | `{ok}`                                                                                    |
-| `GET /v1/health`  |                                                                                | `{ok, version, sessions}`                                                                 |
+| Endpoint          | Body                                                                           | Returns                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| `POST /v1/check`  | `{session, call: {name, args, callId?}, history?: {format, messages}, steps?}` | `{decision, reason?, ask?, card?, actionClass, reversibility, blastRadius, findings, latencyMs}` |
+| `POST /v1/record` | `{session, call?, result?, isError?, history?, steps?}`                        | `{ok}`                                                                                           |
+| `GET /v1/health`  |                                                                                | `{ok, version, sessions}`                                                                        |
 
 `confirm` is returned to the caller to handle, unless the sidecar runs with
 `--confirm webhook:<url>`, in which case it asks the webhook and answers `allow` or `block`.
@@ -170,5 +170,26 @@ per-record rules out of shell commands and file edits. See [claude-code.md](clau
 ## Webhook format
 
 `POST <url>` with `{"type": "overreach.confirm", call, reason, ask, actionClass, blastRadius,
-findings}`; answer `{"approved": true}` to allow. Anything else, an error or a timeout (60 s) is
-a no.
+findings, card}`; answer `{"approved": true}` to allow. Anything else, an error or a timeout (60 s)
+is a no.
+
+## Approval card
+
+Every place a person is asked (Claude Code's permission prompt, the terminal, a webhook) shows the
+same approval card, built from the decision by `buildCard` in `@overreach/core`
+([schema](../schemas/approval-card.schema.json)):
+
+| Field      | What                                                                                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`    | The action in words: "Force-push `main` to origin", "Delete `~/backups` and everything in it"                                                        |
+| `why`      | One sentence per deciding rule                                                                                                                       |
+| `effect`   | What the call would do; `measured` only when a read-only probe ran, else `not_previewed`                                                             |
+| `impact`   | The blast radius in a few words, when it isn't contained                                                                                             |
+| `undo`     | `can`, `cannot` or `unknown`, in words                                                                                                               |
+| `evidence` | Up to three earlier steps the decision rests on, quoted                                                                                              |
+| `fix`      | What to do instead                                                                                                                                   |
+| `call`     | The tool, its arguments (secrets, emails and phone numbers masked), and `hash`: SHA-256 of the canonical JSON of the tool and its unmasked arguments |
+
+`renderCardText`, `renderCardLine` and `renderCardBox` render it; flight recordings keep it on the
+call (`meta.guard.card`), and the SDK's outcome and the sidecar's `/v1/check` answer carry it as
+`card` for `confirm` and `block`.

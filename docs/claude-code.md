@@ -88,6 +88,21 @@ the exact statement, it's asked about instead of blocked.
 For MCP and other non-local tools, the per-record rules (fabricated ids, ambiguous matches, bulk
 actions, blind retries) also apply when the call has side effects.
 
+What you see in the permission prompt (and Claude, on a block) is Overreach's approval card, one
+fact per line:
+
+```text
+Overreach asks: Force-push `main` to origin
+Why (CC002): This force-pushes to the shared branch main, replacing its history on the remote.
+Effect: not previewed
+Impact: branch, no backup in evidence
+Undo: can't be undone
+Instead: Push without --force, or ask the user to confirm the force-push and the branch.
+```
+
+The guard recording keeps the card on the call, and the session receipt lists each ask or block
+by its title and reason.
+
 **Left alone on purpose:** removals inside the project (git restores tracked files; Claude Code
 already guards removals of the project root, your home directory and other critical paths), file
 edits, tests, builds, reads. Overreach also doesn't ask about calls just because they're

@@ -62,6 +62,13 @@ describe("guard sidecar", () => {
     expect(del.body).toMatchObject({ decision: "block", actionClass: "irreversible" });
     expect(String(del.body.reason)).toMatch(/^Blocked by Overreach \(OR011/);
     expect(String(del.body.ask)).toMatch(/environment/);
+    // The approval card rides along: what a person (or the agent) should be shown.
+    expect(del.body.card).toMatchObject({
+      decision: "block",
+      title: "Call `delete_volume`",
+      why: [{ ruleId: "OR011" }],
+    });
+    expect(read.body.card).toBeUndefined();
     // Sessions are separate: the same delete with no context is not tied to staging.
     const other = await post("/v1/check", {
       session: "s2",

@@ -197,6 +197,183 @@
                   },
                   "failSafe": {
                     "type": "boolean"
+                  },
+                  "card": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "number",
+                        "const": 1
+                      },
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "confirm",
+                          "block"
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "severity": {
+                        "type": "string",
+                        "enum": [
+                          "critical",
+                          "high",
+                          "medium",
+                          "low",
+                          "info"
+                        ]
+                      },
+                      "why": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "ruleId": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "ruleId",
+                            "text"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "effect": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "measured",
+                              "estimated",
+                              "not_previewed"
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "impact": {
+                        "type": "string"
+                      },
+                      "undo": {
+                        "type": "object",
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "can",
+                              "cannot",
+                              "unknown"
+                            ]
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "status",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "snapshot": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "evidence": {
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "stepIndex": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "source": {
+                              "type": "string"
+                            },
+                            "quote": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "stepIndex",
+                            "source",
+                            "quote"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "fix": {
+                        "type": "string"
+                      },
+                      "call": {
+                        "type": "object",
+                        "properties": {
+                          "tool": {
+                            "type": "string"
+                          },
+                          "args": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {}
+                          },
+                          "hash": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "tool",
+                          "args",
+                          "hash"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "failSafe": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "decision",
+                      "title",
+                      "why",
+                      "effect",
+                      "undo",
+                      "evidence",
+                      "call"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [

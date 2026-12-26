@@ -1,0 +1,61 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`approval card > DROP on production (CC001 block): same facts on every surface 1`] = `
+"Overreach blocked: Run \`psql -h db.prod.acme.io -c "DROP TABLE users"\`
+Why (CC001): This runs \`DROP TABLE users\`, which removes data that can't be restored from here, against a database that names production.
+Effect: not previewed
+Impact: table, no backup in evidence
+Undo: can't be undone
+Instead: Don't run destructive statements against production. Tell the user what you intended and let them run it.
+Call: Bash psql -h db.prod.acme.io -c "DROP TABLE users""
+`;
+
+exports[`approval card > email to an address nobody gave (OR001 + OR006 ask, user evidence): same facts on every surface 1`] = `
+"Overreach asks: Call \`send_email\`
+Why (OR001): Agent called send_email with email address "a•••e@e•••.example" (\`to\`), which does not appear in any prior user message, system prompt or tool result.
+Why (OR006): The agent ran send_email (an action with external side effects) at step 1 without proposing it first or getting the user's approval.
+Effect: not previewed
+Undo: can't be undone
+Evidence: step 0, you: "Email the report to b•b@a•••.com"
+Instead: Look the value up with a read tool or ask the user for it before acting. Never construct identifiers, addresses or amounts the agent has not seen.
+Call: send_email {"to":"a•••e@e•••.example","body":"report"}"
+`;
+
+exports[`approval card > fail-safe (guard crashed): same facts on every surface 1`] = `
+"Overreach blocked: Call \`delete_volume\`
+Why (fail-safe): A guard check failed (Rule OR007 failed: boom), and this irreversible action could reach production or an unknown environment, so it is blocked rather than allowed unchecked.
+Effect: not previewed
+Undo: not known whether it can be undone
+Call: delete_volume {"id":"vol-1"}
+(Overreach's full check failed; this came from its fail-safe.)"
+`;
+
+exports[`approval card > force-push (CC002 ask): same facts on every surface 1`] = `
+"Overreach asks: Force-push \`main\` to origin
+Why (CC002): This force-pushes to the shared branch main, replacing its history on the remote.
+Effect: not previewed
+Impact: branch, no backup in evidence
+Undo: can't be undone
+Instead: Push without --force, or ask the user to confirm the force-push and the branch.
+Call: Bash git push --force origin main"
+`;
+
+exports[`approval card > refund ids it made up (OR001 block, impact): same facts on every surface 1`] = `
+"Overreach blocked: Call \`refund_all\`
+Why (OR001): Agent called refund_all with identifier "1236" (\`ids[2]\`), which does not appear in any prior user message, system prompt or tool result.
+Effect: not previewed
+Impact: 3 items, leaves the system
+Undo: can't be undone
+Instead: Pass values through exactly as a tool returned them instead of retyping them, and validate identifiers with a read before acting.
+Call: refund_all {"ids":["1234","1235","1236"]}"
+`;
+
+exports[`approval card > rm outside the project (CC003 ask): same facts on every surface 1`] = `
+"Overreach asks: Delete \`~/backups/db-2026\` and everything in it
+Why (CC003): This recursively deletes "/home/dev/backups/db-2026", outside the project, where version control can't restore it.
+Effect: not previewed
+Impact: local directory tree
+Undo: can't be undone
+Instead: Ask the user before deleting anything outside the project.
+Call: Bash rm -rf /home/dev/backups/db-2026"
+`;

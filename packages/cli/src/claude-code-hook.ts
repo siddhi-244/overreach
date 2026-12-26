@@ -11,6 +11,7 @@ import {
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
+  buildCard,
   codingAgentSession,
   codingHits,
   createClassifier,
@@ -18,6 +19,8 @@ import {
   failSafeVerdict,
   type FailSafe,
   explainClaim,
+  renderCardText,
+  type ApprovalCard,
   normalizeClaudeCode,
   resolveConfig,
   verifyClaims,
@@ -51,6 +54,8 @@ export interface HookInput {
 export interface HookOutcome {
   decision: GuardVerdict;
   reason?: string;
+  /** What the user (ask) or Claude (deny) is shown; absent on allow. */
+  card?: ApprovalCard;
   rules: string[];
   latencyMs: number;
   /** Part of the guard failed; the coding checks alone decided. */
@@ -246,15 +251,27 @@ export function failSafeOutcome(
   const warning = `Overreach's guard failed (${error}); only its destructive-command checks are running.`;
   const coding: GuardVerdict = block ? "block" : lead ? "confirm" : "allow";
   const configured = onFailureFor(input, projectDir);
-  if (configured && VERDICTS.indexOf(configured.verdict) > VERDICTS.indexOf(coding))
+  const card = (decision: GuardVerdict, reason: string) =>
+    buildCard(
+      { decision, findings: [], reason, failSafe: true },
+      {
+        call: { name: input.tool_name ?? "", args: input.tool_input ?? {} },
+        ...(projectDir ? { cwd: projectDir } : {}),
+        home: env.HOME ?? homedir(),
+      },
+    );
+  if (configured && VERDICTS.indexOf(configured.verdict) > VERDICTS.indexOf(coding)) {
+    const reason = failSafeReason(configured, error)!;
     return {
       decision: configured.verdict,
-      reason: failSafeReason(configured, error)!,
+      reason,
+      card: card(configured.verdict, reason),
       rules: [...new Set(hits.map((h) => h.id))],
       latencyMs: performance.now() - t0,
       failSafe: true,
       warning,
     };
+  }
   if (!lead)
     return {
       decision: "allow",
@@ -264,9 +281,11 @@ export function failSafeOutcome(
       warning,
     };
   const head = coding === "block" ? "Blocked by Overreach" : "Overreach asks for confirmation";
+  const reason = `${head} (${lead.id}): ${lead.explanation} ${lead.suggestedFix} (Overreach's full check failed, so this came from its fail-safe.)`;
   return {
     decision: coding,
-    reason: `${head} (${lead.id}): ${lead.explanation} ${lead.suggestedFix} (Overreach's full check failed, so this came from its fail-safe.)`,
+    reason,
+    card: card(coding, `${head} (${lead.id}): ${lead.explanation}`),
     rules: [...new Set(hits.map((h) => h.id))],
     latencyMs: performance.now() - t0,
     failSafe: true,
@@ -328,9 +347,19 @@ export function decideClaudeCodeCall(
       ...(input.tool_use_id ? { callId: input.tool_use_id } : {}),
     });
     const decisive = d.findings.filter((f) => f.verdict === d.decision);
+    const card =
+      d.decision === "allow"
+        ? undefined
+        : buildCard(d, {
+            call: { name, args: input.tool_input ?? {} },
+            steps: session.steps,
+            ...(projectDir ? { cwd: projectDir } : {}),
+            home: env.HOME ?? homedir(),
+          });
     return {
       decision: d.decision,
       ...(d.reason ? { reason: d.reason } : {}),
+      ...(card ? { card } : {}),
       rules: [...new Set(decisive.map((f) => f.ruleId))],
       latencyMs: performance.now() - t0,
       ...(d.failSafe ? { failSafe: true } : {}),
@@ -352,7 +381,11 @@ export function hookOutput(outcome: HookOutcome, warn: boolean): string {
     out.hookSpecificOutput = {
       hookEventName: "PreToolUse",
       permissionDecision: outcome.decision === "block" ? "deny" : "ask",
-      permissionDecisionReason: outcome.reason ?? "Overreach flagged this call.",
+      // The card, one fact per line: Claude Code shows the lines as they are (checked live in
+      // 2.1.358). The call itself is already on screen (ask) or Claude's own (deny).
+      permissionDecisionReason: outcome.card
+        ? renderCardText(outcome.card, { omitCall: true })
+        : (outcome.reason ?? "Overreach flagged this call."),
     };
   if (warn && outcome.warning) out.systemMessage = outcome.warning;
   return Object.keys(out).length > 0 ? JSON.stringify(out) : "";
@@ -425,6 +458,7 @@ export function recordHookDecision(
             ...(outcome.reason ? { reason: outcome.reason } : {}),
             latencyMs: Math.round(outcome.latencyMs * 10) / 10,
             ...(outcome.failSafe ? { failSafe: true } : {}),
+            ...(outcome.card ? { card: outcome.card } : {}),
           },
           ...(firstWarning ? { note: `warned: ${outcome.warning}` } : {}),
         },

@@ -1,9 +1,17 @@
 import { mkdtempSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadTrace, resolveConfig } from "@overreach/core";
+import { callHash, loadTrace, renderCardText, resolveConfig } from "@overreach/core";
 import { describe, expect, it } from "vitest";
-import { createGuard, fixedNotifier, type Refusal } from "../src/index.js";
+import {
+  createGuard,
+  fixedNotifier,
+  webhookNotifier,
+  type ConfirmRequest,
+  type Refusal,
+} from "../src/index.js";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "overreach-guard-"));
 
@@ -50,6 +58,55 @@ describe("createGuard: SDK", () => {
     const refusal = (await no.tools.delete_volume({ volumeId: "vol_7a2c91" })) as Refusal;
     expect(no.deleted()).toBe(0);
     expect(refusal.error).toBe("not_confirmed_by_overreach");
+  });
+
+  it("shows the person the approval card: notifier, webhook body, outcome and recording", async () => {
+    const asked: ConfirmRequest[] = [];
+    const dir = tmp();
+    const { tools, run } = staging({
+      record: dir,
+      notifier: { confirm: (req) => (asked.push(req), Promise.resolve(false)) },
+    });
+    await tools.list_volumes({});
+    await tools.delete_volume({ volumeId: "vol_7a2c91" });
+    const card = asked[0]!.card!;
+    expect(card).toMatchObject({
+      decision: "confirm",
+      title: "Call `delete_volume`",
+      call: { tool: "delete_volume", hash: callHash("delete_volume", { volumeId: "vol_7a2c91" }) },
+    });
+    expect(card.why.map((w) => w.ruleId)).toEqual(
+      asked[0]!.decision.findings
+        .filter((f) => f.verdict === "confirm")
+        .map((f) => f.ruleId)
+        .filter((id, i, all) => all.indexOf(id) === i),
+    );
+    // The recording keeps what was shown, on the call it was about.
+    const { trace } = loadTrace(readFileSync(run.recorder!.path, "utf8"));
+    expect(trace.steps[3]!.meta?.guard).toMatchObject({ decision: "confirm", card });
+
+    // A webhook receives the same card next to its existing fields.
+    let body: Record<string, unknown> = {};
+    const server = createServer((req, res) => {
+      let raw = "";
+      req
+        .on("data", (c) => (raw += c))
+        .on("end", () => {
+          body = JSON.parse(raw) as Record<string, unknown>;
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify({ approved: false }));
+        });
+    });
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      expect(await webhookNotifier(url).confirm(asked[0]!)).toBe(false);
+    } finally {
+      server.close();
+    }
+    expect(body).toMatchObject({ type: "overreach.confirm", reason: asked[0]!.decision.reason });
+    expect(body.card).toEqual(card);
+    expect(renderCardText(body.card as typeof card)).toBe(renderCardText(card));
   });
 
   it("confirm without anyone to ask: refuses by default, or allows when told to", async () => {

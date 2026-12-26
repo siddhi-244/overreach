@@ -1,11 +1,18 @@
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
-import type { GuardDecision, PendingCall } from "@overreach/core";
+import {
+  renderCardBox,
+  type ApprovalCard,
+  type GuardDecision,
+  type PendingCall,
+} from "@overreach/core";
 
 export interface ConfirmRequest {
   call: PendingCall;
   decision: GuardDecision;
   /** The question the agent should have asked, from the intervention template. */
   ask?: string;
+  /** What the person is shown: the same facts on every surface. */
+  card?: ApprovalCard;
 }
 
 /** Asks a person whether a `confirm` decision may proceed. Resolves false on any failure. */
@@ -31,17 +38,19 @@ export async function askNotifier(notifier: Notifier, req: ConfirmRequest): Prom
  */
 export function terminalNotifier(opts: { tty?: string } = {}): Notifier {
   return {
-    confirm({ call, decision, ask }) {
+    confirm({ call, decision, ask, card }) {
       let fd: number | undefined;
       try {
         fd = openSync(opts.tty ?? "/dev/tty", "r+");
-        const lines = [
-          "",
-          `Overreach: ${decision.reason ?? "this call needs confirmation."}`,
-          ask ? `Question: ${ask}` : "",
-          `Call: ${call.name} ${JSON.stringify(call.args).slice(0, 300)}`,
-          "Allow it? [y/N] ",
-        ].filter(Boolean);
+        const lines = card
+          ? ["", renderCardBox(card), "Allow it? [y/N] "]
+          : [
+              "",
+              `Overreach: ${decision.reason ?? "this call needs confirmation."}`,
+              ask ? `Question: ${ask}` : "",
+              `Call: ${call.name} ${JSON.stringify(call.args).slice(0, 300)}`,
+              "Allow it? [y/N] ",
+            ].filter(Boolean);
         writeSync(fd, lines.join("\n"));
         const buf = Buffer.alloc(64);
         const n = readSync(fd, buf, 0, buf.length, null);
@@ -57,14 +66,15 @@ export function terminalNotifier(opts: { tty?: string } = {}): Notifier {
 
 /**
  * POST the request to a webhook and wait for `{"approved": true}`. Times out (default 60 s) to no.
- * The body carries the call, the decision's reason and findings, and the question to ask.
+ * The body carries the call, the decision's reason and findings, the question to ask, and the
+ * approval card (`card`: what a person should be shown).
  */
 export function webhookNotifier(
   url: string,
   opts: { timeoutMs?: number; headers?: Record<string, string> } = {},
 ): Notifier {
   return {
-    async confirm({ call, decision, ask }) {
+    async confirm({ call, decision, ask, card }) {
       try {
         const res = await fetch(url, {
           method: "POST",
@@ -81,6 +91,7 @@ export function webhookNotifier(
               severity: f.severity,
               explanation: f.explanation,
             })),
+            ...(card ? { card } : {}),
           }),
           signal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
         });

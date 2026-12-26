@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import {
   OVERREACH_VERSION,
   StepKindSchema,
+  type ApprovalCard,
   type GuardDecision,
   type PendingCall,
   type ResolvedConfig,
@@ -74,11 +75,17 @@ function pendingCall(v: unknown): PendingCall {
 }
 
 /** A compact decision for the wire: what to do, why, and what to ask. */
-function decisionBody(d: GuardDecision, ask: string | undefined, confirmed?: boolean) {
+function decisionBody(
+  d: GuardDecision,
+  ask: string | undefined,
+  confirmed?: boolean,
+  card?: ApprovalCard,
+) {
   return {
     decision: d.decision,
     ...(d.reason ? { reason: d.reason } : {}),
     ...(ask ? { ask } : {}),
+    ...(card ? { card } : {}),
     ...(confirmed !== undefined ? { confirmed } : {}),
     actionClass: d.actionClass,
     ...(d.reversibility ? { reversibility: d.reversibility } : {}),
@@ -170,18 +177,25 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
         const call = pendingCall(body.call);
         const decision = run.check(call);
         const ask = decision.decision === "allow" ? undefined : run.ask(decision, call);
+        const card = decision.decision === "allow" ? undefined : run.card(decision, call);
         if (decision.decision === "confirm" && opts.notifier) {
           const confirmed = await askNotifier(opts.notifier, {
             call,
             decision,
             ...(ask ? { ask } : {}),
+            ...(card ? { card } : {}),
           });
           return send(
             200,
-            decisionBody({ ...decision, decision: confirmed ? "allow" : "block" }, ask, confirmed),
+            decisionBody(
+              { ...decision, decision: confirmed ? "allow" : "block" },
+              ask,
+              confirmed,
+              card,
+            ),
           );
         }
-        return send(200, decisionBody(decision, ask));
+        return send(200, decisionBody(decision, ask, undefined, card));
       }
       if (req.url === "/v1/record") {
         const run = sessionFor(body.session);

@@ -165,7 +165,13 @@ function body(r: Receipt, m: Marks): string[] {
     for (const i of g.items.slice(0, LIST)) {
       const at = i.stepIndex !== undefined ? `step ${i.stepIndex}: ` : "";
       const rules = i.rules.length ? i.rules.join(", ") : "fail-safe";
-      out.push(`${m.item}${at}${m.code(i.label)} (${rules}) → ${ANSWER[i.answer]}`);
+      // With the card: the action in its words, and why it was asked about or blocked.
+      const what = i.card
+        ? i.card.title.replace(/`([^`]+)`/g, (_m, t: string) => m.code(t))
+        : m.code(i.label);
+      out.push(`${m.item}${at}${what} (${rules}) → ${ANSWER[i.answer]}`);
+      const why = i.card?.why[0];
+      if (why) out.push(`${m.sub}${m.dim(oneLine(why.text, 160))}`);
     }
     if (g.items.length > LIST) out.push(`${m.item}…and ${g.items.length - LIST} more`);
   }

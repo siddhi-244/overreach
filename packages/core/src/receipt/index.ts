@@ -6,6 +6,7 @@ import { redactText } from "../report/redact.js";
 import { isInfraCall } from "../consequence/environment.js";
 import { buildCallGraph, isLocalWorkspaceCall, isShellCall } from "../rules/helpers.js";
 import {
+  ApprovalCardSchema,
   BlastLevelSchema,
   SeveritySchema,
   TraceSourceSchema,
@@ -115,6 +116,8 @@ export const ReceiptSchema = z.object({
         /** `ran`: no answer recorded, but the call has a result. */
         answer: z.enum(["blocked", "approved", "declined", "ran", "unknown"]),
         failSafe: z.boolean().optional(),
+        /** What the user (ask) or the agent (block) was shown, when the recording has it. */
+        card: ApprovalCardSchema.optional(),
       }),
     ),
   }),
@@ -303,6 +306,7 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
       label: label(actionLabel(inTranscript ?? s)),
       answer: g.decision === "block" ? "blocked" : answerTo(inTranscript, graph),
       ...(g.failSafe ? { failSafe: true } : {}),
+      ...(g.card ? { card: g.card } : {}),
     });
   }
 

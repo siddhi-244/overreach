@@ -79,7 +79,7 @@ export function renderBrief(report: Report, opts: BriefOptions = {}): string {
       const g = s.meta!.guard!;
       const at = byCall.get(s.toolCall!.callId);
       out.push(
-        `- ${g.decision === "block" ? "blocked" : "asked"}${at !== undefined ? ` at step ${at}` : ""}: ${code(callText(s))} (${g.rules.join(", ") || "fail-safe"})`,
+        `- ${g.decision === "block" ? "blocked" : "asked"}${at !== undefined ? ` at step ${at}` : ""}: ${g.card ? g.card.title : code(callText(s))} (${g.rules.join(", ") || "fail-safe"})`,
       );
     }
     if (decided.length > 5) out.push(`- …and ${decided.length - 5} more`);

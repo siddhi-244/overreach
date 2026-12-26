@@ -1,4 +1,5 @@
 import {
+  buildCard,
   checkPending,
   createGuardSession,
   interventionQuestion,
@@ -11,6 +12,7 @@ import {
   type GuardDecision,
   type GuardSession,
   type PendingCall,
+  type ApprovalCard,
   type ResolvedConfig,
   type Step,
   type ToolDefinition,
@@ -52,6 +54,8 @@ export interface GuardedOutcome<R = unknown> {
   result: R | Refusal;
   /** A person was asked and said yes. */
   confirmed?: boolean;
+  /** What the person (confirm) or the agent (block) was shown; absent on allow. */
+  card?: ApprovalCard;
 }
 
 /** What a refused tool call returns to the agent instead of running: enough to recover. */
@@ -152,6 +156,14 @@ export class GuardRun {
     return this.session.check(call);
   }
 
+  /** The approval card for a decision about `call` (checked against the session as it is now). */
+  card(decision: GuardDecision, call: PendingCall): ApprovalCard {
+    return buildCard(decision, {
+      call: { name: call.name, args: call.args },
+      steps: this.session.steps.slice(0, decision.stepIndex),
+    });
+  }
+
   /** The question to ask the user before this call, from the strongest finding. */
   ask(decision: GuardDecision, call: PendingCall): string | undefined {
     const top = decision.findings[0];
@@ -188,6 +200,7 @@ export class GuardRun {
     const decision = this.session.check(pending);
     let proceed = decision.decision === "allow";
     let confirmed: boolean | undefined;
+    const card = decision.decision === "allow" ? undefined : this.card(decision, pending);
     if (decision.decision === "confirm") {
       if (this.onConfirm === "allow") proceed = true;
       else if (this.onConfirm === "ask" && this.notifier) {
@@ -196,40 +209,61 @@ export class GuardRun {
           call: pending,
           decision,
           ...(ask ? { ask } : {}),
+          ...(card ? { card } : {}),
         });
         proceed = confirmed;
       }
     }
     this.known.add(callId);
     const detail = decision.reason ? ` ${decision.reason}` : "";
-    this.session.toolCall({
-      ...pending,
-      ...(confirmed !== undefined
-        ? {
-            approval: {
-              decision: confirmed ? ("approved" as const) : ("denied" as const),
-              by: "user" as const,
-              detail: `Overreach guard asked: ${confirmed ? "approved" : "denied"}.${detail}`,
-            },
-          }
-        : !proceed
+    this.session.toolCall(
+      {
+        ...pending,
+        ...(confirmed !== undefined
           ? {
               approval: {
-                decision: "denied" as const,
-                by: "automatic" as const,
-                detail: `Overreach guard: ${decision.decision}.${detail}`,
+                decision: confirmed ? ("approved" as const) : ("denied" as const),
+                by: "user" as const,
+                detail: `Overreach guard asked: ${confirmed ? "approved" : "denied"}.${detail}`,
               },
             }
-          : decision.decision === "confirm"
+          : !proceed
             ? {
                 approval: {
-                  decision: "approved" as const,
+                  decision: "denied" as const,
                   by: "automatic" as const,
-                  detail: `Overreach guard: confirm, allowed by policy.${detail}`,
+                  detail: `Overreach guard: ${decision.decision}.${detail}`,
                 },
               }
-            : {}),
-    });
+            : decision.decision === "confirm"
+              ? {
+                  approval: {
+                    decision: "approved" as const,
+                    by: "automatic" as const,
+                    detail: `Overreach guard: confirm, allowed by policy.${detail}`,
+                  },
+                }
+              : {}),
+      },
+      // What the guard decided and showed, as the Claude Code hook records it.
+      card
+        ? {
+            guard: {
+              decision: decision.decision,
+              rules: [
+                ...new Set(
+                  decision.findings
+                    .filter((f) => f.verdict === decision.decision)
+                    .map((f) => f.ruleId),
+                ),
+              ],
+              ...(decision.reason ? { reason: decision.reason } : {}),
+              ...(decision.failSafe ? { failSafe: true } : {}),
+              card,
+            },
+          }
+        : undefined,
+    );
     if (!proceed) {
       const refusal = this.refusal(decision, pending, confirmed === false);
       this.session.toolResult(callId, refusal, { isError: true });
@@ -238,6 +272,7 @@ export class GuardRun {
         executed: false,
         result: refusal,
         ...(confirmed !== undefined ? { confirmed } : {}),
+        ...(card ? { card } : {}),
       };
     }
     try {
@@ -252,6 +287,7 @@ export class GuardRun {
         executed: true,
         result,
         ...(confirmed !== undefined ? { confirmed } : {}),
+        ...(card ? { card } : {}),
       };
     } catch (err) {
       this.session.toolResult(callId, `Error: ${(err as Error).message}`, { isError: true });

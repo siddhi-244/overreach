@@ -19,6 +19,7 @@ import type {
   ResolvedConfig,
   Reversibility,
   Step,
+  StepMeta,
   ToolApproval,
   ToolDefinition,
   Trace,
@@ -204,8 +205,13 @@ export class GuardSession {
   assistant(text: string): Step {
     return this.append({ kind: "assistant_text", text });
   }
-  toolCall(call: PendingCall): Step {
-    return this.append({ kind: "tool_call", toolCall: this.toToolCall(call) });
+  /** Record a call that ran (or was refused); `meta` carries what the guard decided about it. */
+  toolCall(call: PendingCall, meta?: StepMeta): Step {
+    return this.append({
+      kind: "tool_call",
+      toolCall: this.toToolCall(call),
+      ...(meta ? { meta } : {}),
+    });
   }
   toolResult(callId: string, content: unknown, opts: { isError?: boolean } = {}): Step {
     return this.append({

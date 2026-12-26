@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Approval card.** Everywhere Overreach asks a person about a call or blocks one, it shows the
+  same card: the action in words ("Force-push `main` to origin"), why, what it would do, how bad
+  it would be, whether it can be undone, the evidence it rests on, and what to do instead. Claude
+  Code's permission prompt shows it one fact per line (checked live in Claude Code 2.1.358); the
+  terminal notifier draws it in a box; webhooks and the sidecar's `/v1/check` get it as `card`;
+  guard recordings, receipts and the viewer keep it. `call.hash` (SHA-256 of the tool and its
+  unmasked arguments) ties the card to the exact call. Schema:
+  [`schemas/approval-card.schema.json`](schemas/approval-card.schema.json).
+- `overreach guard dry-run --json` includes the card for each call it would ask about or block.
+
 ## 0.3.1
 
 Fixes from running 0.3.0's Stop hook in a live Claude Code session and over real sessions.

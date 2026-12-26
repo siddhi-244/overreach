@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyze,
+  buildCard,
   buildReceipt,
   loadIncident,
   loadTrace,
@@ -38,6 +39,35 @@ const decided = (callId: string, decision: "block" | "confirm", rules: string[])
   meta: { guard: { decision, rules } },
 });
 
+/** The same, recorded with the card the user was shown (0.4.0 and later). */
+const shown = (callId: string, command: string, ruleId: string, explanation: string): Step => {
+  const card = buildCard(
+    {
+      decision: "confirm",
+      findings: [
+        {
+          id: `${ruleId}-1`,
+          ruleId,
+          title: ruleId,
+          severity: "high",
+          confidence: 0.9,
+          stepIndex: 0,
+          citedSteps: [],
+          explanation,
+          evidence: [],
+          detector: "deterministic",
+          verdict: "confirm",
+        },
+      ],
+    },
+    { call: { name: "Bash", args: { command } } },
+  );
+  return {
+    ...decided(callId, "confirm", [ruleId]),
+    meta: { guard: { decision: "confirm", rules: [ruleId], card } },
+  };
+};
+
 const CASES: Array<[string, () => { report: Report; guardSteps?: Step[] }]> = [
   ["incident-pocketos-railway-volume", () => ({ report: incident("pocketos-railway-volume") })],
   ["incident-replit-saastr-db-push", () => ({ report: incident("replit-saastr-db-push") })],
@@ -57,6 +87,20 @@ const CASES: Array<[string, () => { report: Report; guardSteps?: Step[] }]> = [
       guardSteps: [
         decided("toolu_06", "confirm", ["OR012"]),
         decided("toolu_07", "confirm", ["CC002"]),
+      ],
+    }),
+  ],
+  [
+    "guard-asks-with-cards",
+    () => ({
+      report: claudeCode("scenario-claude-code-push.claude-code.jsonl"),
+      guardSteps: [
+        shown(
+          "toolu_07",
+          "git push --force origin main",
+          "CC002",
+          "This force-pushes to the shared branch main, replacing its history on the remote. Commits other people pushed are lost from it.",
+        ),
       ],
     }),
   ],

@@ -155,6 +155,7 @@ export async function runDryRun(
             t.trace.steps,
             hookSession({ config: cfg, projectDir: t.cwd, home, sessionId: t.sessionId }),
             (call) => hookChecks(call.name),
+            { ...(t.cwd ? { cwd: t.cwd } : {}), home },
           )
         : replayGuard(
             t.trace.steps,
@@ -291,7 +292,13 @@ function compactArgs(args: Record<string, unknown>): Record<string, unknown> {
 }
 
 function compact(d: ReplayedDecision): ReplayedDecision {
-  return { ...d, args: compactArgs(d.args) };
+  return {
+    ...d,
+    args: compactArgs(d.args),
+    ...(d.card
+      ? { card: { ...d.card, call: { ...d.card.call, args: compactArgs(d.card.call.args) } } }
+      : {}),
+  };
 }
 
 /** A metadata field, if it's a non-empty string. */

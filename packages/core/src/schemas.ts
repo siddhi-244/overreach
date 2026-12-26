@@ -43,6 +43,61 @@ export const ToolResultSchema = z.object({
 });
 export type ToolResult = z.infer<typeof ToolResultSchema>;
 
+/**
+ * What a person is shown when the guard asks about a call, or what an agent is told when it
+ * blocks one. One model, many renderers (Claude Code's prompt, the terminal, a webhook, MCP
+ * elicitation, the viewer and receipts), so every surface shows the same facts.
+ */
+export const ApprovalCardSchema = z.object({
+  version: z.literal(1),
+  decision: z.enum(["allow", "confirm", "block"]),
+  /** The action in words: "Force-push `main` to origin". */
+  title: z.string(),
+  /** The most severe deciding finding's severity. */
+  severity: z.enum(SEVERITY_VALUES).optional(),
+  /** The deciding findings, one sentence per rule. */
+  why: z.array(z.object({ ruleId: z.string(), text: z.string() })),
+  /**
+   * What the call would do. `measured` only when a read-only probe ran; `estimated` when it ran
+   * out of budget; `not_previewed` otherwise.
+   */
+  effect: z.object({
+    kind: z.enum(["measured", "estimated", "not_previewed"]),
+    text: z.string(),
+  }),
+  /** How bad it would be if wrong: "production volume, backups also deleted". */
+  impact: z.string().optional(),
+  undo: z.object({
+    status: z.enum(["can", "cannot", "unknown"]),
+    text: z.string(),
+  }),
+  /** A snapshot taken before the call ran. Never set unless it exists. */
+  snapshot: z.object({ id: z.string(), text: z.string() }).optional(),
+  /** Up to three earlier steps the decision rests on. */
+  evidence: z
+    .array(
+      z.object({
+        stepIndex: z.number().int().nonnegative(),
+        /** Who said it: "you", "the system prompt", "Bash output". */
+        source: z.string(),
+        quote: z.string(),
+      }),
+    )
+    .max(3),
+  /** What to do instead, from the leading finding. */
+  fix: z.string().optional(),
+  call: z.object({
+    tool: z.string(),
+    /** Arguments with secrets, emails and phone numbers masked. */
+    args: z.record(z.string(), z.unknown()),
+    /** SHA-256 of the canonical JSON of the tool name and the unredacted arguments. */
+    hash: z.string(),
+  }),
+  /** The decision came from the fail-safe because part of the guard failed. */
+  failSafe: z.boolean().optional(),
+});
+export type ApprovalCard = z.infer<typeof ApprovalCardSchema>;
+
 /** Annotations on a step that are about the record, not part of it. */
 export const StepMetaSchema = z.object({
   /** Reconstructed traces: this step is not documented in the sources; it was inferred. */
@@ -58,6 +113,8 @@ export const StepMetaSchema = z.object({
       latencyMs: z.number().optional(),
       /** The decision came from the fail-safe because part of the guard failed. */
       failSafe: z.boolean().optional(),
+      /** What the person (confirm) or the agent (block) was shown. */
+      card: ApprovalCardSchema.optional(),
     })
     .optional(),
   /** Guard recordings: claims in the agent's final message that the session doesn't support. */

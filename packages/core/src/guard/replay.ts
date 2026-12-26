@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ActionClassSchema, type Step } from "../schemas.js";
+import { buildCard } from "../card/index.js";
+import { ActionClassSchema, ApprovalCardSchema, type Step } from "../schemas.js";
 import type { GuardSession, GuardVerdict } from "./session.js";
 
 const VerdictSchema = z.enum(["allow", "confirm", "block"]);
@@ -17,6 +18,8 @@ export const ReplayedDecisionSchema = z.object({
   actionClass: ActionClassSchema,
   /** Decided by the fail-safe because part of the guard failed. */
   failSafe: z.boolean().optional(),
+  /** What the person (confirm) or the agent (block) would have been shown. */
+  card: ApprovalCardSchema.optional(),
 });
 export type ReplayedDecision = z.infer<typeof ReplayedDecisionSchema>;
 
@@ -52,6 +55,7 @@ export function replayGuard(
   steps: readonly Step[],
   session: GuardSession,
   checks: (call: NonNullable<Step["toolCall"]>) => boolean = () => true,
+  where: { cwd?: string; home?: string } = {},
 ): GuardReplay {
   if (session.steps.length > 0) throw new Error("replayGuard needs a fresh session.");
   const decisions: ReplayedDecision[] = [];
@@ -78,6 +82,15 @@ export function replayGuard(
         ...(d.reason ? { reason: d.reason } : {}),
         actionClass: d.actionClass,
         ...(d.failSafe ? { failSafe: true } : {}),
+        ...(decision !== "allow"
+          ? {
+              card: buildCard(d, {
+                call: { name: call.name, args: call.args },
+                steps: session.steps,
+                ...where,
+              }),
+            }
+          : {}),
       });
     }
     session.append(step);

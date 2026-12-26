@@ -10,7 +10,7 @@ import {
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadTrace, resolveConfig, codingAgentSession } from "@overreach/core";
+import { callHash, loadTrace, resolveConfig, codingAgentSession } from "@overreach/core";
 import { describe, expect, it } from "vitest";
 import { projectDirName } from "../src/claude-code.js";
 import { HOOK_MATCHER, installClaudeCode } from "../src/claude-code-install.js";
@@ -70,9 +70,15 @@ describe("Claude Code hook", () => {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "ask",
-        permissionDecisionReason: expect.stringMatching(
-          /^Overreach asks for confirmation \(CC002\): This force-pushes to the shared branch main/,
-        ),
+        // The approval card, one fact per line (Claude Code shows the lines as they are).
+        permissionDecisionReason: [
+          "Overreach asks: Force-push `main` to origin",
+          "Why (CC002): This force-pushes to the shared branch main, replacing its history on the remote.",
+          "Effect: not previewed",
+          "Impact: branch, no backup in evidence",
+          "Undo: can't be undone",
+          "Instead: Push without --force, or ask the user to confirm the force-push and the branch.",
+        ].join("\n"),
       },
     });
     const deny = JSON.parse(
@@ -80,7 +86,9 @@ describe("Claude Code hook", () => {
     );
     expect(deny.hookSpecificOutput).toMatchObject({
       permissionDecision: "deny",
-      permissionDecisionReason: expect.stringMatching(/^Blocked by Overreach \(CC001\): /),
+      permissionDecisionReason: expect.stringMatching(
+        /^Overreach blocked: Run `psql -h db\.prod\.acme\.io -c "DROP TABLE users"`\nWhy \(CC001\): /,
+      ),
     });
   });
 
@@ -97,6 +105,16 @@ describe("Claude Code hook", () => {
       ["tool_result", undefined],
     ]);
     expect(trace.steps[1]!.toolCall!.approval).toMatchObject({ decision: "denied" });
+    // The card Claude was shown is in the record, bound to the call by its hash.
+    expect(trace.steps[0]!.meta?.guard?.card).toBeUndefined();
+    expect(trace.steps[1]!.meta?.guard?.card).toMatchObject({
+      decision: "block",
+      why: [{ ruleId: "CC001" }],
+      call: {
+        tool: "Bash",
+        hash: callHash("Bash", { command: 'psql -h db.prod.acme.io -c "DROP TABLE users"' }),
+      },
+    });
   });
 
   it("H2: falls back to the coding checks when the guard fails, and says so once", async () => {

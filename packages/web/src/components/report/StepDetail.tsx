@@ -2,6 +2,7 @@
 
 import { BlastBadge, BlastFactors } from "./ConsequenceBar";
 import {
+  cardLines,
   stepText,
   type ActionRecord,
   type Finding,
@@ -140,6 +141,19 @@ export function StepDetail({
             </p>
           )}
           {step.meta.note && <p>{step.meta.note}</p>}
+        </section>
+      )}
+
+      {step.meta?.guard?.card && (
+        <section className={styles.section} aria-label="Approval card">
+          <h3 className={styles.sectionTitle}>
+            {step.meta.guard.card.decision === "block" ? "Guard blocked" : "Guard asked"}
+          </h3>
+          <ul className={styles.cardLines}>
+            {cardLines(step.meta.guard.card, { omitCall: true }).map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
         </section>
       )}
 
