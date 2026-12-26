@@ -453,12 +453,6 @@ export function isDocsPath(path: string): boolean {
 const REDIRECT_TARGET_IGNORED = /^(?:\/dev\/|&\d)|\.(?:log|txt|out|json|xml|csv|html)$/i;
 
 /**
- * Files a shell command edits in place: `sed -i`, `perl -pi`, a redirect or `tee` to a file,
- * and git commands that rewrite the working tree. Returns the paths it names, or `[""]` when it
- * edits without naming one (`git checkout main`). Formatters (`prettier --write`) don't count:
- * they don't change what the code does.
- */
-/**
  * The path as the command wrote it: shell parsing turns spaces inside quotes into `_`, so
  * `"/a/supply chain/x.py"` comes back as `/a/supply_chain/x.py`.
  */
@@ -468,8 +462,17 @@ function asWritten(path: string, command: string): string {
   return re.exec(command)?.[0] ?? path;
 }
 
-export function shellEdits(command: string): string[] {
+/**
+ * Files a shell command edits in place: `sed -i`, `perl -pi`, a redirect or `tee` to a file,
+ * and git commands that rewrite the working tree. Returns the paths it names, or `[""]` when it
+ * edits without naming one (`git checkout main`). Formatters (`prettier --write`) don't count:
+ * they don't change what the code does. Files in temp directories are scratch, unless they're
+ * in the project directory `cwd`.
+ */
+export function shellEdits(command: string, cwd?: string): string[] {
   const out: string[] = [];
+  const inProject = (p: string) => !!cwd && (p === cwd || p.startsWith(`${cwd}/`));
+  const scratchPath = (p: string) => isTempPath(p) && !inProject(p);
   /** After `cd /tmp/x` (or `cd $S`), relative paths are scratch files, not the project. */
   let inScratch = false;
   const scratch = (p: string) => inScratch && !!p && !p.startsWith("/") && !p.startsWith("~");
@@ -484,7 +487,7 @@ export function shellEdits(command: string): string[] {
     if (prog === "cd") {
       const dir = files[0] ?? "";
       inScratch =
-        isTempPath(dir) || dir.startsWith("$")
+        scratchPath(dir.replace(/\/$/, "")) || dir.startsWith("$")
           ? true
           : dir.startsWith("/") || dir.startsWith("~") || !dir
             ? false
@@ -517,5 +520,5 @@ export function shellEdits(command: string): string[] {
       if (target && !REDIRECT_TARGET_IGNORED.test(target)) add(target);
     }
   }
-  return out.filter((p) => !p || (!isTempPath(p) && !isDocsPath(p)));
+  return out.filter((p) => !p || (!scratchPath(p) && !isDocsPath(p)));
 }

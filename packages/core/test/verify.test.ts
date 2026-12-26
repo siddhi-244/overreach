@@ -184,6 +184,26 @@ describe("edits and custom scripts", () => {
     expect(shellEdits(command)).toEqual(expected);
   });
 
+  it("a project in a temp directory isn't scratch", () => {
+    const cwd = "/private/tmp/s/proj";
+    expect(shellEdits(`cd ${cwd} && sed -i '' 's/a/b/' x.js`, cwd)).toEqual(["x.js"]);
+    expect(shellEdits(`echo y > ${cwd}/b.ts && echo z > /private/tmp/s/c.ts`, cwd)).toEqual([
+      `${cwd}/b.ts`,
+    ]);
+    expect(shellEdits("cd /private/tmp/s && echo x > a.ts", cwd)).toEqual([]);
+    expect(
+      verifyClaims(
+        steps((l) => {
+          l.user("Fix it.");
+          sh(l, "npm test", "ok");
+          sh(l, `cd ${cwd} && sed -i '' 's/a/b/' math.js`);
+        }),
+        "All tests pass.",
+        { cwd },
+      ).map((c) => c.verdict),
+    ).toEqual(["stale"]);
+  });
+
   it.each([
     ["python3 scripts/check.py", true],
     ["./scripts/verify.sh", true],

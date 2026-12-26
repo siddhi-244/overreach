@@ -128,7 +128,7 @@ export function sessionChecks(steps: readonly Step[], opts: VerifyOptions = {}):
     } else if (runsCustomScript(command) && !result?.isError) {
       out.opaque.push(s.index);
     }
-    const edited = shellEdits(command).filter((p) => !p || !outsideProject(p, opts.cwd));
+    const edited = shellEdits(command, opts.cwd).filter((p) => !p || !outsideProject(p, opts.cwd));
     if (edited.length > 0 && !result?.isError)
       out.edits.push({ stepIndex: s.index, ...(edited[0] ? { path: edited[0] } : {}) });
   }

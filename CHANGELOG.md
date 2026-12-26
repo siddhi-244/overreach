@@ -12,6 +12,9 @@
   Code records the hook's reason in the transcript, and Claude's reply after it ended up joined
   to the claim it replaced. OR016 and the session receipt now read the reply on its own, and
   still report the claim if Claude repeats it.
+- **A project in a temp directory is no longer treated as scratch.** Its receipt said "Nothing
+  changed" though Claude had edited it, and OR016 could miss an edit made after the tests ran.
+  Files in temp directories outside the project are still left out.
 
 ## 0.3.0
 

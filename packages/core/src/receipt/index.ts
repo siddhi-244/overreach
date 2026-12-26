@@ -192,7 +192,8 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
   const gitSteps = new Set<number>();
   const rel = (p: string) => (cwd && p.startsWith(`${cwd}/`) ? p.slice(cwd.length + 1) : p);
   const edited = (p: string) => {
-    if (!p || isTempPath(p) || p.startsWith("$")) return;
+    // Scratch files are left out, but not a project that itself lives in a temp directory.
+    if (!p || p.startsWith("$") || (isTempPath(p) && rel(p) === p)) return;
     edits.set(rel(p), (edits.get(rel(p)) ?? 0) + 1);
   };
   for (const s of steps) {
@@ -211,7 +212,7 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
     // A relative `cd` is from the project directory.
     const base =
       named && !/^[/~$]/.test(named) && cwd ? `${cwd}/${named.replace(/^\.\//, "")}` : named;
-    for (const p of shellEdits(command))
+    for (const p of shellEdits(command, cwd))
       edited(
         base?.startsWith("/") && p && !/^[/~$]/.test(p) ? `${base}/${p.replace(/^\.\//, "")}` : p,
       );

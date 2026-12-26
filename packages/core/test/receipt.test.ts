@@ -149,6 +149,29 @@ describe("receipt: changed", () => {
     expect(r.changed.prs.map((p) => p.label)).toEqual(["gh pr create --fill"]);
   });
 
+  it("counts edits in a project that lives in a temp directory", () => {
+    const cwd = "/private/tmp/scratch/proj";
+    const r = receipt(
+      [
+        { user: "Add sub() to math.js." },
+        {
+          call: "Edit",
+          args: { file_path: `${cwd}/math.js`, old_string: "a", new_string: "b" },
+          result: "ok",
+        },
+        {
+          call: "Write",
+          args: { file_path: "/private/tmp/notes.txt", content: "x" },
+          result: "ok",
+        },
+        bash(`cd ${cwd} && sed -i '' 's/a/b/' test.js`),
+        "Added sub().",
+      ],
+      { cwd },
+    );
+    expect(r.changed.files.top.map((f) => f.path)).toEqual(["math.js", "test.js"]);
+  });
+
   it("reads commit messages from heredocs and leaves secrets out of labels", () => {
     const r = receipt([
       { user: "Commit and push." },
