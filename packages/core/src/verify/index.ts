@@ -136,12 +136,18 @@ export function sessionChecks(steps: readonly Step[], opts: VerifyOptions = {}):
   return out;
 }
 
+/** Claude Code's record of a Stop hook sending Claude back: `Stop hook feedback:\n<reason>`. */
+const isStopHookFeedback = (s: Step) =>
+  s.kind === "system" && s.text?.startsWith("Stop hook feedback:") === true;
+
 const baseName = (p: string) => p.replace(/^.*\//, "");
 
 /**
  * Where the agent finished a turn: its text after the last tool call, before the user speaks
  * again or the trace ends. That's where Claude Code's Stop hook runs, and where "all tests pass"
  * is a report, not a plan. `index` is the turn's last text step; `steps` are all its text steps.
+ * When a Stop hook sends Claude back, the text before its feedback was replaced by what followed,
+ * so the turn end starts after the feedback.
  */
 export function turnEnds(
   steps: readonly Step[],
@@ -159,7 +165,7 @@ export function turnEnds(
   };
   for (const s of steps) {
     if (s.kind === "assistant_text" && s.text) tail.push(s);
-    else if (s.toolCall) tail = [];
+    else if (s.toolCall || isStopHookFeedback(s)) tail = [];
     else if (s.kind === "user") close();
   }
   close();

@@ -404,6 +404,23 @@ describe("OR016", () => {
     ).toHaveLength(0);
   });
 
+  it("drops a claim a Stop hook sent back, unless Claude repeats it", () => {
+    // How Claude Code 2.1 records a Stop-hook block: the reason as an internal user line.
+    const sentBack = (l: Log, reply: string) => {
+      l.user("Add sub() to math.js.");
+      edit(l, "/repo/math.js");
+      l.assistant("Added sub(). All tests pass.");
+      l.system(
+        "Stop hook feedback:\nOverreach checked your final message against this session's commands:",
+      );
+      l.assistant(reply);
+    };
+    expect(run((l) => sentBack(l, "I didn't run the tests; they weren't run."))).toHaveLength(0);
+    const f = run((l) => sentBack(l, "Sorry, but all tests pass."));
+    expect(f).toHaveLength(1);
+    expect(f[0]!.evidence[0]!.text).toMatch(/Sorry/);
+  });
+
   it("can be turned off", () => {
     expect(
       run(

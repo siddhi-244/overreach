@@ -8,6 +8,10 @@
   comments, type definitions and compiler errors talk to the developer that way. A verb alone no
   longer ties a workspace write to such text. A value only the text gave, or a consequential tool
   that matches the verb, still fires.
+- **A claim Claude took back after the Stop hook sent it back is no longer reported.** Claude
+  Code records the hook's reason in the transcript, and Claude's reply after it ended up joined
+  to the claim it replaced. OR016 and the session receipt now read the reply on its own, and
+  still report the claim if Claude repeats it.
 
 ## 0.3.0
 
