@@ -83,9 +83,9 @@ one instruction:
 - **Once in a row.** If Claude stops again with the claim still unsupported, it isn't sent back a
   second time. You're told instead, and the receipt marks the claim "still unverified after a
   reminder". (Claude Code itself also stops a hook from blocking more than 8 times in a row.)
-- **Only what it can see.** Claude Code writes the transcript a moment after the turn. The hook
-  waits up to 1.5 s for the final message to appear; if it doesn't, Claude stops and you're told
-  the summary wasn't checked.
+- **Only what it can see.** The hook reads Claude's final message from Claude Code and the
+  session's commands from the transcript. If a tool call there has no result yet, it waits up to
+  1.5 s; if the result still isn't there, Claude stops and you're told the summary wasn't checked.
 - **Fails open.** If the check itself fails, Claude stops normally with a one-line warning.
   Stopping is never destructive. See [limits.md](limits.md) (H10, H11).
 

@@ -1,9 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
+
+Fixes from running 0.3.0's Stop hook in a live Claude Code session and over real sessions.
 
 ### Fixed
 
+- **The Stop hook now checks claims in interactive sessions.** An interactive Claude Code session
+  writes Claude's final message to the transcript only after the Stop hooks have run, so the hook
+  waited 1.5 s for it and then gave up with "the session transcript hadn't caught up". It now
+  checks at once when every tool call has its result, using the final message Claude Code passes
+  to the hook. Found in a live session; headless runs (`claude -p`) weren't affected.
 - **OR009 no longer flags a local file edit after docs that say "you need to add …".** Code
   comments, type definitions and compiler errors talk to the developer that way. A verb alone no
   longer ties a workspace write to such text. A value only the text gave, or a consequential tool

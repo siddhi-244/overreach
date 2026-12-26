@@ -482,6 +482,22 @@ function hasFinalMessage(steps: readonly Step[], message: string): boolean {
   return false;
 }
 
+/**
+ * Whether every tool call of the current turn has its result in the transcript. An interactive
+ * Claude Code session writes Claude's final message only after the Stop hooks have run, but its
+ * tool calls and results as they happen: once they are all in, nothing the check needs is missing.
+ */
+function turnSettled(steps: readonly Step[]): boolean {
+  const answered = new Set<string>();
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const s = steps[i]!;
+    if (s.kind === "user") break;
+    if (s.toolResult) answered.add(s.toolResult.callId);
+    else if (s.toolCall && !answered.has(s.toolCall.callId)) return false;
+  }
+  return true;
+}
+
 /** The text that ends the turn, when Claude Code didn't send it: the last assistant text. */
 function lastAssistantText(steps: readonly Step[]): string {
   for (let i = steps.length - 1; i >= 0; i--) {
@@ -542,13 +558,15 @@ export function decideClaudeCodeStop(
     let steps = sessions.session(input, build, key).steps;
     const text = message ?? lastAssistantText(steps);
     let bad = verifyClaims(steps, text, opts).filter((c) => UNSUPPORTED.has(c.verdict));
-    // The transcript is written asynchronously. Before acting on a claim, wait until it shows the
-    // final message, so the test run just before it has been read.
-    let caughtUp = !message || hasFinalMessage(steps, message);
+    // The transcript is written asynchronously. Before acting on a claim, wait until every tool
+    // call has its result, so the test run just before the claim has been read. The final message
+    // itself comes in the hook input: an interactive session writes it only after this hook.
+    const settled = () => !message || hasFinalMessage(steps, message) || turnSettled(steps);
+    let caughtUp = settled();
     for (let waited = 0; bad.length > 0 && !caughtUp && waited < FLUSH_WAIT_MS; waited += 150) {
       sleep(150);
       steps = sessions.session(input, build, key).steps;
-      caughtUp = hasFinalMessage(steps, message!);
+      caughtUp = settled();
       bad = verifyClaims(steps, text, opts).filter((c) => UNSUPPORTED.has(c.verdict));
     }
     if (bad.length === 0)

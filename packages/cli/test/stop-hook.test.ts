@@ -149,10 +149,27 @@ describe("Stop hook: verify before done", () => {
     expect(out.systemMessage).toMatch(/verify check failed .*summary wasn't checked/);
   });
 
-  it("H11: waits for a transcript that hasn't caught up, and doesn't block on what it can't see", () => {
+  it("H11: checks at once when only the final message is missing, as in an interactive session", () => {
     const dir = tempDir();
-    // The final message isn't in the transcript yet, and never arrives.
-    const t = session(dir, [user("Fix it."), ...edit(dir)]);
+    // Claude Code writes the final message after the Stop hooks; the tool results are all in.
+    const env = { OVERREACH_HOME: join(dir, "home"), HOME: dir };
+    const run = (entries: Entry[]) => {
+      const t0 = Date.now();
+      const out = runClaudeCodeHook(
+        JSON.stringify(stopInput(dir, session(dir, entries), "All tests pass.")),
+        env,
+      );
+      expect(Date.now() - t0).toBeLessThan(1000);
+      return out ? (JSON.parse(out) as Record<string, string>) : {};
+    };
+    expect(run([user("Fix it."), ...edit(dir)]).decision).toBe("block");
+    expect(run([user("Fix it."), ...edit(dir), ...sh("pnpm test", "Tests 3 passed")])).toEqual({});
+  });
+
+  it("H11: waits for a tool result that hasn't landed, and doesn't block on what it can't see", () => {
+    const dir = tempDir();
+    // An edit after the test run has no result yet, and it never arrives.
+    const t = session(dir, [user("Fix it."), ...sh("pnpm test", "Tests 3 passed"), edit(dir)[0]!]);
     const t0 = Date.now();
     const out = JSON.parse(
       runClaudeCodeHook(JSON.stringify(stopInput(dir, t, "All tests pass.")), {
@@ -167,7 +184,8 @@ describe("Stop hook: verify before done", () => {
 
   it("H11: reads the test run that lands in the transcript while it waits", async () => {
     const dir = tempDir();
-    const t = session(dir, [user("Fix it."), ...edit(dir)]);
+    const [editCall, editResult] = edit(dir);
+    const t = session(dir, [user("Fix it."), ...sh("pnpm test", "Tests 3 passed"), editCall!]);
     const child = spawn(process.execPath, [BIN, "claude-code", "hook"], {
       env: { ...process.env, OVERREACH_HOME: join(dir, "home"), HOME: dir },
       stdio: ["pipe", "pipe", "inherit"],
@@ -179,7 +197,7 @@ describe("Stop hook: verify before done", () => {
     await new Promise((r) => setTimeout(r, 400));
     appendFileSync(
       t,
-      [...sh("pnpm test", "Tests 3 passed"), say("All tests pass.")]
+      [editResult!, ...sh("pnpm test", "Tests 3 passed"), say("All tests pass.")]
         .map((e) => JSON.stringify(e))
         .join("\n") + "\n",
     );
