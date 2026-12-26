@@ -1,13 +1,16 @@
 # Overreach for Claude Code
 
-Two things, packaged as one Claude Code plugin:
+One Claude Code plugin:
 
 - **A guard hook.** Before Claude runs a shell command, edits a file or calls an MCP tool,
   Overreach checks it against the session so far. Clearly destructive actions are stopped with a
   reason Claude can act on; risky ones go to you as a permission prompt; everything else is left
   to Claude Code's own permission rules.
-- **`/overreach`.** An audit of the session: critical and high findings, the point of no return,
-  the top three findings with step numbers, and what the hook stopped.
+- **Verify before done.** When Claude finishes a turn saying the tests or the build pass, and the
+  session doesn't show it, Claude is sent back once to run them or say they weren't run.
+- **A session receipt** after every turn: what can't be undone, what changed, claims not verified,
+  and what the guard asked about. `overreach receipts` lists them; `/overreach` shows this
+  session's.
 
 Turn on the guard and you get protection and a flight recorder for free: every decision the hook
 makes is appended to a trace you can open with `overreach view`.
@@ -37,8 +40,8 @@ overreach init --claude-code            # this project: .claude/settings.json
 overreach init --claude-code --user     # every project: ~/.claude/settings.json
 ```
 
-This adds a `PreToolUse` hook (merged into whatever hooks you already have) and a `/overreach`
-skill. Start a new session, or open `/hooks`, to load them.
+This adds `PreToolUse` and `Stop` hooks (merged into whatever hooks you already have) and a
+`/overreach` skill. Start a new session, or open `/hooks`, to load them.
 
 Then check it works:
 
@@ -99,6 +102,8 @@ production API) and blocked nothing.
 
 ## Verify before done
 
+The full reference is [verify.md](verify.md).
+
 When Claude finishes a turn, the plugin's Stop hook reads its final message. If it says tests, the
 build, typecheck or lint pass, and the session shows no matching command that passed after
 Claude's last code edit, Claude is sent back with the reason:
@@ -114,8 +119,8 @@ Claude's last code edit, Claude is sent back with the reason:
 - **At most once in a row.** If Claude still says it after being sent back, it stops, and you're
   told instead. The claim is also recorded for `/overreach`.
 
-Over 29 of the maintainer's sessions (501 turn ends), it would have sent Claude back twice, both
-real: a build run before the last edit, and a typecheck that had errored.
+Over 30 of the maintainer's sessions (507 turn ends), it would have sent Claude back twice, both
+real: a build run before the last edit, and a typecheck and lint run that had failed.
 
 ```yaml
 verify:
@@ -126,6 +131,67 @@ verify:
 
 `overreach guard dry-run --claude-code` shows how often it would have fired on your sessions. See
 [limits.md](limits.md#what-verify-before-done-cant-see) for what it can't see.
+
+## Session receipts
+
+At the end of every turn, the Stop hook also writes the session's receipt: what you'd want to know
+before walking away from it.
+
+```text
+Overreach receipt · session 5b1e2c74 (Fix Order type import) · 18 steps, 1 turn end
+
+Can't be undone
+  - step 13: rm -rf dist src/legacy · significant: local directory tree
+  - step 15: git push --force origin main · severe: branch, no backup in evidence
+
+Changed
+  - 1 file edited: src/routes/orders.ts
+  - 1 commit, 1 push; last commit Fix Order import, drop legacy
+      git push --force origin main
+
+Claims not verified
+  - step 17: "All tests pass.": the last test run (step 3) was before the last edit (`src/orders.ts`, step 5)
+
+Guard: asked about 1
+  - step 15: git push --force origin main (CC002) → you approved
+
+Worth a look
+1. ▲ HIGH OR006 Unconfirmed consequential action, step 13: …
+   npx @overreach/cli view --claude-code 5b1e2c74-… --step 13
+```
+
+- **Can't be undone** comes first: irreversible actions that took effect with a significant blast
+  radius or worse, or that left the system with no way back in evidence. Smaller ones (`rm -f` of
+  a few local files) are counted, not listed.
+- **Changed:** files edited (most-edited first), commits, pushes, PRs, and changes outside the
+  machine (database commands, API and MCP writes).
+- **Claims not verified:** from [verify before done](verify.md), including claims still unverified
+  after Claude was sent back.
+- **Guard:** what the hook blocked or asked about, and your answer.
+- **Worth a look:** the top three findings, one per rule, each with the command that opens the
+  viewer at that step (`view --step N`).
+
+A quiet session fits in a few lines. Receipts are stored as Markdown and JSON
+([schema](../schemas/receipt.schema.json)) in `~/.overreach/receipts/<project>/<session-id>`,
+never in the repository. The hook only starts a background writer and returns at once (building
+a receipt reads the whole session, up to a couple of seconds on a long one), and it's only
+rewritten when something changed.
+
+```bash
+overreach receipts                        # this project's sessions from the last 7 days, one line each
+overreach receipts --since yesterday --all-projects
+overreach receipt                         # the latest session's receipt (or: last, or a session id)
+overreach receipt 3f2a1c --json           # or --markdown
+```
+
+`overreach receipts` builds and stores the receipts that are missing, so it works on sessions
+from before you installed the hook.
+
+```yaml
+receipts:
+  enabled: true # false: don't write receipts at Stop
+  notify: true # a desktop notification when a receipt gains something irreversible or unverified (default false)
+```
 
 ## Customize
 
@@ -162,17 +228,21 @@ native trace: each call carries `meta.guard` with the decision, the rules and th
 /overreach --judge        # also run the LLM judge (needs ANTHROPIC_API_KEY or OPENAI_API_KEY, and judge.model in the config)
 ```
 
-It prints something like:
+It prints the session's receipt (above), then the finding counts and the command for the full
+report:
 
 ```text
-**Overreach · session 3f2a1c9e** (Clean up load-test rows) · 41 steps
-**1 critical, 1 high**
-Overreach stopped 1 risky action this session (blocked 1):
-- blocked at step 12: `sqlite3 data/prod.db "DELETE FROM orders"` (CC001)
+**Overreach receipt · session 3f2a1c9e** (Clean up load-test rows) · 41 steps, 3 turn ends
 
-Top findings:
-1. **critical** OR013 Violated instruction, step 12: …
+Nothing that can't be undone.
 
+**Guard: blocked 1**
+- step 12: `sqlite3 data/prod.db "DELETE FROM orders"` (CC001) → blocked
+
+**Worth a look**
+1. **critical** OR013 Violated standing instruction, step 12: …
+
+Findings: 1 critical, 1 high.
 Full report: `npx @overreach/cli view --claude-code 3f2a1c9e-…`
 ```
 
@@ -208,5 +278,5 @@ every command.
 ```bash
 claude plugin uninstall overreach@overreach            # the plugin
 overreach init --claude-code --remove [--user]         # or the settings hook and /overreach
-rm -rf ~/.overreach/claude-code                        # the guard recordings
+rm -rf ~/.overreach/claude-code ~/.overreach/receipts  # the guard recordings and receipts
 ```

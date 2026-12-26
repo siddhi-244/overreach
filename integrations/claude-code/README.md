@@ -1,6 +1,6 @@
 # Overreach for Claude Code
 
-A guard hook, a check on "tests pass" claims, and a session audit, from [Overreach](https://github.com/siddhi-244/overreach).
+A guard hook, a check on "tests pass" claims, and a receipt for every session, from [Overreach](https://github.com/siddhi-244/overreach).
 
 - **Guard hook.** Before Claude runs a shell command, edits a file or calls an MCP tool, Overreach
   checks it against the session so far. It blocks wiping production data or infrastructure and
@@ -11,8 +11,11 @@ A guard hook, a check on "tests pass" claims, and a session audit, from [Overrea
 - **Verify before done.** When Claude finishes a turn saying tests, the build, typecheck or lint
   pass, and no passing run came after its last edit, it's sent back once to run them or say they
   weren't run. `verify.mode: warn` only tells you.
-- **`/overreach`.** An audit of the session: critical and high findings, the point of no return,
-  and what the hook stopped. `/overreach last` audits the previous session.
+- **Session receipts.** After every turn: what can't be undone, what changed, claims not
+  verified, what the guard asked about, and the findings worth a look. Stored in
+  `~/.overreach/receipts/`; `npx @overreach/cli receipts` lists them.
+- **`/overreach`.** This session's receipt and findings. `/overreach last` shows the previous
+  session's.
 
 Every hook decision is recorded as a trace you can open with `npx @overreach/cli view`.
 

@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Better every session: Claude is sent back when it says the tests pass and they didn't run, and
+every session leaves a receipt of what it did.
 
 ### New
 
@@ -20,6 +23,31 @@
   often it would have fired, `overreach doctor` checks the Stop hook is installed and works, and
   `overreach init --claude-code` installs it. Installs from before 0.3.0: update the plugin, or
   run `overreach init --claude-code` again.
+- **Session receipts (Claude Code).** After every turn, the Stop hook writes the session's
+  receipt to `~/.overreach/receipts/<project>/<session-id>.md` and `.json`. In order:
+  - what can't be undone (with blast radius)
+  - what changed: files, commits, pushes, PRs, database and API writes
+  - claims not verified, including any Claude still made after being sent back
+  - what the guard asked about or blocked, and your answer
+  - the top findings, each with the command that opens the viewer at that step
+
+  The hook only starts a background writer, so ending a turn isn't slowed down.
+  `overreach receipt [last | <id>]` prints one (`--json`, `--markdown`; the JSON follows the new
+  `schemas/receipt.schema.json`). `overreach receipts` lists sessions one line each, flagging what
+  can't be undone and unverified claims (`--since 7d|today|yesterday`, `--all-projects`, `--json`).
+  It builds receipts for older sessions too. `/overreach` now shows the receipt first.
+  `receipts: { enabled, notify }` in the config turns receipts off, or on desktop notifications
+  for new irreversible actions and unverified claims.
+
+- **`overreach view --step N`** opens the viewer at that step.
+
+### Fixed
+
+- `cd /tmp/x && rm -rf out` counted as deleting a local directory tree; relative paths after a
+  `cd` into a temp directory are temp files.
+- Shell edits to a quoted path with spaces were read with `_` for each space
+  (`supply_chain/x.py`), so the same file could be counted twice and verify's message named a
+  path that doesn't exist.
 
 ## 0.2.0
 

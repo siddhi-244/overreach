@@ -1,6 +1,6 @@
 ---
 name: overreach
-description: Audit this Claude Code session with Overreach. Shows critical and high findings, the point of no return, and what the Overreach hook blocked. Run as /overreach, /overreach last, /overreach <session-id>, or add --judge.
+description: Show this Claude Code session's Overreach receipt and findings, with what can't be undone, what changed, claims not verified and what the hook asked about or blocked. Run as /overreach, /overreach last, /overreach <session-id>, or add --judge.
 argument-hint: "[last | <session-id>] [--judge]"
 disable-model-invocation: true
 allowed-tools: Bash(node ${CLAUDE_PLUGIN_ROOT}/scripts/overreach.mjs claude-code audit *)

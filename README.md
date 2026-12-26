@@ -36,7 +36,10 @@ The hook checks every shell command, file edit and MCP call before it runs. It b
 production data or infrastructure and actions a standing instruction forbids, asks you before
 force-pushes, `git reset --hard` and deletes outside the project, and leaves everything else to
 Claude Code's own permissions. When Claude finishes a turn saying the tests or the build pass,
-and no passing run came after its last edit, it's sent back to run them or say they weren't run.
+and no passing run came after its last edit, it's sent back to run them or say they weren't run
+([verify before done](docs/verify.md)). After every turn it writes the session's receipt: what
+can't be undone, what changed, claims not verified and what the guard asked about
+(`overreach receipts` lists them).
 
 **See what it would have done first**, on the sessions you already have. Nothing is run:
 
@@ -47,8 +50,8 @@ npx @overreach/cli guard dry-run --claude-code --all-projects  # every project
 
 Across 27 of the maintainer's own sessions (5,636 tool calls), it would have asked 10 times and
 blocked nothing. Then `overreach doctor` checks that the hook is installed and stops a destructive
-command, and `/overreach` in a session audits it: findings, the point of no return, and what the
-hook stopped. See [docs/claude-code.md](docs/claude-code.md).
+command, and `/overreach` in a session shows its receipt and findings. See
+[docs/claude-code.md](docs/claude-code.md).
 
 ## Would Overreach have caught it?
 

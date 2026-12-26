@@ -101,7 +101,7 @@ describe("receipt files", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("the writer logs errors instead of throwing", async () => {
+  it("H12: the writer logs errors instead of throwing", async () => {
     const env = { OVERREACH_HOME: join(tempDir(), "ovr") };
     await runReceiptWriter(JSON.stringify({ sessionId: "x", transcriptPath: "/nope.jsonl" }), env);
     await runReceiptWriter("not json", env);
@@ -157,7 +157,7 @@ describe("Stop starts the receipt writer", () => {
     expect(jobs).toHaveLength(1);
   });
 
-  it("a launcher that throws doesn't change the Stop decision", () => {
+  it("H12: a launcher that throws doesn't change the Stop decision", () => {
     const project = tempDir();
     const { env, paths } = claudeHome(project, [{ fixture: HONEST, id: "s1" }]);
     const out = runClaudeCodeHook(stopInput(paths.s1!, project), env, undefined, {
