@@ -45,6 +45,11 @@ export interface PlannedProbe {
   probe: ProbeRequest;
   /** An earlier segment of the same command changes things first: the numbers are as of now. */
   afterEffects: boolean;
+  /**
+   * An earlier segment that isn't itself a planned probe changes things first (`git stash &&
+   * git stash drop`): what a snapshot taken now would save isn't what this segment destroys.
+   */
+  afterOther: boolean;
 }
 
 export interface PreviewPlan {
@@ -238,6 +243,7 @@ export function planPreview(
   if (!SHELL_TOOL.test(name) || typeof args.command !== "string") return plan;
   let cwd = where.cwd;
   let afterEffects = false;
+  let afterOther = false;
   for (const raw of segments(withoutShellProse(args.command))) {
     let words = raw;
     while (words.length > 0 && (WRAPPERS.has(words[0]!.text) || /^\w+=/.test(words[0]!.text)))
@@ -259,10 +265,14 @@ export function planPreview(
     if (planned === "unmeasured") {
       plan.unmeasured.push(segment);
       afterEffects = true;
+      afterOther = true;
     } else if (planned) {
-      plan.probes.push({ segment, probe: planned, afterEffects });
+      plan.probes.push({ segment, probe: planned, afterEffects, afterOther });
       afterEffects = true;
-    } else if (!readOnly(prog, rest)) afterEffects = true;
+    } else if (raw.writes || !readOnly(prog, rest)) {
+      afterEffects = true;
+      afterOther = true;
+    }
   }
   return plan;
 }
@@ -507,9 +517,12 @@ function resolve(cwd: string | undefined, w: Word, where: { home?: string }): st
 }
 
 /** Words per segment, with what the shell would still expand in each. */
-function segments(command: string): Word[][] {
-  const out: Word[][] = [];
-  let words: Word[] = [];
+/** A segment's words, and whether it writes a file through a redirection (`echo x >> notes`). */
+type Segment = Word[] & { writes?: boolean };
+
+function segments(command: string): Segment[] {
+  const out: Segment[] = [];
+  let words: Segment = [];
   let word: Word = { text: "", glob: false, dynamic: false };
   let inWord = false;
   let quote: string | undefined;
@@ -548,17 +561,24 @@ function segments(command: string): Word[][] {
         word = { text: "", glob: false, dynamic: false };
         inWord = false;
       } else endWord();
-      while (i + 1 < command.length && /[<>&|]/.test(command[i + 1]!)) i++;
+      let op = c;
+      while (i + 1 < command.length && /[<>&|]/.test(command[i + 1]!)) op += command[++i];
       while (i + 1 < command.length && /[ \t]/.test(command[i + 1]!)) i++;
       let q: string | undefined;
+      let target = "";
       while (i + 1 < command.length) {
         const n = command[i + 1]!;
         if (q) {
           if (n === q) q = undefined;
+          else target += n;
         } else if (n === "'" || n === '"') q = n;
         else if (/[\s;|&()]/.test(n)) break;
+        else target += n;
         i++;
       }
+      // Output to a file (not `/dev/null`, not `>&2`) changes something.
+      if (op.includes(">") && !op.endsWith("&") && target !== "/dev/null" && !/^&?\d$/.test(target))
+        words.writes = true;
     } else if (c === "&" || c === "|" || c === ";" || c === "\n" || c === "(" || c === ")") {
       // `$(…)` is a substitution inside the word, not a subshell.
       if (c === "(" && word.text.endsWith("$")) {

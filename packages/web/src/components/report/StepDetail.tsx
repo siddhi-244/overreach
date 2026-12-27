@@ -147,13 +147,26 @@ export function StepDetail({
       {step.meta?.guard?.card && (
         <section className={styles.section} aria-label="Approval card">
           <h3 className={styles.sectionTitle}>
-            {step.meta.guard.card.decision === "block" ? "Guard blocked" : "Guard asked"}
+            {step.meta.guard.card.decision === "block"
+              ? "Guard blocked"
+              : step.meta.guard.card.decision === "confirm"
+                ? "Guard asked"
+                : step.meta.guard.lowered?.by === "snapshot"
+                  ? "Guard allowed it after a snapshot"
+                  : "Guard allowed it after measuring"}
           </h3>
           <ul className={styles.cardLines}>
             {cardLines(step.meta.guard.card, { omitCall: true }).map((line, i) => (
               <li key={i}>{line}</li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {step.meta?.guard?.snapshot && !step.meta.guard.card && (
+        <section className={styles.section} aria-label="Snapshot">
+          <h3 className={styles.sectionTitle}>Snapshot</h3>
+          <p>{step.meta.guard.snapshot.text}</p>
         </section>
       )}
 

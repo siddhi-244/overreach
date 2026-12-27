@@ -24,12 +24,12 @@ export interface PreviewBudget {
   files?: number;
 }
 
-interface Budget {
+export interface Budget {
   deadline: number;
   files: number;
 }
 
-class OutOfTime extends Error {
+export class OutOfTime extends Error {
   constructor() {
     super("ran out of time");
   }
@@ -148,7 +148,7 @@ function mvProbe(probe: Extract<ProbeRequest, { kind: "mv" }>, budget: Budget): 
 }
 
 /** Globs in the last path component, as the shell would expand them; no match → nothing. */
-function expand(t: PathArg): string[] {
+export function expand(t: PathArg): string[] {
   if (!t.glob) {
     try {
       lstatSync(t.path);
@@ -449,6 +449,25 @@ function pushProbe(
   probe: Extract<ProbeRequest, { kind: "git-push-force" }>,
   budget: Budget,
 ): ProbeResult {
+  const pushes = pushTargets(probe, budget).map((t) => {
+    const lease = { lease: probe.lease, ...(t.expect ? { expect: t.expect } : {}) };
+    if (!t.remoteAt) return { remote: t.remote, branch: t.branch, known: false, lost: 0, ...lease };
+    const lost = Number(
+      run("git", ["rev-list", "--count", `${t.local}..${t.remoteAt}`], probe.cwd, budget).trim(),
+    );
+    return { remote: t.remote, branch: t.branch, known: true, lost, ...lease };
+  });
+  return { kind: "git-push-force", pushes };
+}
+
+/**
+ * What a force-push would replace: per refspec, the remote branch, the commit pushed, and where
+ * the remote is (a lease's commit, else the local tracking ref; absent when neither is known).
+ */
+export function pushTargets(
+  probe: Extract<ProbeRequest, { kind: "git-push-force" }>,
+  budget: Budget,
+): Array<{ remote: string; branch: string; local: string; remoteAt?: string; expect?: string }> {
   const current = run(
     "git",
     ["symbolic-ref", "-q", "--short", "HEAD"],
@@ -466,7 +485,7 @@ function pushProbe(
       : [
           `HEAD:${(current ? config(`branch.${current}.merge`) : undefined)?.replace(/^refs\/heads\//, "") ?? current ?? "HEAD"}`,
         ];
-  const pushes = refspecs.map((spec) => {
+  return refspecs.map((spec) => {
     const [src, dst] = spec.replace(/^\+/, "").split(":");
     if (!src) throw new Error("a branch deletion");
     let branch = (dst || src).replace(/^refs\/heads\//, "");
@@ -481,14 +500,14 @@ function pushProbe(
     const expect = probe.expect.find((e) => e.ref === branch)?.commit;
     const remoteAt = expect ? revParse(probe.cwd, `${expect}^{commit}`, budget) : tracking;
     if (expect && !remoteAt) throw new Error(`no commit ${expect}`);
-    const lease = { lease: probe.lease, ...(expect ? { expect } : {}) };
-    if (!remoteAt) return { remote, branch, known: false, lost: 0, ...lease };
-    const lost = Number(
-      run("git", ["rev-list", "--count", `${local}..${remoteAt}`], probe.cwd, budget).trim(),
-    );
-    return { remote, branch, known: true, lost, ...lease };
+    return {
+      remote,
+      branch,
+      local,
+      ...(remoteAt ? { remoteAt } : {}),
+      ...(expect ? { expect } : {}),
+    };
   });
-  return { kind: "git-push-force", pushes };
 }
 
 function status(cwd: string, budget: Budget): { changed: number; untracked: number } {

@@ -22,6 +22,19 @@
   Nothing is run or written. When a CC002 or CC003 ask measures nothing at stake (no such files,
   a clean tree) or only files git can restore, it's allowed instead, and the recording keeps the
   measurement.
+- **Safety net: snapshot, then allow.** Before a destructive local command runs, the Claude Code
+  hook saves what it would destroy: the working tree and index before `git reset --hard`,
+  `checkout -- .`, `restore` or `clean` (a commit under `refs/overreach/snapshots/`, never your
+  index, stash or branches); the stash or branch before `stash drop` or `branch -D`; a copy of the
+  files before `rm` or `mv`-over inside the project (in `~/.overreach/snapshots/`). A reset,
+  checkout or clean it would have asked about is allowed once saved; Claude is told the snapshot,
+  and the receipt lists it under "Can be undone". A force-push still asks; its remote branch is
+  recorded. Limits: 100 MB, 20,000 files and 500 ms per snapshot (over them, no snapshot and the
+  decision stands); kept 7 days, 1 GB in all.
+- **`overreach undo`** lists this project's snapshots, shows one (`--show`) and puts it back,
+  refusing to overwrite files changed since unless `--force`. `--prune` drops expired ones.
+- `guard dry-run` counts what the safety net would have done: asks allowed instead, calls
+  snapshotted silently, force-pushes recorded.
 - **Your tools can preview themselves.** `wrapTools({ t: { execute, preview } })` in the SDK, or
   `preview` in the sidecar's `/v1/check`: the card shows what your tool says the call would do.
 

@@ -19,6 +19,7 @@ import { registerImport } from "./commands/import.js";
 import { registerWatch } from "./commands/watch.js";
 import { registerClaudeCode } from "./commands/claude-code.js";
 import { registerReceipt } from "./commands/receipt.js";
+import { registerUndo } from "./commands/undo.js";
 import type { ReceiptLauncher } from "./receipts.js";
 import { installClaudeCode } from "./claude-code-install.js";
 import type { Watcher } from "./watch.js";
@@ -104,6 +105,7 @@ export function createProgram(ctx: Context): Command {
   registerWatch(program, ctx);
   registerClaudeCode(program, ctx);
   registerReceipt(program, ctx);
+  registerUndo(program, ctx);
 
   program
     .command("explain-step")

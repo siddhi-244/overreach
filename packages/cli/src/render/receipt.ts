@@ -80,6 +80,17 @@ function body(r: Receipt, m: Marks): string[] {
     if (smaller) out.push(`${m.item}${m.dim(`plus ${smaller}`)}`);
   }
 
+  // Can be undone: snapshots the hook took before destructive commands.
+  const undoable = r.undoable ?? [];
+  if (undoable.length > 0) {
+    out.push("", m.heading("Can be undone"));
+    for (const u of undoable.slice(0, LIST)) {
+      const at = u.stepIndex !== undefined ? `step ${u.stepIndex}: ` : "";
+      out.push(`${m.item}${at}${m.code(u.label)} · ${m.code(`overreach undo ${u.snapshot}`)}`);
+    }
+    if (undoable.length > LIST) out.push(`${m.item}…and ${undoable.length - LIST} more`);
+  }
+
   // Changed
   const ch = r.changed;
   const lines: string[] = [];

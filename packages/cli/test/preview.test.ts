@@ -12,7 +12,7 @@ import {
   type ProbeResult,
 } from "@overreach/core";
 import { describe, expect, it } from "vitest";
-import { decideClaudeCodeCall } from "../src/claude-code-hook.js";
+import { decideClaudeCodeCall, hookOutput } from "../src/claude-code-hook.js";
 import { runPreview } from "../src/preview.js";
 import { tempDir } from "./helpers.js";
 
@@ -467,15 +467,35 @@ describe("measured preview in the Claude Code hook", () => {
     );
   }
 
-  it("asks with the measured effect on the card", () => {
+  it("a dirty reset is snapshotted, then allowed: the card has the measurement and the undo", () => {
     const dir = repo();
     const out = hookFor(dir, "git reset --hard");
-    expect(out.decision).toBe("confirm");
+    expect(out).toMatchObject({
+      decision: "allow",
+      rules: ["CC002"],
+      lowered: { from: "confirm", by: "snapshot" },
+      snapshot: { restorable: true },
+    });
     expect(out.card?.effect).toEqual({
       kind: "measured",
       text: "Would discard changes in 1 file (+2 −1) and keep 1 untracked file",
       affected: 1,
     });
+    const id = out.snapshot!.id;
+    expect(out.card?.undo).toEqual({
+      status: "can",
+      text: `can be undone: snapshot ${id} has the working tree (2 uncommitted files): \`overreach undo ${id}\``,
+    });
+    // Claude is told, and Claude Code's own permission prompt still applies (no decision).
+    expect(JSON.parse(hookOutput(out, false))).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        additionalContext: `Overreach saved a snapshot before this command (the working tree (2 uncommitted files)). If it was a mistake, \`overreach undo ${id}\` restores it.`,
+      },
+    });
+    expect(sh(dir, "git for-each-ref refs/overreach --format='%(refname)'").trim()).toBe(
+      `refs/overreach/snapshots/${id}/0`,
+    );
   });
 
   it("allows a reset with nothing to discard, recording why", () => {

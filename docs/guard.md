@@ -167,6 +167,14 @@ Code's hook input, checks the call against the session transcript, and answers `
 `ask` (confirm), printing nothing to allow. It adds coding-agent checks (CC001–CC004) and leaves
 per-record rules out of shell commands and file edits. See [claude-code.md](claude-code.md).
 
+## Safety net (Claude Code)
+
+Before a destructive local command runs, the Claude Code hook saves what it would destroy, and a
+`git reset --hard`, `checkout` or `clean` it would have asked about is allowed once saved
+(`meta.guard.snapshot` and `lowered.by: "snapshot"` in the recording). The decision stays `allow`
+rather than a new verdict, so sidecar and webhook clients see nothing new. See
+[claude-code.md](claude-code.md#safety-net-snapshot-then-allow) and `overreach undo`.
+
 ## Webhook format
 
 `POST <url>` with `{"type": "overreach.confirm", call, reason, ask, actionClass, blastRadius,

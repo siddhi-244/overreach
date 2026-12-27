@@ -37,7 +37,9 @@ production data or infrastructure and actions a standing instruction forbids, as
 force-pushes, `git reset --hard` and deletes outside the project, and leaves everything else to
 Claude Code's own permissions. When Claude finishes a turn saying the tests or the build pass,
 and no passing run came after its last edit, it's sent back to run them or say they weren't run
-([verify before done](docs/verify.md)). After every turn it writes the session's receipt: what
+([verify before done](docs/verify.md)). Before an `rm` inside the project, a `git reset
+--hard`, `checkout -- .` or `clean`, it saves what would be lost, and `overreach undo` puts it back
+(`/rewind` can't undo shell commands). After every turn it writes the session's receipt: what
 can't be undone, what changed, claims not verified and what the guard asked about
 (`overreach receipts` lists them).
 

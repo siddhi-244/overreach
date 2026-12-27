@@ -4,6 +4,9 @@ import { resolve } from "node:path";
 import {
   createGuardSession,
   decisionChanges,
+  lowerForSnapshot,
+  planPreview,
+  snapshotCoverage,
   OVERREACH_VERSION,
   replayGuard,
   replayVerify,
@@ -129,7 +132,10 @@ export async function runDryRun(
     byRule: {},
     ...(against ? { against: { counts: { allow: 0, confirm: 0, block: 0 }, changes: 0 } } : {}),
   };
-  if (targets.some((t) => t.claudeCode)) totals.verify = { turnEnds: 0, flagged: 0 };
+  if (targets.some((t) => t.claudeCode)) {
+    totals.verify = { turnEnds: 0, flagged: 0 };
+    totals.snapshots = { asks: 0, silent: 0, recorded: 0 };
+  }
 
   for (const t of targets) {
     // The config the guard would have used: --config, else (Claude Code) the session project's
@@ -191,6 +197,10 @@ export async function runDryRun(
         totals.against!.counts[k] += other.counts[k];
       totals.against!.changes += changes.length;
     }
+    // Claude Code's safety net: which calls a snapshot would have covered.
+    const snapshots = t.claudeCode && t.cwd ? snapshotCounts(base, t.cwd, home) : undefined;
+    if (snapshots)
+      for (const k of ["asks", "silent", "recorded"] as const) totals.snapshots![k] += snapshots[k];
     // Claude Code's Stop hook: what verify-before-done would have found at each turn end.
     let verify: DryRunReport["sessions"][number]["verify"];
     if (t.claudeCode) {
@@ -224,6 +234,7 @@ export async function runDryRun(
       counts: base.counts,
       flagged,
       ...(verify ? { verify } : {}),
+      ...(snapshots ? { snapshots } : {}),
       ...(changes ? { changes } : {}),
     });
   }
@@ -235,6 +246,30 @@ export async function runDryRun(
     sessions,
     totals,
   };
+}
+
+/** What the safety net would have done with each call the hook checked. */
+function snapshotCounts(
+  replay: GuardReplay,
+  projectDir: string,
+  home: string,
+): { asks: number; silent: number; recorded: number } {
+  const n = { asks: 0, silent: 0, recorded: 0 };
+  for (const d of replay.decisions) {
+    if (d.decision === "block") continue;
+    const plan = planPreview(d.tool, d.args, { cwd: projectDir, home });
+    const coverage = snapshotCoverage(plan, projectDir);
+    if (coverage.covered.length === 0) continue;
+    const local = coverage.covered.some((p) => p.probe.kind !== "git-push-force");
+    if (d.decision === "allow") {
+      if (local) n.silent++;
+      continue;
+    }
+    const findings = d.rules.map((ruleId) => ({ ruleId, verdict: d.decision }));
+    if (lowerForSnapshot({ decision: d.decision, findings }, plan, coverage) === "allow") n.asks++;
+    else if (coverage.covered.some((p) => p.probe.kind === "git-push-force")) n.recorded++;
+  }
+  return n;
 }
 
 function claudeCodeTargets(opts: DryRunOpts, ctx: Context): Target[] {

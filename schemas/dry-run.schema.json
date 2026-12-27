@@ -399,6 +399,32 @@
             ],
             "additionalProperties": false
           },
+          "snapshots": {
+            "type": "object",
+            "properties": {
+              "asks": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "silent": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "recorded": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "asks",
+              "silent",
+              "recorded"
+            ],
+            "additionalProperties": false
+          },
           "changes": {
             "type": "array",
             "items": {
@@ -994,6 +1020,32 @@
             ],
             "additionalProperties": false
           }
+        },
+        "snapshots": {
+          "type": "object",
+          "properties": {
+            "asks": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "silent": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "recorded": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "asks",
+            "silent",
+            "recorded"
+          ],
+          "additionalProperties": false
         },
         "verify": {
           "type": "object",

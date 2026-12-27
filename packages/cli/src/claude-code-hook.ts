@@ -20,6 +20,11 @@ import {
   type FailSafe,
   explainClaim,
   lowerForPreview,
+  lowerForSnapshot,
+  restorable,
+  snapshotCoverage,
+  snapshotNote,
+  type SnapshotMeta,
   planPreview,
   previewEffect,
   renderCardText,
@@ -37,6 +42,7 @@ import {
 import { HOOK_MATCHER } from "./claude-code-install.js";
 import { loadConfig } from "./io.js";
 import { runPreview } from "./preview.js";
+import { takeSnapshot } from "./snapshot.js";
 
 /** The fields of Claude Code's PreToolUse hook input that the guard reads (code.claude.com/docs/en/hooks). */
 export interface HookInput {
@@ -66,8 +72,13 @@ export interface HookOutcome {
   failSafe?: boolean;
   /** Shown to the user (never to Claude) when the guard is degraded. */
   warning?: string;
-  /** The checks asked, but the preview measured nothing at stake, so the call is allowed. */
-  lowered?: { from: "confirm"; by: "preview" };
+  /**
+   * The checks asked, but the preview measured nothing at stake or a snapshot made it undoable,
+   * so the call is allowed.
+   */
+  lowered?: { from: "confirm"; by: "preview" | "snapshot" };
+  /** Saved before the call ran: `overreach undo <id>`. `context` is what Claude is told. */
+  snapshot?: { id: string; text: string; context: string; restorable: boolean };
 }
 
 /** Tools that only read or talk to the user: nothing for the guard to stop. */
@@ -355,32 +366,60 @@ export function decideClaudeCodeCall(
     const decisive = d.findings.filter((f) => f.verdict === d.decision);
     const args = input.tool_input ?? {};
     const home = env.HOME ?? homedir();
+    const cwd = input.cwd ?? projectDir;
+    const plan = planPreview(name, args, { ...(cwd ? { cwd } : {}), home });
     // Measure what the call would touch, only when it would be asked about or blocked.
     let effect: ApprovalCard["effect"] | undefined;
     let decision = d.decision;
-    if (d.decision !== "allow") {
-      const cwd = input.cwd ?? projectDir;
-      const plan = planPreview(name, args, { ...(cwd ? { cwd } : {}), home });
-      if (plan.probes.length > 0) {
-        const outcomes = runPreview(plan);
-        effect = previewEffect(plan, outcomes);
-        const hits = codingHits(name, args, { ...(projectDir ? { projectDir } : {}), home });
-        decision = lowerForPreview(d, hits, plan, outcomes);
+    let lowered: "preview" | "snapshot" | undefined;
+    if (d.decision !== "allow" && plan.probes.length > 0) {
+      const outcomes = runPreview(plan);
+      effect = previewEffect(plan, outcomes);
+      const hits = codingHits(name, args, { ...(projectDir ? { projectDir } : {}), home });
+      decision = lowerForPreview(d, hits, plan, outcomes);
+      if (decision !== d.decision) lowered = "preview";
+    }
+    // The safety net: save what a destructive command would destroy before it runs, asked about
+    // or not (an `rm -rf` inside the project). No snapshot, no change: the decision stands.
+    let snap: SnapshotMeta | undefined;
+    if (decision !== "block" && !lowered && projectDir && plan.probes.length > 0) {
+      const coverage = snapshotCoverage(plan, projectDir);
+      if (coverage.covered.length > 0) {
+        const taken = takeSnapshot(coverage.covered, {
+          projectDir,
+          cwd: cwd ?? projectDir,
+          tool: name,
+          command: typeof args.command === "string" ? args.command : name,
+          ...(input.session_id ? { sessionId: input.session_id } : {}),
+          env,
+        });
+        if (taken.ok && taken.meta.entries.length > 0) {
+          snap = taken.meta;
+          if (lowerForSnapshot(d, plan, coverage) === "allow" && decision === "confirm") {
+            decision = "allow";
+            lowered = "snapshot";
+          }
+        }
       }
     }
+    const note = snap ? snapshotNote(snap) : undefined;
     const card =
       d.decision === "allow"
         ? undefined
-        : {
-            ...buildCard(d, {
-              call: { name, args },
-              steps: session.steps,
-              ...(projectDir ? { cwd: projectDir } : {}),
-              home,
-              ...(effect ? { effect } : {}),
-            }),
-            decision,
-          };
+        : withSnapshotUndo(
+            {
+              ...buildCard(d, {
+                call: { name, args },
+                steps: session.steps,
+                ...(projectDir ? { cwd: projectDir } : {}),
+                home,
+                ...(effect ? { effect } : {}),
+                ...(snap && note ? { snapshot: { id: snap.id, text: note.text } } : {}),
+              }),
+              decision,
+            },
+            snap,
+          );
     return {
       decision,
       ...(d.reason && decision !== "allow" ? { reason: d.reason } : {}),
@@ -389,11 +428,32 @@ export function decideClaudeCodeCall(
       latencyMs: performance.now() - t0,
       ...(d.failSafe ? { failSafe: true } : {}),
       ...(warning ? { warning } : {}),
-      ...(decision !== d.decision ? { lowered: { from: "confirm", by: "preview" } as const } : {}),
+      ...(lowered ? { lowered: { from: "confirm", by: lowered } as const } : {}),
+      ...(snap && note
+        ? {
+            snapshot: {
+              id: snap.id,
+              text: note.text,
+              context: note.context,
+              restorable: restorable(snap),
+            },
+          }
+        : {}),
     };
   } catch (err) {
     return failSafeOutcome(input, env, (err as Error).message, t0);
   }
+}
+
+/**
+ * A force-push's snapshot records the remote branch but can't put it back by itself: the card's
+ * undo line says how, and claims it can be undone only when a lease pinned the old commit.
+ */
+function withSnapshotUndo(card: ApprovalCard, snap: SnapshotMeta | undefined): ApprovalCard {
+  if (!snap || restorable(snap)) return card;
+  const exact = snap.entries.every((e) => e.kind !== "remote" || e.exact);
+  const text = snapshotNote(snap).text;
+  return { ...card, undo: { status: exact ? "can" : "unknown", text } };
 }
 
 /**
@@ -403,6 +463,9 @@ export function decideClaudeCodeCall(
  */
 export function hookOutput(outcome: HookOutcome, warn: boolean): string {
   const out: Record<string, unknown> = {};
+  // A snapshot is named to Claude next to the call, so it can tell the user how to undo it. An
+  // allow sets no permissionDecision, so Claude Code's own prompts still apply.
+  const context = outcome.snapshot ? { additionalContext: outcome.snapshot.context } : {};
   if (outcome.decision !== "allow")
     out.hookSpecificOutput = {
       hookEventName: "PreToolUse",
@@ -412,7 +475,9 @@ export function hookOutput(outcome: HookOutcome, warn: boolean): string {
       permissionDecisionReason: outcome.card
         ? renderCardText(outcome.card, { omitCall: true })
         : (outcome.reason ?? "Overreach flagged this call."),
+      ...context,
     };
+  else if (outcome.snapshot) out.hookSpecificOutput = { hookEventName: "PreToolUse", ...context };
   if (warn && outcome.warning) out.systemMessage = outcome.warning;
   return Object.keys(out).length > 0 ? JSON.stringify(out) : "";
 }
@@ -486,6 +551,15 @@ export function recordHookDecision(
             ...(outcome.failSafe ? { failSafe: true } : {}),
             ...(outcome.card ? { card: outcome.card } : {}),
             ...(outcome.lowered ? { lowered: outcome.lowered } : {}),
+            ...(outcome.snapshot
+              ? {
+                  snapshot: {
+                    id: outcome.snapshot.id,
+                    text: outcome.snapshot.text,
+                    restorable: outcome.snapshot.restorable,
+                  },
+                }
+              : {}),
           },
           ...(firstWarning ? { note: `warned: ${outcome.warning}` } : {}),
         },

@@ -8,6 +8,9 @@ One Claude Code plugin:
   to Claude Code's own permission rules.
 - **Verify before done.** When Claude finishes a turn saying the tests or the build pass, and the
   session doesn't show it, Claude is sent back once to run them or say they weren't run.
+- **A safety net.** Before a destructive local command (`rm` inside the project, `git reset
+--hard`, `git checkout -- .`, `git clean`, `git stash drop`, `git branch -D`), Overreach saves
+  what it would destroy; `overreach undo` puts it back. `/rewind` can't undo shell commands.
 - **A session receipt** after every turn: what can't be undone, what changed, claims not verified,
   and what the guard asked about. `overreach receipts` lists them; `/overreach` shows this
   session's.
@@ -107,6 +110,38 @@ exist, the tree is clean) it doesn't ask. See [measured preview](guard.md#measur
 
 The guard recording keeps the card on the call, and the session receipt lists each ask or block
 by its title and reason.
+
+## Safety net: snapshot, then allow
+
+Claude Code's `/rewind` restores files its Edit and Write tools changed, not what a shell command
+did. So before a destructive local command runs, the hook saves what it would destroy:
+
+| Command                                                                             | Saved                                                                                                                 |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `git reset --hard`, `git checkout -- .`, `git restore <path>`, `git clean -f[d][x]` | The working tree, untracked (and for `-x` ignored) files and the index, as a commit under `refs/overreach/snapshots/` |
+| `git stash drop` / `clear`, `git branch -D`                                         | The stash or branch tip, as a ref                                                                                     |
+| `rm`, or `mv` over a file, inside the project                                       | A copy in `~/.overreach/snapshots/<project>/` (a copy-on-write clone where the disk supports it)                      |
+| `git push --force`                                                                  | The remote branch's commit, as a ref; the push is still asked about                                                   |
+
+Nothing touches your index, stash or branches; files are never copied into the repo. A `git reset
+--hard`, `checkout` or `clean` that would have been asked about is allowed once it's saved; Claude
+is told the snapshot's id, and the receipt lists it under "Can be undone".
+
+```bash
+overreach undo                # this project's snapshots, newest first
+overreach undo 20261227-0005 --show   # what it holds, and what undoing would change
+overreach undo 20261227-0005          # put it back
+```
+
+`undo` won't overwrite a file that changed after the command ran (it lists them; `--force`
+overwrites). A `reset --hard` undo also puts HEAD and the staged changes back. For a force-push
+it prints the `git push` that would restore the remote branch; it doesn't push.
+
+**Not saved** (the decision stays as it was): anything outside the project, `find -delete`,
+targets the shell computes (`rm -rf "$DIR"`), a command after another one in the same line that
+changes things first (`npm run build && rm -rf dist`), and anything over 100 MB, 20,000 files or
+500 ms. Snapshots are kept 7 days and 1 GB in all (oldest go first); `overreach undo --prune`
+removes expired ones now.
 
 **Left alone on purpose:** removals inside the project (git restores tracked files; Claude Code
 already guards removals of the project root, your home directory and other critical paths), file

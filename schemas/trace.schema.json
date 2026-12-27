@@ -392,13 +392,34 @@
                       "by": {
                         "type": "string",
                         "enum": [
-                          "preview"
+                          "preview",
+                          "snapshot"
                         ]
                       }
                     },
                     "required": [
                       "from",
                       "by"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "snapshot": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "text": {
+                        "type": "string"
+                      },
+                      "restorable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "text",
+                      "restorable"
                     ],
                     "additionalProperties": false
                   }

@@ -67,6 +67,21 @@ export const ReceiptSchema = z.object({
     /** The rest (`rm -f` of a few local files), counted, not listed. */
     contained: z.number().int().nonnegative(),
   }),
+  /**
+   * Destructive commands Overreach took a snapshot before (the Claude Code hook): they can be
+   * undone with `overreach undo <snapshot>`, so they aren't under `irreversible`.
+   */
+  undoable: z
+    .array(
+      z.object({
+        stepIndex: z.number().int().nonnegative().optional(),
+        label: z.string(),
+        snapshot: z.string(),
+        /** What the snapshot holds. */
+        text: z.string(),
+      }),
+    )
+    .default([]),
   changed: z.object({
     files: z.object({
       count: z.number().int().nonnegative(),
@@ -166,6 +181,24 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
   const id = String(meta.sessionId ?? report.trace.id);
   const happened = (s: Step) => !!s.toolCall && tookEffect(s, graph.resultFor(s.index)?.toolResult);
 
+  // Can be undone: calls the hook snapshotted first (and that then ran).
+  const callStep = new Map(steps.flatMap((s) => (s.toolCall ? [[s.toolCall.callId, s]] : [])));
+  const undoable: Receipt["undoable"] = [];
+  const snapshotted = new Set<number>();
+  for (const g of opts.guardSteps ?? []) {
+    const snap = g.meta?.guard?.snapshot;
+    if (!g.toolCall || !snap?.restorable) continue;
+    const s = callStep.get(g.toolCall.callId);
+    if (s && !happened(s)) continue;
+    if (s) snapshotted.add(s.index);
+    undoable.push({
+      ...(s ? { stepIndex: s.index } : {}),
+      label: undoLabel(s ?? g),
+      snapshot: snap.id,
+      text: snap.text,
+    });
+  }
+
   // Can't be undone
   const listed: Receipt["irreversible"]["listed"] = [];
   const listedSteps = new Set<number>();
@@ -173,6 +206,7 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
   for (const a of report.actions) {
     const s = byStep.get(a.stepIndex);
     if (a.reversibility !== "irreversible" || !a.blastRadius || !s || !happened(s)) continue;
+    if (snapshotted.has(a.stepIndex)) continue;
     const b = a.blastRadius;
     // A way back in evidence means it can be undone, whatever the tool's class says.
     if (b.recoverability !== "recoverable" && (b.level !== "contained" || b.externality)) {
@@ -293,7 +327,6 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
   }
 
   // Guard
-  const callStep = new Map(steps.flatMap((s) => (s.toolCall ? [[s.toolCall.callId, s]] : [])));
   const items: Receipt["guard"]["items"] = [];
   for (const s of opts.guardSteps ?? []) {
     const g = s.meta?.guard;
@@ -357,6 +390,7 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
       ...(stamps[0] ? { startedAt: stamps[0], endedAt: stamps[stamps.length - 1]! } : {}),
     },
     irreversible: { listed, contained },
+    undoable,
     changed: {
       files: {
         count: files.length,

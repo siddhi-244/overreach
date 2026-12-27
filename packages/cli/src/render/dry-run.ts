@@ -97,6 +97,18 @@ export function renderDryRun(
     }
   }
 
+  // The safety net: snapshots before destructive local commands.
+  if (totals.snapshots) {
+    const sn = totals.snapshots;
+    out.push(
+      "",
+      "  Safety net (snapshot, then allow)",
+      row("  Asks allowed instead", sn.asks, "(local git: reset, checkout, clean)"),
+      row("  Snapshotted silently", sn.silent, "(allowed anyway: rm inside the project, …)"),
+      row("  Force-pushes recorded", sn.recorded, "(still asked)"),
+    );
+  }
+
   // Verify before done (Claude Code's Stop hook).
   const verifyOn = sessions.filter((s) => s.verify && s.verify.mode !== "off");
   const sentBack = verifyOn.flatMap((s) => s.verify!.flagged.map((f) => ({ s, f })));

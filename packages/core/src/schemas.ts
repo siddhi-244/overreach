@@ -118,10 +118,24 @@ export const StepMetaSchema = z.object({
       /** What the person (confirm) or the agent (block) was shown. */
       card: ApprovalCardSchema.optional(),
       /**
-       * The checks asked, but a preview measured nothing at stake (no such files, a clean tree),
-       * so the call was allowed; `card` holds the measurement.
+       * The checks asked, but a preview measured nothing at stake (no such files, a clean tree) or
+       * a snapshot made it undoable, so the call was allowed; `card` holds what was found.
        */
-      lowered: z.object({ from: z.enum(["confirm"]), by: z.enum(["preview"]) }).optional(),
+      lowered: z
+        .object({ from: z.enum(["confirm"]), by: z.enum(["preview", "snapshot"]) })
+        .optional(),
+      /**
+       * Overreach saved what the call would destroy before letting it run: `overreach undo <id>`.
+       * Set on allowed calls too (an `rm -rf` inside the project).
+       */
+      snapshot: z
+        .object({
+          id: z.string(),
+          text: z.string(),
+          /** `overreach undo` can restore it (a force-push's remote branch can't be). */
+          restorable: z.boolean(),
+        })
+        .optional(),
     })
     .optional(),
   /** Guard recordings: claims in the agent's final message that the session doesn't support. */

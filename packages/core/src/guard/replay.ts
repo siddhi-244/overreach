@@ -139,6 +139,19 @@ const VerifyReplaySchema = z.object({
 });
 
 /** `overreach guard dry-run --json`: what the guard would have decided over recorded runs. */
+/**
+ * What the safety net would have done, judged from each command's shape (the files as they were
+ * then are gone, so sizes and limits aren't checked).
+ */
+export const SnapshotCountsSchema = z.object({
+  /** Asks a snapshot would have turned into allows (local git: reset, checkout, clean). */
+  asks: z.number().int(),
+  /** Calls allowed anyway that would have been snapshotted first (an `rm -rf` in the project). */
+  silent: z.number().int(),
+  /** Force-pushes whose remote branch would have been recorded (they still ask). */
+  recorded: z.number().int(),
+});
+
 export const DryRunReportSchema = z.object({
   overreachVersion: z.string(),
   kind: z.literal("guard-dry-run"),
@@ -163,6 +176,8 @@ export const DryRunReportSchema = z.object({
       flagged: z.array(ReplayedDecisionSchema),
       /** Claude Code: what the Stop hook would have found at each turn end (verify before done). */
       verify: VerifyReplaySchema.optional(),
+      /** Claude Code: what the safety net would have done (see `totals.snapshots`). */
+      snapshots: SnapshotCountsSchema.optional(),
       /** With `--against`: calls the second config decides differently. */
       changes: z
         .array(
@@ -184,6 +199,8 @@ export const DryRunReportSchema = z.object({
     counts: VerdictCountsSchema,
     /** Confirms and blocks per rule. */
     byRule: z.record(z.string(), z.object({ confirm: z.number().int(), block: z.number().int() })),
+    /** Claude Code: what the safety net would have done. */
+    snapshots: SnapshotCountsSchema.optional(),
     /** Claude Code: turn ends checked, and how many had a claim the session didn't support. */
     verify: z.object({ turnEnds: z.number().int(), flagged: z.number().int() }).optional(),
     /** With `--against`: the second config's counts, and how many calls change. */

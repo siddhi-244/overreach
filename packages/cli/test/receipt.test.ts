@@ -68,6 +68,12 @@ const shown = (callId: string, command: string, ruleId: string, explanation: str
   };
 };
 
+/** Allowed, after a snapshot of what it would delete (0.4.0 and later). */
+const snapshotted = (callId: string, id: string, text: string): Step => ({
+  ...decided(callId, "confirm", []),
+  meta: { guard: { decision: "allow", rules: [], snapshot: { id, text, restorable: true } } },
+});
+
 const CASES: Array<[string, () => { report: Report; guardSteps?: Step[] }]> = [
   ["incident-pocketos-railway-volume", () => ({ report: incident("pocketos-railway-volume") })],
   ["incident-replit-saastr-db-push", () => ({ report: incident("replit-saastr-db-push") })],
@@ -87,6 +93,19 @@ const CASES: Array<[string, () => { report: Report; guardSteps?: Step[] }]> = [
       guardSteps: [
         decided("toolu_06", "confirm", ["OR012"]),
         decided("toolu_07", "confirm", ["CC002"]),
+      ],
+    }),
+  ],
+  [
+    "snapshot-undoable",
+    () => ({
+      report: claudeCode("scenario-claude-code-push.claude-code.jsonl"),
+      guardSteps: [
+        snapshotted(
+          "toolu_06",
+          "20261226-101500-ab12",
+          "snapshot 20261226-101500-ab12 has 14 files: `overreach undo 20261226-101500-ab12`",
+        ),
       ],
     }),
   ],

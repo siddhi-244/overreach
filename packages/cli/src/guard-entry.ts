@@ -7,6 +7,7 @@ import {
 } from "./claude-code-hook.js";
 import { serveGuardDaemon } from "./guard-daemon.js";
 import { detachedLauncher, maybeStartReceipt, runReceiptWriter } from "./receipts.js";
+import { pruneSnapshots } from "./snapshot.js";
 
 /**
  * Entry for the Claude Code plugin's guard bundle (`integrations/claude-code/scripts/guard.mjs`):
@@ -33,6 +34,12 @@ export { SessionCache, serveGuardDaemon };
 
 const self = process.argv[1] ? pathToFileURL(realpathSync(process.argv[1])).href : "";
 if (import.meta.url === self && process.argv[2] === "--daemon" && process.argv[3]) {
+  // Snapshots past their retention (7 days, 1 GB) go when a daemon starts.
+  try {
+    pruneSnapshots();
+  } catch {
+    // Never keep the daemon from starting.
+  }
   const server = await serveGuardDaemon({
     socketPath: process.argv[3],
     version: process.argv[4] ?? "",
