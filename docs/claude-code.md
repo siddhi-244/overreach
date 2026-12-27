@@ -134,7 +134,7 @@ overreach undo 20261227-0005          # put it back
 ```
 
 `undo` won't overwrite a file that changed after the command ran (it lists them; `--force`
-overwrites). A `reset --hard` undo also puts HEAD and the staged changes back. For a force-push
+overwrites). Everything about snapshots and `undo` is in [undo.md](undo.md). A `reset --hard` undo also puts HEAD and the staged changes back. For a force-push
 it prints the `git push` that would restore the remote branch; it doesn't push.
 
 **Not saved** (the decision stays as it was): anything outside the project, `find -delete`,

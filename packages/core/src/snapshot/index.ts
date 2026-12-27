@@ -248,16 +248,18 @@ export function describeSnapshot(meta: SnapshotMeta): string {
 /** The card's snapshot line, and what Claude is told when the call goes ahead. */
 export function snapshotNote(meta: SnapshotMeta): { text: string; context: string } {
   const what = describeSnapshot(meta);
+  // Claude may be in a project with only the plugin installed, where `overreach` isn't on PATH.
+  const fallback = ` (\`npx @overreach/cli undo ${meta.id}\` if \`overreach\` isn't installed)`;
   if (!restorable(meta)) {
     const remote = meta.entries.find((e) => e.kind === "remote");
     return {
       text: `Overreach saved ${what}; \`overreach undo ${meta.id}\` shows how to push it back`,
-      context: `Overreach recorded ${remote ? `\`${remote.remote}/${remote.branch}\`` : "the remote branch"} before this push (snapshot ${meta.id}). To put it back, run \`overreach undo ${meta.id}\` for the command.`,
+      context: `Overreach recorded ${remote ? `\`${remote.remote}/${remote.branch}\`` : "the remote branch"} before this push (snapshot ${meta.id}). To put it back, run \`overreach undo ${meta.id}\`${fallback} for the command.`,
     };
   }
   return {
     text: `snapshot ${meta.id} has ${what}: \`overreach undo ${meta.id}\``,
-    context: `Overreach saved a snapshot before this command (${what}). If it was a mistake, \`overreach undo ${meta.id}\` restores it.`,
+    context: `Overreach saved a snapshot before this command (${what}). If it was a mistake, \`overreach undo ${meta.id}\`${fallback} restores it.`,
   };
 }
 

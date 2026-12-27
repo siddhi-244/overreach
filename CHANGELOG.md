@@ -1,20 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-### Changed
+Try, undo, ask: before a destructive command runs you see what it would actually do, what it
+would destroy is saved first so `overreach undo` can put it back, and every question Overreach asks
+shows the same card and counts only for the call it was about.
+
+### Breaking
 
 - **Webhook replies must echo the question's token.** The confirm webhook's body has a new
   `approval: {id, token, callHash, expiresAt}`; answer `{"approved": true, "token": "<token>"}`.
   A bare `{"approved": true}` is now refused. See [Webhook format](docs/guard.md#webhook-format).
 
-### Added
-
-- **Approvals are bound to their call.** An answer from the terminal, a webhook or MCP elicitation
-  counts once, only for the exact call it was asked about, and only for 10 minutes. Replayed,
-  altered, forged and late answers are refused and recorded as such. The question and the answer
-  are recorded (`meta.guard.asked`), including through the sidecar. See
-  [Approvals](docs/guard.md#approvals).
+### New
 
 - **Approval card.** Everywhere Overreach asks a person about a call or blocks one, it shows the
   same card: the action in words ("Force-push `main` to origin"), why, what it would do, how bad
@@ -24,7 +22,6 @@
   guard recordings, receipts and the viewer keep it. `call.hash` (SHA-256 of the tool and its
   unmasked arguments) ties the card to the exact call. Schema:
   [`schemas/approval-card.schema.json`](schemas/approval-card.schema.json).
-- `overreach guard dry-run --json` includes the card for each call it would ask about or block.
 - **Measured preview.** Before asking about a destructive local command, the Claude Code hook
   measures what it would touch with read-only probes, and the card says so: "Would delete 214
   files (38 MB); 3 have uncommitted changes, 12 are untracked", "Would discard changes in 5 files
@@ -34,12 +31,6 @@
   Nothing is run or written. When a CC002 or CC003 ask measures nothing at stake (no such files,
   a clean tree) or only files git can restore, it's allowed instead, and the recording keeps the
   measurement.
-- **The MCP proxy asks through elicitation.** When a call needs confirmation and the MCP client
-  can show a form, `overreach guard mcp` sends it the approval card and forwards the call only if
-  the person accepts; declining, dismissing, an error or no answer within 120 s refuses it. Works
-  on the 2025 revisions (`elicitation/create`) and on 2026-07-28 (`input_required`, with the
-  state sealed and bound to the exact call). The recording keeps the answer
-  (`meta.guard.asked`). Clients without elicitation keep `--on-confirm` (default `allow`).
 - **Safety net: snapshot, then allow.** Before a destructive local command runs, the Claude Code
   hook saves what it would destroy: the working tree and index before `git reset --hard`,
   `checkout -- .`, `restore` or `clean` (a commit under `refs/overreach/snapshots/`, never your
@@ -50,11 +41,29 @@
   recorded. Limits: 100 MB, 20,000 files and 500 ms per snapshot (over them, no snapshot and the
   decision stands); kept 7 days, 1 GB in all.
 - **`overreach undo`** lists this project's snapshots, shows one (`--show`) and puts it back,
-  refusing to overwrite files changed since unless `--force`. `--prune` drops expired ones.
-- `guard dry-run` counts what the safety net would have done: asks allowed instead, calls
-  snapshotted silently, force-pushes recorded.
+  refusing to overwrite files changed since unless `--force`. `--prune` drops expired ones. See
+  [docs/undo.md](docs/undo.md).
+- **The MCP proxy asks through elicitation.** When a call needs confirmation and the MCP client
+  can show a form, `overreach guard mcp` sends it the approval card and forwards the call only if
+  the person accepts; declining, dismissing, an error or no answer within 120 s refuses it. Works
+  on the 2025 revisions (`elicitation/create`) and on 2026-07-28 (`input_required`, with the
+  state sealed and bound to the exact call). The recording keeps the answer
+  (`meta.guard.asked`). Clients without elicitation keep `--on-confirm` (default `allow`).
+- **Approvals are bound to their call.** An answer from the terminal, a webhook or MCP elicitation
+  counts once, only for the exact call it was asked about, and only for 10 minutes. Replayed,
+  altered, forged and late answers are refused and recorded as such. The question and the answer
+  are recorded (`meta.guard.asked`), including through the sidecar. See
+  [Approvals](docs/guard.md#approvals).
 - **Your tools can preview themselves.** `wrapTools({ t: { execute, preview } })` in the SDK, or
   `preview` in the sidecar's `/v1/check`: the card shows what your tool says the call would do.
+- `overreach guard dry-run --json` includes the card for each call it would ask about or block.
+- `guard dry-run` counts what the safety net would have done: asks allowed instead, calls
+  snapshotted silently, force-pushes recorded.
+
+### Fixed
+
+- `overreach guard mcp` now stops, and stops the server it wraps, when its client disconnects. It
+  used to keep running until killed, and a killed proxy left the wrapped server running.
 
 ## 0.3.1
 

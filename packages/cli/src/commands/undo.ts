@@ -119,7 +119,14 @@ export function registerUndo(program: Command, ctx: Context): void {
         if (opts.show) {
           list("Would restore:", plan.restore);
           list(c.yellow("Changed since (left alone without --force):"), plan.conflicts);
-          if (plan.same.length > 0) io.stdout(c.dim(`${plan.same.length} already as they were.\n`));
+          if (plan.same.length > 0)
+            io.stdout(
+              c.dim(
+                plan.same.length === 1
+                  ? "1 file already as it was.\n"
+                  : `${plan.same.length} files already as they were.\n`,
+              ),
+            );
           for (const n of plan.notes) io.stdout(`${n}\n`);
           return;
         }

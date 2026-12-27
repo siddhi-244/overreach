@@ -490,7 +490,7 @@ describe("measured preview in the Claude Code hook", () => {
     expect(JSON.parse(hookOutput(out, false))).toEqual({
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
-        additionalContext: `Overreach saved a snapshot before this command (the working tree (2 uncommitted files)). If it was a mistake, \`overreach undo ${id}\` restores it.`,
+        additionalContext: `Overreach saved a snapshot before this command (the working tree (2 uncommitted files)). If it was a mistake, \`overreach undo ${id}\` (\`npx @overreach/cli undo ${id}\` if \`overreach\` isn't installed) restores it.`,
       },
     });
     expect(sh(dir, "git for-each-ref refs/overreach --format='%(refname)'").trim()).toBe(

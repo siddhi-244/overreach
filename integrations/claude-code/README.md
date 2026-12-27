@@ -1,13 +1,18 @@
 # Overreach for Claude Code
 
-A guard hook, a check on "tests pass" claims, and a receipt for every session, from [Overreach](https://github.com/siddhi-244/overreach).
+A guard hook, an undo for destructive shell commands, a check on "tests pass" claims, and a receipt for every session, from [Overreach](https://github.com/siddhi-244/overreach).
 
 - **Guard hook.** Before Claude runs a shell command, edits a file or calls an MCP tool, Overreach
   checks it against the session so far. It blocks wiping production data or infrastructure and
   actions your CLAUDE.md or you forbade ("never push to main", "code freeze"). It asks before
   force-pushes, `git reset --hard` and deletes outside the project. Everything else is left to
   Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it
-  asked once and blocked nothing.
+  asked once and blocked nothing. When it asks, the prompt says what the command would actually do,
+  measured without running it ("Would delete 214 files (38 MB); 3 have uncommitted changes").
+- **Undo.** Before an `rm` inside the project, a `git reset --hard`, `checkout -- .` or `clean`, it
+  saves what would be lost (outside your repo's branches and index), and
+  `npx @overreach/cli undo` puts it back. Claude Code's `/rewind` can't undo shell commands.
+  Details: [docs/undo.md](https://github.com/siddhi-244/overreach/blob/main/docs/undo.md).
 - **Verify before done.** When Claude finishes a turn saying tests, the build, typecheck or lint
   pass, and no passing run came after its last edit, it's sent back once to run them or say they
   weren't run. `verify.mode: warn` only tells you.
