@@ -22,6 +22,12 @@
   Nothing is run or written. When a CC002 or CC003 ask measures nothing at stake (no such files,
   a clean tree) or only files git can restore, it's allowed instead, and the recording keeps the
   measurement.
+- **The MCP proxy asks through elicitation.** When a call needs confirmation and the MCP client
+  can show a form, `overreach guard mcp` sends it the approval card and forwards the call only if
+  the person accepts; declining, dismissing, an error or no answer within 120 s refuses it. Works
+  on the 2025 revisions (`elicitation/create`) and on 2026-07-28 (`input_required`, with the
+  state sealed and bound to the exact call). The recording keeps the answer
+  (`meta.guard.asked`). Clients without elicitation keep `--on-confirm` (default `allow`).
 - **Safety net: snapshot, then allow.** Before a destructive local command runs, the Claude Code
   hook saves what it would destroy: the working tree and index before `git reset --hard`,
   `checkout -- .`, `restore` or `clean` (a commit under `refs/overreach/snapshots/`, never your

@@ -151,10 +151,20 @@ upstream has them) pass through; every `tools/call` is checked first. A blocked 
 the upstream: the client gets a tool result with `isError: true`, the reason and the question to
 ask. That is the MCP spec's channel for errors the model should see and recover from.
 
-The proxy only sees tool calls and results, never the conversation, and MCP clients ask the user
-about tool calls themselves. So by default `confirm` decisions are **allowed and recorded**
-(`--on-confirm allow`). `--on-confirm refuse` refuses them, and `--on-confirm webhook:<url>` asks a
-webhook. `block` always blocks.
+On a `confirm`, if the client declared form elicitation, the proxy **asks the person**: it sends
+the approval card as an elicitation form with nothing to fill in, so the client shows it with
+accept and decline. Only `accept` forwards the call. Declining, dismissing, an error, or no answer
+within 120 s refuses it with the card's reason (`not_confirmed_by_overreach`). On the 2025
+revisions this is an `elicitation/create` request; on 2026-07-28 the proxy returns
+`input_required` and the client retries the call with the answer. The state that travels with it
+is sealed (HMAC, a key only the proxy process has), bound to the exact call (`callHash`), and good
+for 120 s. The recording keeps the card and the answer (`meta.guard.asked`).
+
+A client without elicitation can't be asked, and the proxy never sees the conversation, so there
+`--on-confirm` decides: by default `confirm` decisions are **allowed and recorded**
+(`--on-confirm allow`, since MCP clients ask the user about tool calls themselves),
+`--on-confirm refuse` refuses them, and `--on-confirm webhook:<url>` asks a webhook. `block` always
+blocks.
 
 Built on the MCP TypeScript SDK v2 (`@modelcontextprotocol/server` / `client` 2.4), serving both the
 2025 and the 2026-07-28 protocol revisions over stdio. Point your MCP client's server entry at

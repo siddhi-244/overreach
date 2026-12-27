@@ -6,6 +6,8 @@ export {
   type GuardedOutcome,
   previewEffectOf,
   type OnConfirm,
+  type ConfirmAnswer,
+  type Confirmer,
   type Previewer,
   type PreviewResult,
   type WrappedTool,

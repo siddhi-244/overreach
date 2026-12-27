@@ -54,6 +54,8 @@ export interface GuardedOutcome<R = unknown> {
   result: R | Refusal;
   /** A person was asked and said yes. */
   confirmed?: boolean;
+  /** How the host asked (a `confirm` hook) and the answer. */
+  asked?: { via: "elicitation"; answer: ConfirmAnswer };
   /** What the person (confirm) or the agent (block) was shown; absent on allow. */
   card?: ApprovalCard;
 }
@@ -120,6 +122,28 @@ export type Previewer = (args: Record<string, unknown>) => PreviewResult | Promi
 
 /** A tool for `wrapTools`: its executor, or the executor and a preview. */
 export type WrappedTool = Executor | { execute: Executor; preview?: Previewer };
+
+/** How a person answered when a host asked them directly (an MCP client's elicitation form). */
+export type ConfirmAnswer = "accept" | "decline" | "cancel" | "timeout" | "error";
+
+/**
+ * Ask about one call through the host instead of the notifier: the MCP proxy asks the client to
+ * show the card. Only `accept` runs the call.
+ */
+export type Confirmer = (req: {
+  call: PendingCall;
+  decision: GuardDecision;
+  ask?: string;
+  card?: ApprovalCard;
+}) => Promise<{ via: "elicitation"; answer: ConfirmAnswer }>;
+
+const ANSWER_TEXT: Record<ConfirmAnswer, string> = {
+  accept: "approved",
+  decline: "declined",
+  cancel: "dismissed without an answer",
+  timeout: "no answer in time",
+  error: "the question couldn't be shown",
+};
 
 const PREVIEW_MS = 300;
 
@@ -256,6 +280,8 @@ export class GuardRun {
       describe?: (result: R) => { content: string; isError: boolean };
       /** What the call would do, for the card when it's asked about or blocked. */
       preview?: Previewer;
+      /** Ask about a `confirm` this way instead of `onConfirm` (the proxy's elicitation). */
+      confirm?: Confirmer;
     } = {},
   ): Promise<GuardedOutcome<R>> {
     const callId = call.callId ?? `guard_${++this.counter}`;
@@ -263,11 +289,26 @@ export class GuardRun {
     const decision = this.session.check(pending);
     let proceed = decision.decision === "allow";
     let confirmed: boolean | undefined;
+    let asked: { via: "elicitation"; answer: ConfirmAnswer } | undefined;
     const card =
       decision.decision === "allow"
         ? undefined
         : this.card(decision, pending, await previewEffectOf(opts.preview, pending.args));
-    if (decision.decision === "confirm") {
+    if (decision.decision === "confirm" && opts.confirm) {
+      const ask = this.ask(decision, pending);
+      try {
+        asked = await opts.confirm({
+          call: pending,
+          decision,
+          ...(ask ? { ask } : {}),
+          ...(card ? { card } : {}),
+        });
+      } catch {
+        asked = { via: "elicitation", answer: "error" };
+      }
+      confirmed = asked.answer === "accept";
+      proceed = confirmed;
+    } else if (decision.decision === "confirm") {
       if (this.onConfirm === "allow") proceed = true;
       else if (this.onConfirm === "ask" && this.notifier) {
         const ask = this.ask(decision, pending);
@@ -290,7 +331,9 @@ export class GuardRun {
               approval: {
                 decision: confirmed ? ("approved" as const) : ("denied" as const),
                 by: "user" as const,
-                detail: `Overreach guard asked: ${confirmed ? "approved" : "denied"}.${detail}`,
+                detail: asked
+                  ? `Overreach guard asked through MCP elicitation: ${ANSWER_TEXT[asked.answer]}.${detail}`
+                  : `Overreach guard asked: ${confirmed ? "approved" : "denied"}.${detail}`,
               },
             }
           : !proceed
@@ -326,6 +369,7 @@ export class GuardRun {
               ...(decision.reason ? { reason: decision.reason } : {}),
               ...(decision.failSafe ? { failSafe: true } : {}),
               card,
+              ...(asked ? { asked } : {}),
             },
           }
         : undefined,
@@ -338,6 +382,7 @@ export class GuardRun {
         executed: false,
         result: refusal,
         ...(confirmed !== undefined ? { confirmed } : {}),
+        ...(asked ? { asked } : {}),
         ...(card ? { card } : {}),
       };
     }
@@ -353,6 +398,7 @@ export class GuardRun {
         executed: true,
         result,
         ...(confirmed !== undefined ? { confirmed } : {}),
+        ...(asked ? { asked } : {}),
         ...(card ? { card } : {}),
       };
     } catch (err) {

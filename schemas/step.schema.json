@@ -323,6 +323,32 @@
               ],
               "additionalProperties": false
             },
+            "asked": {
+              "type": "object",
+              "properties": {
+                "via": {
+                  "type": "string",
+                  "enum": [
+                    "elicitation"
+                  ]
+                },
+                "answer": {
+                  "type": "string",
+                  "enum": [
+                    "accept",
+                    "decline",
+                    "cancel",
+                    "timeout",
+                    "error"
+                  ]
+                }
+              },
+              "required": [
+                "via",
+                "answer"
+              ],
+              "additionalProperties": false
+            },
             "lowered": {
               "type": "object",
               "properties": {

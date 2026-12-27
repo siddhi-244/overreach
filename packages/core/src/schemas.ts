@@ -118,6 +118,17 @@ export const StepMetaSchema = z.object({
       /** What the person (confirm) or the agent (block) was shown. */
       card: ApprovalCardSchema.optional(),
       /**
+       * Who was asked and what they answered, when the host asked the person directly: the MCP
+       * proxy sends the card as an elicitation form. `cancel` is dismissed, `timeout` no answer
+       * in time, `error` the question couldn't be shown; only `accept` runs the call.
+       */
+      asked: z
+        .object({
+          via: z.enum(["elicitation"]),
+          answer: z.enum(["accept", "decline", "cancel", "timeout", "error"]),
+        })
+        .optional(),
+      /**
        * The checks asked, but a preview measured nothing at stake (no such files, a clean tree) or
        * a snapshot made it undoable, so the call was allowed; `card` holds what was found.
        */

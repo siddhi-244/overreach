@@ -83,7 +83,7 @@ export function registerGuard(program: Command, ctx: Context): void {
     .option("--no-record", "don't record")
     .option(
       "--on-confirm <mode>",
-      "what confirm decisions do: allow (default; MCP clients ask the user themselves), refuse, or webhook:<url>",
+      "what confirm decisions do when the client can't show an elicitation form: allow (default; MCP clients ask the user themselves), refuse, or webhook:<url>",
       "allow",
     )
     .action(

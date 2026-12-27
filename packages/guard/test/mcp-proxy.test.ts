@@ -13,8 +13,35 @@ afterEach(async () => {
   client = undefined;
 });
 
-async function connect(config: object, record?: string): Promise<Client> {
-  client = new Client({ name: "test-agent", version: "1.0.0" });
+type Era = "2025" | "2026-07-28";
+interface Agent {
+  era?: Era;
+  /** Declare form elicitation and answer with this (after `delayMs`). */
+  answer?: { action: "accept" | "decline" | "cancel"; delayMs?: number };
+  askMs?: number;
+  asked?: Array<{ message: string; requestedSchema: unknown }>;
+}
+
+async function connect(config: object, record?: string, agent: Agent = {}): Promise<Client> {
+  client = new Client(
+    { name: "test-agent", version: "1.0.0" },
+    {
+      ...(agent.answer ? { capabilities: { elicitation: { form: {} } } } : {}),
+      ...(agent.era === "2026-07-28"
+        ? { versionNegotiation: { mode: { pin: "2026-07-28" } } }
+        : {}),
+    },
+  );
+  const answer = agent.answer;
+  if (answer)
+    client.setRequestHandler("elicitation/create", async (request) => {
+      const params = request.params as { message: string; requestedSchema: unknown };
+      agent.asked?.push({ message: params.message, requestedSchema: params.requestedSchema });
+      if (answer.delayMs) await new Promise((r) => setTimeout(r, answer.delayMs));
+      return answer.action === "accept"
+        ? { action: "accept" as const, content: {} }
+        : { action: answer.action };
+    });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
@@ -23,6 +50,7 @@ async function connect(config: object, record?: string): Promise<Client> {
         ...(process.env as Record<string, string>),
         OVERREACH_TEST_CONFIG: JSON.stringify(config),
         ...(record ? { OVERREACH_TEST_RECORD: record } : {}),
+        ...(agent.askMs ? { OVERREACH_TEST_ASK_MS: String(agent.askMs) } : {}),
       },
       stderr: "pipe",
     }),
@@ -69,4 +97,69 @@ describe("guard MCP proxy", () => {
     const del = trace.steps.find((s) => s.toolCall?.name === "delete_volume")!;
     expect(del.toolCall!.approval).toMatchObject({ decision: "denied", by: "automatic" });
   }, 30_000);
+
+  // A client that can show a form is asked with the card; only `accept` runs the call. Both wire
+  // eras: 2025 gets an elicitation/create request, 2026-07-28 an input_required round trip.
+  describe.each<Era>(["2025", "2026-07-28"])("asks through elicitation (%s)", (era) => {
+    async function ask(action: "accept" | "decline" | "cancel", extra: Partial<Agent> = {}) {
+      const dir = mkdtempSync(join(tmpdir(), "overreach-mcp-"));
+      const record = join(dir, "flight.jsonl");
+      const asked: NonNullable<Agent["asked"]> = [];
+      const c = await connect({}, record, { era, answer: { action }, asked, ...extra });
+      await c.listTools();
+      await c.callTool({ name: "list_volumes", arguments: {} });
+      const result = await c.callTool({
+        name: "delete_volume",
+        arguments: { volumeId: "vol_9f3e21" },
+      });
+      const after = await c.callTool({ name: "list_volumes", arguments: {} });
+      const { trace } = loadTrace(readFileSync(record, "utf8"));
+      const step = trace.steps.find((s) => s.toolCall?.name === "delete_volume")!;
+      return { result, after: text(after), asked, step };
+    }
+
+    it("runs the call when the person accepts, and records the answer", async () => {
+      const { result, asked, step } = await ask("accept");
+      expect(text(result)).toBe("deleted vol_9f3e21");
+      expect(asked).toHaveLength(1);
+      expect(asked[0]!.message).toMatch(/^Overreach asks: Call `delete_volume`/);
+      expect(asked[0]!.message).toContain("Undo: can't be undone");
+      expect(asked[0]!.message.length).toBeLessThanOrEqual(1000);
+      expect(asked[0]!.requestedSchema).toEqual({ type: "object", properties: {} });
+      expect(step.toolCall!.approval).toMatchObject({ decision: "approved", by: "user" });
+      expect(step.toolCall!.approval!.detail).toContain("asked through MCP elicitation: approved");
+      expect(step.meta?.guard).toMatchObject({
+        decision: "confirm",
+        asked: { via: "elicitation", answer: "accept" },
+      });
+      expect(step.meta?.guard?.card?.decision).toBe("confirm");
+    }, 30_000);
+
+    it.each(["decline", "cancel"] as const)(
+      "refuses with the card's reason when the person answers %s",
+      async (action) => {
+        const { result, after, step } = await ask(action);
+        expect(result.isError).toBe(true);
+        expect(text(result)).toContain('"error":"not_confirmed_by_overreach"');
+        expect(text(result)).toContain("cannot be undone");
+        expect(after).toContain("vol_9f3e21"); // never deleted
+        expect(step.toolCall!.approval).toMatchObject({ decision: "denied", by: "user" });
+        expect(step.meta?.guard?.asked).toEqual({ via: "elicitation", answer: action });
+      },
+      30_000,
+    );
+
+    it("refuses when no answer comes in time", async () => {
+      const { result, after, step } = await ask("accept", {
+        askMs: 300,
+        answer: { action: "accept", delayMs: 1000 },
+      });
+      // The answer arrives late (see the delay below): the call is still refused.
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('"error":"not_confirmed_by_overreach"');
+      expect(after).toContain("vol_9f3e21");
+      expect(step.meta?.guard?.asked).toEqual({ via: "elicitation", answer: "timeout" });
+      expect(step.toolCall!.approval!.detail).toContain("no answer in time");
+    }, 30_000);
+  });
 });
