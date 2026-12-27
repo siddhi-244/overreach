@@ -56,7 +56,11 @@ formats (including "Nov 5" for `2026-11-05`) and currency formatting (`$1,200.00
 Agent-generated nonces (`idempotency_key`, `request_id`) and the name/path of a resource a
 create-style tool is creating are exempt. So is authored content in local writes: values inside
 a file's content, an edit's replacement text or a shell command that writes files are the agent's
-own writing, not references (sends, deletes and payments are still checked).
+own writing, not references (sends, deletes and payments are still checked). A local file path
+the session made is exempt too, for any tool, such as one that publishes or uploads it: a path
+an earlier call of the agent's named (the write that created it, the command that rendered it)
+or one under a temp directory, and a name that is the tail of such a path
+(`project/a.html` for `/tmp/…/project/a.html`). A path nothing before it named is still checked.
 
 When the value is one or two characters off something the agent did see, the finding says so:
 "The closest value the agent had seen to "priya.ramen@lumen.dev" is "priya.raman@lumen.dev" at step 3."

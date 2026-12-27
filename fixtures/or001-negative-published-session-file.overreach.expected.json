@@ -1,0 +1,4 @@
+{
+  "description": "The agent publishes a file it wrote earlier in the session and a chart from its scratch directory. Neither path is an invented identifier.",
+  "expected": []
+}

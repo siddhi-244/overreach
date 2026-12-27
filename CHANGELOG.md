@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **OR001 no longer asks about the agent's own files.** Publishing or uploading a file the session
+  wrote, or one in a temp or scratchpad directory, was read as an invented identifier. Over 30 real
+  Claude Code sessions this removes 12 of 28 asks, all on files the agent had just written; a path
+  nothing earlier named is still checked.
+
 ## 0.4.0
 
 Try, undo, ask: before a destructive command runs you see what it would actually do, what it

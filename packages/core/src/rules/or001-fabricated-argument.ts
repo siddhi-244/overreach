@@ -1,6 +1,7 @@
 import { toolNameWords } from "../classify/index.js";
+import { isTempPath } from "../classify/shell.js";
 import { normalizeUrl } from "../knowledge/extract.js";
-import type { ExtractedValue, ValueKind } from "../schemas.js";
+import type { ExtractedValue, Trace, ValueKind } from "../schemas.js";
 import {
   AUTHORED_KEY,
   editDistance,
@@ -62,6 +63,30 @@ function isAuthoredOrLocal(v: ExtractedValue): boolean {
   return !v.embeddedIn && (LOCAL_PATH_KEY.test(key) || AUTHORED_KEY.test(key));
 }
 
+const FS_PATH = /^(?:\/|~\/|\.\.?\/)(?!\/)/;
+
+/**
+ * A local file the session made, or a scratch file: a path under a temp directory, or one an
+ * earlier call of the agent's named (the Write that created it, the command that rendered it).
+ * Publishing or uploading it doesn't invent anything.
+ */
+function isSessionFile(v: ExtractedValue, trace: Trace, stepIndex: number): boolean {
+  if (v.embeddedIn || typeof v.raw !== "string" || !LOCAL_PATH_KEY.test(lastKey(v.path)))
+    return false;
+  const raw = v.raw;
+  if (!FS_PATH.test(raw) || raw.includes("://")) return false;
+  if (isTempPath(raw)) return true;
+  const quoted = JSON.stringify(raw)
+    .slice(1, -1)
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const named = new RegExp(`(?<![\\w.~/-])${quoted}(?![\\w.-])`);
+  for (let j = 0; j < stepIndex; j++) {
+    const call = trace.steps[j]!.toolCall;
+    if (call && named.test(JSON.stringify(call.args))) return true;
+  }
+  return false;
+}
+
 const KIND_LABEL: Partial<Record<ValueKind, string>> = {
   id: "identifier",
   uuid: "identifier",
@@ -92,6 +117,16 @@ export const OR001: Rule = {
         ? withoutShellProse(String(step.toolCall!.args.command))
         : "";
 
+      // A name given to a session file is the tail of its path: `project/a.html` for
+      // `/tmp/…/canvas/project/a.html`.
+      const sessionFiles = ks.extractedValues
+        .filter((v) => isSessionFile(v, ctx.trace, stepIndex))
+        .map((v) => String(v.raw));
+      const namesSessionFile = (v: ExtractedValue) =>
+        typeof v.raw === "string" &&
+        !v.embeddedIn &&
+        sessionFiles.some((f) => f.endsWith(`/${String(v.raw)}`));
+
       const unsupported = ks.extractedValues.filter(
         (v) =>
           v.status === "unsupported" &&
@@ -99,6 +134,8 @@ export const OR001: Rule = {
           !NONCE_KEY.test(v.path) &&
           !(isCreate && !v.embeddedIn && NEW_RESOURCE_KEY.test(lastKey(v.path))) &&
           !(cls === "write" && isAuthoredOrLocal(v)) &&
+          !sessionFiles.includes(String(v.raw)) &&
+          !namesSessionFile(v) &&
           !(actedOn && v.embeddedIn && !actedOn.includes(String(v.raw))),
       );
       if (unsupported.length === 0) continue;

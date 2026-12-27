@@ -87,7 +87,7 @@ describe("analyze", () => {
     );
     expect(ReportSchema.safeParse(single).success).toBe(true);
     const many = JSON.parse((await cli(["analyze", "or00[12]-negative-*.jsonl", "--json"])).stdout);
-    expect(many).toHaveLength(2);
+    expect(many).toHaveLength(3);
   });
 
   it("--out writes the report file", async () => {
