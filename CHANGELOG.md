@@ -2,7 +2,19 @@
 
 ## Unreleased
 
+### Changed
+
+- **Webhook replies must echo the question's token.** The confirm webhook's body has a new
+  `approval: {id, token, callHash, expiresAt}`; answer `{"approved": true, "token": "<token>"}`.
+  A bare `{"approved": true}` is now refused. See [Webhook format](docs/guard.md#webhook-format).
+
 ### Added
+
+- **Approvals are bound to their call.** An answer from the terminal, a webhook or MCP elicitation
+  counts once, only for the exact call it was asked about, and only for 10 minutes. Replayed,
+  altered, forged and late answers are refused and recorded as such. The question and the answer
+  are recorded (`meta.guard.asked`), including through the sidecar. See
+  [Approvals](docs/guard.md#approvals).
 
 - **Approval card.** Everywhere Overreach asks a person about a call or blocks one, it shows the
   same card: the action in words ("Force-push `main` to origin"), why, what it would do, how bad

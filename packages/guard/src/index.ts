@@ -12,13 +12,27 @@ export {
   type PreviewResult,
   type WrappedTool,
   type Refusal,
+  askedApproval,
+  guardMeta,
 } from "./guard.js";
+export {
+  ApprovalLedger,
+  APPROVAL_TTL_MS,
+  sameSecret,
+  type ApprovalTicket,
+  type Asked,
+  type AskAnswer,
+  type AskVia,
+  type Redeemed,
+} from "./approvals.js";
 export { createFlightRecorder, type FlightRecorder } from "./recorder.js";
 export {
   askNotifier,
+  confirmWith,
   fixedNotifier,
   terminalNotifier,
   webhookNotifier,
+  type ApprovalReply,
   type ConfirmRequest,
   type Notifier,
 } from "./notifier.js";

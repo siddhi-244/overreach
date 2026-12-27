@@ -42,3 +42,6 @@ serveStdio(() => {
   });
   return server;
 });
+
+// Like most stdio servers: exit when the client hangs up.
+process.stdin.once("end", () => process.exit(0));

@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import {
+  callHash,
   OVERREACH_VERSION,
   StepKindSchema,
   type ApprovalCard,
@@ -7,8 +8,16 @@ import {
   type PendingCall,
   type ResolvedConfig,
 } from "@overreach/core";
-import { createGuard, previewEffectOf, type GuardRun, type PreviewResult } from "./guard.js";
-import { askNotifier, type Notifier } from "./notifier.js";
+import type { Asked } from "./approvals.js";
+import {
+  askedApproval,
+  createGuard,
+  guardMeta,
+  previewEffectOf,
+  type GuardRun,
+  type PreviewResult,
+} from "./guard.js";
+import { confirmWith, type Notifier } from "./notifier.js";
 
 export interface SidecarOptions {
   config: ResolvedConfig;
@@ -18,6 +27,8 @@ export interface SidecarOptions {
   record?: string;
   /** Resolve `confirm` here (a webhook); otherwise `confirm` is returned to the caller to handle. */
   notifier?: Notifier;
+  /** How long an approval stays good once asked for. Default 10 minutes. */
+  approvalTtlMs?: number;
   /** Sessions idle this long are dropped. Default 1 hour. */
   sessionTtlMs?: number;
   onError?: (err: Error) => void;
@@ -92,6 +103,7 @@ function decisionBody(
   ask: string | undefined,
   confirmed?: boolean,
   card?: ApprovalCard,
+  asked?: Asked,
 ) {
   return {
     decision: d.decision,
@@ -99,6 +111,7 @@ function decisionBody(
     ...(ask ? { ask } : {}),
     ...(card ? { card } : {}),
     ...(confirmed !== undefined ? { confirmed } : {}),
+    ...(asked ? { asked } : {}),
     actionClass: d.actionClass,
     ...(d.reversibility ? { reversibility: d.reversibility } : {}),
     ...(d.blastRadius
@@ -130,9 +143,20 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
     config: opts.config,
     ...(opts.record ? { record: opts.record } : {}),
     ...(opts.onError ? { onError: opts.onError } : {}),
+    ...(opts.approvalTtlMs !== undefined ? { approvalTtlMs: opts.approvalTtlMs } : {}),
   });
   const ttl = opts.sessionTtlMs ?? 3_600_000;
-  const sessions = new Map<string, { run: GuardRun; seen: number }>();
+  /**
+   * Questions asked about calls the client hasn't recorded yet, by call id (or call hash): the
+   * client records the call afterwards with `/v1/record`, and the answer goes with it.
+   */
+  type AskedCall = { decision: GuardDecision; card?: ApprovalCard; asked: Asked };
+  const sessions = new Map<
+    string,
+    { run: GuardRun; seen: number; asked: Map<string, AskedCall> }
+  >();
+  const askedFor = (id: unknown) =>
+    sessions.get(typeof id === "string" && id ? id : "default")!.asked;
   const sessionFor = (id: unknown): GuardRun => {
     const key = typeof id === "string" && id ? id : "default";
     let s = sessions.get(key);
@@ -140,6 +164,7 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
       s = {
         run: guard.session({ id: key, metadata: { taskLabel: `guard session ${key}` } }),
         seen: 0,
+        asked: new Map(),
       };
       sessions.set(key, s);
     }
@@ -195,12 +220,19 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
             ? undefined
             : run.card(decision, call, await previewEffectOf(previewOf(body.preview), call.args));
         if (decision.decision === "confirm" && opts.notifier) {
-          const confirmed = await askNotifier(opts.notifier, {
-            call,
+          const asked = await confirmWith(
+            opts.notifier,
+            { call, decision, ...(ask ? { ask } : {}), ...(card ? { card } : {}) },
+            run.approvals,
+          );
+          const pending = askedFor(body.session);
+          if (pending.size >= 1000) pending.delete(pending.keys().next().value!);
+          pending.set(call.callId ?? callHash(call.name, call.args), {
             decision,
-            ...(ask ? { ask } : {}),
             ...(card ? { card } : {}),
+            asked,
           });
+          const confirmed = asked.answer === "accept";
           return send(
             200,
             decisionBody(
@@ -208,6 +240,7 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
               ask,
               confirmed,
               card,
+              asked,
             ),
           );
         }
@@ -219,7 +252,15 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
         if (body.call !== undefined) {
           const call = pendingCall(body.call);
           const callId = call.callId ?? `call_${run.session.steps.length}`;
-          run.session.toolCall({ ...call, callId });
+          // The question asked about this call at /v1/check, and its answer.
+          const pending = askedFor(body.session);
+          const key = call.callId ?? callHash(call.name, call.args);
+          const q = pending.get(key);
+          pending.delete(key);
+          run.session.toolCall(
+            { ...call, callId, ...(q ? { approval: askedApproval(q.asked, q.decision) } : {}) },
+            q?.card ? guardMeta(q.decision, q.card, q.asked) : undefined,
+          );
           if ("result" in body)
             run.session.toolResult(callId, body.result ?? "", { isError: body.isError === true });
         }

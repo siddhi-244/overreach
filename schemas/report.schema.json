@@ -1480,7 +1480,10 @@
                       "via": {
                         "type": "string",
                         "enum": [
-                          "elicitation"
+                          "elicitation",
+                          "webhook",
+                          "terminal",
+                          "notifier"
                         ]
                       },
                       "answer": {
@@ -1490,8 +1493,21 @@
                           "decline",
                           "cancel",
                           "timeout",
-                          "error"
+                          "error",
+                          "forged",
+                          "changed",
+                          "expired",
+                          "reused"
                         ]
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "askedAt": {
+                        "type": "string"
+                      },
+                      "answeredAt": {
+                        "type": "string"
                       }
                     },
                     "required": [

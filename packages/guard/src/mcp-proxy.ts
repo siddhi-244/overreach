@@ -22,13 +22,8 @@ import {
   type ApprovalCard,
   type ResolvedConfig,
 } from "@overreach/core";
-import {
-  createGuard,
-  type ConfirmAnswer,
-  type Confirmer,
-  type OnConfirm,
-  type Refusal,
-} from "./guard.js";
+import type { AskAnswer, Asked } from "./approvals.js";
+import { createGuard, type Confirmer, type OnConfirm, type Refusal } from "./guard.js";
 import type { Notifier } from "./notifier.js";
 
 export interface McpProxyOptions {
@@ -46,6 +41,8 @@ export interface McpProxyOptions {
   onConfirm?: OnConfirm;
   /** How long to wait for the person's answer to an elicitation. Default: 120 s. */
   askTimeoutMs?: number;
+  /** How long an approval stays good once asked for (webhook answers). Default: 10 minutes. */
+  approvalTtlMs?: number;
   notifier?: Notifier;
   /** Diagnostics (stdout belongs to the protocol). Default: stderr. */
   log?: (message: string) => void;
@@ -68,10 +65,14 @@ function refusalResult(refusal: Refusal): CallToolResult {
 const ASK_KEY = "overreach-confirm";
 const ASK_MAX_CHARS = 1000;
 
-/** What the proxy carries through the client between asking and the answer (2026-07-28). */
+/**
+ * What the proxy carries through the client between asking and the answer (2026-07-28), sealed:
+ * the approval's id and token. The ledger holds the call it's for, its expiry, and whether it's
+ * been spent.
+ */
 interface AskState {
-  /** callHash of the call asked about: the answer only counts for that exact call. */
-  h: string;
+  id: string;
+  k: string;
   /** When it was asked (ms). */
   t: number;
 }
@@ -96,7 +97,7 @@ function envelopeCaps(ctx: ServerContext): ClientCapabilities | undefined {
   return envelope?.[CLIENT_CAPABILITIES_META_KEY] as ClientCapabilities | undefined;
 }
 
-function answerOf(action: unknown): ConfirmAnswer {
+function answerOf(action: unknown): AskAnswer {
   return action === "accept" || action === "decline" || action === "cancel" ? action : "error";
 }
 
@@ -123,6 +124,7 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<{ close(): P
   const guard = createGuard({
     config: opts.config,
     onConfirm: opts.onConfirm ?? "allow",
+    ...(opts.approvalTtlMs !== undefined ? { approvalTtlMs: opts.approvalTtlMs } : {}),
     ...(opts.notifier ? { notifier: opts.notifier } : {}),
     ...(opts.record ? { record: opts.record } : {}),
     onError: (err) => log(`recording failed: ${err.message}`),
@@ -137,7 +139,9 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<{ close(): P
   // is sealed with a key only this process has, so the client can't forge or alter it.
   const codec = createRequestStateCodec<AskState>({
     key: randomBytes(32),
-    ttlSeconds: Math.ceil(askMs / 1000) + 60,
+    // Longer than any answer can count, so a late retry reaches the handler and is recorded as
+    // refused rather than failing in the SDK.
+    ttlSeconds: Math.ceil(Math.max(askMs, run.approvals.ttlMs) / 1000) + 60,
   });
   const outputSchemas = new Map<string, Record<string, unknown> | undefined>();
 
@@ -157,17 +161,29 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<{ close(): P
      */
     function confirmerFor(ctx: ServerContext): Confirmer | undefined {
       if (envelopeCaps(ctx) || !canFormElicit(server.getClientCapabilities())) return undefined;
-      return async ({ card }) => {
-        if (!card) return { via: "elicitation", answer: "error" };
+      return async ({ call, card }) => {
+        const hash = callHash(call.name, call.args);
+        const ticket = run.approvals.issue(hash);
+        const done = (answer: AskAnswer): Asked => ({
+          via: "elicitation",
+          answer,
+          id: ticket.id,
+          askedAt: new Date(ticket.issuedAt).toISOString(),
+          answeredAt: new Date().toISOString(),
+        });
+        if (!card) return done("error");
         try {
           const r = await ctx.mcpReq.send(
             { method: "elicitation/create", params: askParams(card) },
             { timeout: askMs },
           );
-          return { via: "elicitation", answer: answerOf(r.action) };
+          const answer = answerOf(r.action);
+          if (answer !== "accept") return done(answer);
+          const spent = run.approvals.redeem(ticket.id, { token: ticket.token, callHash: hash });
+          return done(spent === "ok" ? "accept" : spent);
         } catch (err) {
           const timedOut = err instanceof SdkError && err.code === SdkErrorCode.RequestTimeout;
-          return { via: "elicitation", answer: timedOut ? "timeout" : "error" };
+          return done(timedOut ? "timeout" : "error");
         }
       };
     }
@@ -194,25 +210,43 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<{ close(): P
         // call with the answer and the sealed state.
         const state = ctx.mcpReq.requestState<AskState>();
         if (state) {
-          const answer: ConfirmAnswer =
-            state.h !== callHash(call.name, call.args)
-              ? "error" // the retried call isn't the one that was asked about
+          // Spent here, whatever the answer: a replayed retry is `reused`, a retry with other
+          // arguments `changed`.
+          const spent = run.approvals.redeem(state.id, {
+            token: state.k,
+            callHash: callHash(call.name, call.args),
+          });
+          const view = inputResponse(ctx.mcpReq.inputResponses, ASK_KEY);
+          const answer: AskAnswer =
+            spent !== "ok"
+              ? spent
               : Date.now() - state.t > askMs
                 ? "timeout"
-                : (() => {
-                    const view = inputResponse(ctx.mcpReq.inputResponses, ASK_KEY);
-                    return view.kind === "elicit" ? view.action : "error";
-                  })();
-          confirm = () => Promise.resolve({ via: "elicitation", answer });
+                : view.kind === "elicit"
+                  ? view.action
+                  : "error";
+          const asked: Asked = {
+            via: "elicitation",
+            answer,
+            id: state.id,
+            askedAt: new Date(state.t).toISOString(),
+            answeredAt: new Date().toISOString(),
+          };
+          confirm = () => Promise.resolve(asked);
         } else {
           const decision = run.check(call);
           if (decision.decision === "confirm") {
             log(`asking about ${name}: ${decision.reason?.slice(0, 160) ?? "confirm"}`);
+            const ticket = run.approvals.issue(callHash(call.name, call.args));
             return inputRequired({
               inputRequests: {
                 [ASK_KEY]: inputRequired.elicit(askParams(run.card(decision, call))),
               },
-              requestState: await codec.mint({ h: callHash(call.name, call.args), t: Date.now() }),
+              requestState: await codec.mint({
+                id: ticket.id,
+                k: ticket.token,
+                t: ticket.issuedAt,
+              }),
             });
           }
         }
@@ -249,10 +283,16 @@ export async function startMcpProxy(opts: McpProxyOptions): Promise<{ close(): P
   log(
     `guarding ${opts.upstream.command}${run.recorder ? `; recording to ${run.recorder.path}` : ""}`,
   );
-  return {
-    async close() {
+  let closing: Promise<void> | undefined;
+  const close = () =>
+    (closing ??= (async () => {
       await handle.close();
       await client.close();
-    },
-  };
+    })());
+  // The client hung up (stdin ended): stop the upstream too, so nothing outlives the session.
+  process.stdin.once("end", () => {
+    log("client disconnected; stopping");
+    void close();
+  });
+  return { close };
 }

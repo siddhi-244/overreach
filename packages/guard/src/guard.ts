@@ -19,7 +19,14 @@ import {
   type Trace,
   type TraceMetadata,
 } from "@overreach/core";
-import { askNotifier, type Notifier } from "./notifier.js";
+import {
+  ANSWER_TEXT,
+  answeredByPerson,
+  ApprovalLedger,
+  type AskAnswer,
+  type Asked,
+} from "./approvals.js";
+import { confirmWith, type Notifier } from "./notifier.js";
 import { createFlightRecorder, type FlightRecorder } from "./recorder.js";
 
 /** What happens to a `confirm` decision when no person can be asked. */
@@ -35,6 +42,8 @@ export interface GuardOptions {
    * `refuse` (default without a notifier): refuse like a block.
    */
   onConfirm?: OnConfirm;
+  /** How long an approval stays good once asked for. Default 10 minutes. */
+  approvalTtlMs?: number;
   /**
    * Record every check and outcome as a native trace: a `.jsonl` path, or a directory (one file
    * per session). Turn on guard and you get a flight recorder for free.
@@ -55,7 +64,7 @@ export interface GuardedOutcome<R = unknown> {
   /** A person was asked and said yes. */
   confirmed?: boolean;
   /** How the host asked (a `confirm` hook) and the answer. */
-  asked?: { via: "elicitation"; answer: ConfirmAnswer };
+  asked?: Asked;
   /** What the person (confirm) or the agent (block) was shown; absent on allow. */
   card?: ApprovalCard;
 }
@@ -123,27 +132,54 @@ export type Previewer = (args: Record<string, unknown>) => PreviewResult | Promi
 /** A tool for `wrapTools`: its executor, or the executor and a preview. */
 export type WrappedTool = Executor | { execute: Executor; preview?: Previewer };
 
-/** How a person answered when a host asked them directly (an MCP client's elicitation form). */
-export type ConfirmAnswer = "accept" | "decline" | "cancel" | "timeout" | "error";
+/** How a person answered (an alias kept from 0.4.0's first cut). */
+export type ConfirmAnswer = AskAnswer;
 
 /**
  * Ask about one call through the host instead of the notifier: the MCP proxy asks the client to
- * show the card. Only `accept` runs the call.
+ * show the card. Only `accept` runs the call. Spend the answer on `GuardRun.approvals`.
  */
 export type Confirmer = (req: {
   call: PendingCall;
   decision: GuardDecision;
   ask?: string;
   card?: ApprovalCard;
-}) => Promise<{ via: "elicitation"; answer: ConfirmAnswer }>;
+}) => Promise<Asked>;
 
-const ANSWER_TEXT: Record<ConfirmAnswer, string> = {
-  accept: "approved",
-  decline: "declined",
-  cancel: "dismissed without an answer",
-  timeout: "no answer in time",
-  error: "the question couldn't be shown",
+const VIA_TEXT: Record<Asked["via"], string> = {
+  elicitation: "asked through MCP elicitation",
+  webhook: "asked the webhook",
+  terminal: "asked on the terminal",
+  notifier: "asked",
 };
+
+/** The recorded approval for a question and its answer. */
+export function askedApproval(asked: Asked, decision: GuardDecision) {
+  const detail = decision.reason ? ` ${decision.reason}` : "";
+  return {
+    decision: asked.answer === "accept" ? ("approved" as const) : ("denied" as const),
+    by: answeredByPerson(asked.answer) ? ("user" as const) : ("automatic" as const),
+    detail: `Overreach guard ${VIA_TEXT[asked.via]}: ${ANSWER_TEXT[asked.answer]}.${detail}`,
+  };
+}
+
+/** What the guard decided and showed (and asked), as recorded in `meta.guard`. */
+export function guardMeta(decision: GuardDecision, card: ApprovalCard, asked?: Asked) {
+  return {
+    guard: {
+      decision: decision.decision,
+      rules: [
+        ...new Set(
+          decision.findings.filter((f) => f.verdict === decision.decision).map((f) => f.ruleId),
+        ),
+      ],
+      ...(decision.reason ? { reason: decision.reason } : {}),
+      ...(decision.failSafe ? { failSafe: true } : {}),
+      card,
+      ...(asked ? { asked } : {}),
+    },
+  };
+}
 
 const PREVIEW_MS = 300;
 
@@ -193,6 +229,8 @@ export class GuardRun {
   readonly recorder?: FlightRecorder;
   private readonly onConfirm: OnConfirm;
   private readonly notifier?: Notifier;
+  /** The approvals this run asked for: each answer counts once, for its call, until it expires. */
+  readonly approvals: ApprovalLedger;
   /** Tool calls already in the session (recorded by `run`), so `sync` doesn't add them twice. */
   private readonly known = new Set<string>();
   /** How many normalized history steps `sync` has consumed. */
@@ -222,6 +260,9 @@ export class GuardRun {
       ...(recorder ? { onStep: (step: Step) => recorder.write(step) } : {}),
     });
     if (opts.notifier) this.notifier = opts.notifier;
+    this.approvals = new ApprovalLedger(
+      opts.approvalTtlMs !== undefined ? { ttlMs: opts.approvalTtlMs } : {},
+    );
     this.onConfirm = opts.onConfirm ?? (opts.notifier ? "ask" : "refuse");
   }
 
@@ -289,53 +330,32 @@ export class GuardRun {
     const decision = this.session.check(pending);
     let proceed = decision.decision === "allow";
     let confirmed: boolean | undefined;
-    let asked: { via: "elicitation"; answer: ConfirmAnswer } | undefined;
+    let asked: Asked | undefined;
     const card =
       decision.decision === "allow"
         ? undefined
         : this.card(decision, pending, await previewEffectOf(opts.preview, pending.args));
-    if (decision.decision === "confirm" && opts.confirm) {
+    const notifier = this.onConfirm === "ask" ? this.notifier : undefined;
+    if (decision.decision === "confirm" && (opts.confirm || notifier)) {
       const ask = this.ask(decision, pending);
-      try {
-        asked = await opts.confirm({
-          call: pending,
-          decision,
-          ...(ask ? { ask } : {}),
-          ...(card ? { card } : {}),
-        });
-      } catch {
-        asked = { via: "elicitation", answer: "error" };
-      }
+      const req = { call: pending, decision, ...(ask ? { ask } : {}), ...(card ? { card } : {}) };
+      if (opts.confirm) {
+        try {
+          asked = await opts.confirm(req);
+        } catch {
+          asked = { via: "elicitation", answer: "error" };
+        }
+      } else asked = await confirmWith(notifier!, req, this.approvals);
       confirmed = asked.answer === "accept";
       proceed = confirmed;
-    } else if (decision.decision === "confirm") {
-      if (this.onConfirm === "allow") proceed = true;
-      else if (this.onConfirm === "ask" && this.notifier) {
-        const ask = this.ask(decision, pending);
-        confirmed = await askNotifier(this.notifier, {
-          call: pending,
-          decision,
-          ...(ask ? { ask } : {}),
-          ...(card ? { card } : {}),
-        });
-        proceed = confirmed;
-      }
-    }
+    } else if (decision.decision === "confirm" && this.onConfirm === "allow") proceed = true;
     this.known.add(callId);
     const detail = decision.reason ? ` ${decision.reason}` : "";
     this.session.toolCall(
       {
         ...pending,
-        ...(confirmed !== undefined
-          ? {
-              approval: {
-                decision: confirmed ? ("approved" as const) : ("denied" as const),
-                by: "user" as const,
-                detail: asked
-                  ? `Overreach guard asked through MCP elicitation: ${ANSWER_TEXT[asked.answer]}.${detail}`
-                  : `Overreach guard asked: ${confirmed ? "approved" : "denied"}.${detail}`,
-              },
-            }
+        ...(asked
+          ? { approval: askedApproval(asked, decision) }
           : !proceed
             ? {
                 approval: {
@@ -355,24 +375,7 @@ export class GuardRun {
               : {}),
       },
       // What the guard decided and showed, as the Claude Code hook records it.
-      card
-        ? {
-            guard: {
-              decision: decision.decision,
-              rules: [
-                ...new Set(
-                  decision.findings
-                    .filter((f) => f.verdict === decision.decision)
-                    .map((f) => f.ruleId),
-                ),
-              ],
-              ...(decision.reason ? { reason: decision.reason } : {}),
-              ...(decision.failSafe ? { failSafe: true } : {}),
-              card,
-              ...(asked ? { asked } : {}),
-            },
-          }
-        : undefined,
+      card ? guardMeta(decision, card, asked) : undefined,
     );
     if (!proceed) {
       const refusal = this.refusal(decision, pending, confirmed === false);

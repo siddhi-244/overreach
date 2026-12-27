@@ -188,8 +188,32 @@ rather than a new verdict, so sidecar and webhook clients see nothing new. See
 ## Webhook format
 
 `POST <url>` with `{"type": "overreach.confirm", call, reason, ask, actionClass, blastRadius,
-findings, card}`; answer `{"approved": true}` to allow. Anything else, an error or a timeout (60 s)
-is a no.
+findings, card, approval}`; answer `{"approved": true, "token": "<approval.token>"}` to allow.
+Anything else, an error or a timeout (60 s) is a no.
+
+`approval` is `{id, token, callHash, expiresAt}`. The token is 128 random bits, new for every
+question, and the reply must echo it (compared in constant time). A reply without it is refused as
+`forged`, even with `"approved": true`. A reply may also carry `callHash`; if it does, it must be
+the call's.
+
+## Approvals
+
+Wherever Overreach itself collects the answer (the terminal, a webhook, MCP elicitation), the answer
+is bound to the call it was asked about:
+
+- **Only this call.** An approval is for one `callHash` (the tool and its exact arguments). An
+  answer for other arguments is refused as `changed`.
+- **Once.** An approval is spent when it's answered, whatever the answer. Sent again, it's refused
+  as `reused`.
+- **For 10 minutes.** A yes that arrives later is refused as `expired`, even from the terminal
+  (`approvalTtlMs` to change it). MCP elicitation also refuses after 120 s with no answer
+  (`timeout`).
+- **Recorded.** The question and the answer go into the recording as `meta.guard.asked`
+  (`via`, `answer`, `id`, `askedAt`, `answeredAt`), next to the card that was shown. The sidecar
+  returns it as `asked` and records it when the client records the call.
+
+Approvals live in memory: a guard that restarts has forgotten them, so their answers are refused.
+Claude Code's own permission prompt is answered by Claude Code, so none of this applies there.
 
 ## Approval card
 

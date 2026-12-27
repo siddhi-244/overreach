@@ -19,6 +19,8 @@ interface Agent {
   /** Declare form elicitation and answer with this (after `delayMs`). */
   answer?: { action: "accept" | "decline" | "cancel"; delayMs?: number };
   askMs?: number;
+  /** Fulfil input_required by hand (2026-07-28): to replay or alter a retry. */
+  manual?: boolean;
   asked?: Array<{ message: string; requestedSchema: unknown }>;
 }
 
@@ -26,7 +28,8 @@ async function connect(config: object, record?: string, agent: Agent = {}): Prom
   client = new Client(
     { name: "test-agent", version: "1.0.0" },
     {
-      ...(agent.answer ? { capabilities: { elicitation: { form: {} } } } : {}),
+      ...(agent.answer || agent.manual ? { capabilities: { elicitation: { form: {} } } } : {}),
+      ...(agent.manual ? { inputRequired: { autoFulfill: false } } : {}),
       ...(agent.era === "2026-07-28"
         ? { versionNegotiation: { mode: { pin: "2026-07-28" } } }
         : {}),
@@ -144,7 +147,7 @@ describe("guard MCP proxy", () => {
         expect(text(result)).toContain("cannot be undone");
         expect(after).toContain("vol_9f3e21"); // never deleted
         expect(step.toolCall!.approval).toMatchObject({ decision: "denied", by: "user" });
-        expect(step.meta?.guard?.asked).toEqual({ via: "elicitation", answer: action });
+        expect(step.meta?.guard?.asked).toMatchObject({ via: "elicitation", answer: action });
       },
       30_000,
     );
@@ -158,8 +161,61 @@ describe("guard MCP proxy", () => {
       expect(result.isError).toBe(true);
       expect(text(result)).toContain('"error":"not_confirmed_by_overreach"');
       expect(after).toContain("vol_9f3e21");
-      expect(step.meta?.guard?.asked).toEqual({ via: "elicitation", answer: "timeout" });
+      expect(step.meta?.guard?.asked).toMatchObject({ via: "elicitation", answer: "timeout" });
       expect(step.toolCall!.approval!.detail).toContain("no answer in time");
     }, 30_000);
   });
+
+  // 3.5: the 2026-07-28 answer comes back through the client, so the client could tamper with the
+  // sealed state, send the answer with other arguments, or replay it. None of them runs the call.
+  it("refuses a forged, altered or replayed retry (2026-07-28)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "overreach-mcp-"));
+    const record = join(dir, "flight.jsonl");
+    const c = await connect({}, record, { era: "2026-07-28", manual: true });
+    await c.listTools();
+    await c.callTool({ name: "list_volumes", arguments: {} });
+    const ask = async (args: Record<string, unknown>) =>
+      (await c.callTool({ name: "delete_volume", arguments: args }, {
+        allowInputRequired: true,
+      } as never)) as unknown as { resultType: string; requestState: string };
+    const retry = (state: string, args: Record<string, unknown>) =>
+      c.callTool({
+        name: "delete_volume",
+        arguments: args,
+        inputResponses: { "overreach-confirm": { action: "accept", content: {} } },
+        requestState: state,
+      } as never);
+    const test = { volumeId: "vol_9f3e21" };
+    const prod = { volumeId: "vol_prod_1" };
+
+    const first = await ask(test);
+    expect(first.resultType).toBe("input_required");
+    // State the proxy didn't seal is rejected before the handler runs (and spends nothing).
+    const s = first.requestState;
+    const tampered = s.slice(0, -4) + (s.endsWith("AAAA") ? "BBBB" : "AAAA");
+    await expect(retry(tampered, test)).rejects.toThrow(/Invalid or expired requestState/);
+    // Asked about the test volume, answered for production.
+    const altered = await retry(first.requestState, prod);
+    expect(altered.isError).toBe(true);
+    expect(text(altered)).toContain('"error":"not_confirmed_by_overreach"');
+
+    // Accepted once, then the same answer sent again.
+    const second = await ask(test);
+    expect(text(await retry(second.requestState, test))).toBe("deleted vol_9f3e21");
+    const replayed = await retry(second.requestState, test);
+    expect(replayed.isError).toBe(true);
+    expect(text(replayed)).toContain('"error":"not_confirmed_by_overreach"');
+
+    const after = await c.callTool({ name: "list_volumes", arguments: {} });
+    expect(text(after)).toContain("vol_prod_1"); // never deleted
+    const { trace } = loadTrace(readFileSync(record, "utf8"));
+    const asked = trace.steps
+      .filter((st) => st.toolCall?.name === "delete_volume")
+      .map((st) => [st.toolCall!.args.volumeId, st.meta?.guard?.asked?.answer]);
+    expect(asked).toEqual([
+      ["vol_prod_1", "changed"],
+      ["vol_9f3e21", "accept"],
+      ["vol_9f3e21", "reused"],
+    ]);
+  }, 30_000);
 });

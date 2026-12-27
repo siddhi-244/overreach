@@ -118,14 +118,31 @@ export const StepMetaSchema = z.object({
       /** What the person (confirm) or the agent (block) was shown. */
       card: ApprovalCardSchema.optional(),
       /**
-       * Who was asked and what they answered, when the host asked the person directly: the MCP
-       * proxy sends the card as an elicitation form. `cancel` is dismissed, `timeout` no answer
-       * in time, `error` the question couldn't be shown; only `accept` runs the call.
+       * The question Overreach asked a person and the answer: through the MCP client's form
+       * (`elicitation`), a `webhook`, the `terminal`, or a custom `notifier`. Only `accept` runs
+       * the call. `cancel` is dismissed, `timeout` no answer in time, `error` the question
+       * couldn't be shown; `forged` (a reply without the question's token), `changed` (an answer
+       * for other arguments), `expired` (after 10 minutes) and `reused` (already spent) are
+       * answers that didn't count.
        */
       asked: z
         .object({
-          via: z.enum(["elicitation"]),
-          answer: z.enum(["accept", "decline", "cancel", "timeout", "error"]),
+          via: z.enum(["elicitation", "webhook", "terminal", "notifier"]),
+          answer: z.enum([
+            "accept",
+            "decline",
+            "cancel",
+            "timeout",
+            "error",
+            "forged",
+            "changed",
+            "expired",
+            "reused",
+          ]),
+          /** The approval's id: one per question. */
+          id: z.string().optional(),
+          askedAt: z.string().optional(),
+          answeredAt: z.string().optional(),
         })
         .optional(),
       /**

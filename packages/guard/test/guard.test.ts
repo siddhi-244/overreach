@@ -101,12 +101,13 @@ describe("createGuard: SDK", () => {
     await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     try {
-      expect(await webhookNotifier(url).confirm(asked[0]!)).toBe(false);
+      expect(await webhookNotifier(url).confirm(asked[0]!)).toEqual({ approved: false });
     } finally {
       server.close();
     }
     expect(body).toMatchObject({ type: "overreach.confirm", reason: asked[0]!.decision.reason });
     expect(body.card).toEqual(card);
+    expect(body.approval).toEqual(asked[0]!.approval);
     expect(renderCardText(body.card as typeof card)).toBe(renderCardText(card));
   });
 
