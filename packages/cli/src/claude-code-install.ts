@@ -8,7 +8,7 @@ import { CliError } from "./io.js";
  * it. A regular expression, per the hooks docs (it contains characters other than letters and `|`).
  */
 export const HOOK_MATCHER =
-  "^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Monitor|mcp__.*)$";
+  "^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Monitor|Read|Glob|Grep|NotebookRead|mcp__.*)$";
 
 export interface HookCommand {
   command: string;

@@ -27,6 +27,7 @@ import {
   type Asked,
 } from "./approvals.js";
 import { confirmWith, type Notifier } from "./notifier.js";
+import { policyWarning, readPolicyFiles, withPolicies } from "./policy-files.js";
 import { createFlightRecorder, type FlightRecorder } from "./recorder.js";
 
 /** What happens to a `confirm` decision when no person can be asked. */
@@ -53,6 +54,12 @@ export interface GuardOptions {
   metadata?: TraceMetadata;
   /** Called when recording fails (recording never throws into the agent). */
   onError?: (err: Error) => void;
+  /**
+   * Enforce `OVERREACH.md`: `<projectDir>/OVERREACH.md` and `~/.overreach/OVERREACH.md`
+   * (`$OVERREACH_HOME`). Lines that aren't understood aren't enforced; they reach `onError` as
+   * one warning.
+   */
+  policy?: { projectDir?: string; env?: Record<string, string | undefined> };
 }
 
 export interface GuardedOutcome<R = unknown> {
@@ -96,8 +103,21 @@ export interface Guard {
   session(opts?: { id?: string; metadata?: TraceMetadata; tools?: ToolDefinition[] }): GuardRun;
 }
 
-export function createGuard(opts: GuardOptions = {}): Guard {
-  const config = isResolved(opts.config) ? opts.config : resolveConfig(opts.config ?? {});
+export function createGuard(options: GuardOptions = {}): Guard {
+  let opts = options;
+  let config = isResolved(opts.config) ? opts.config : resolveConfig(opts.config ?? {});
+  if (opts.policy) {
+    const files = readPolicyFiles({
+      ...(opts.policy.projectDir ? { projectDir: opts.policy.projectDir } : {}),
+      ...(opts.policy.env ? { env: opts.policy.env } : {}),
+    });
+    config = withPolicies(config, files);
+    const warning = policyWarning(files);
+    if (warning) opts.onError?.(new Error(warning));
+    // Relative paths in policy lines are relative to the project.
+    if (opts.policy.projectDir)
+      opts = { ...opts, metadata: { cwd: opts.policy.projectDir, ...opts.metadata } };
+  }
   return {
     config,
     check(trace, call) {

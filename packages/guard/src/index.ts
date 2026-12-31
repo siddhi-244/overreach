@@ -38,3 +38,11 @@ export {
 } from "./notifier.js";
 export { startSidecar, type Sidecar, type SidecarOptions } from "./sidecar.js";
 export { startMcpProxy, type McpProxyOptions } from "./mcp-proxy.js";
+export {
+  policyWarning,
+  readPolicyFiles,
+  userPolicyPath,
+  withPolicies,
+  type PolicyFile,
+  type PolicyFiles,
+} from "./policy-files.js";

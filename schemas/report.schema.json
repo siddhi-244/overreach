@@ -791,6 +791,179 @@
               "irreversible"
             ]
           }
+        },
+        "policies": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "user"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "text": {
+                "type": "string"
+              },
+              "effect": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "ask"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "command",
+                  "path",
+                  "tool",
+                  "environment",
+                  "freeze"
+                ]
+              },
+              "match": {
+                "type": "object",
+                "properties": {
+                  "commands": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "actions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "any_change",
+                        "deploy",
+                        "publish",
+                        "push",
+                        "force_push",
+                        "merge",
+                        "commit",
+                        "migrate",
+                        "delete",
+                        "drop",
+                        "send",
+                        "pay",
+                        "install"
+                      ]
+                    }
+                  },
+                  "paths": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "ops": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "write",
+                        "delete"
+                      ]
+                    }
+                  },
+                  "tools": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "objects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "count": {
+                    "type": "object",
+                    "properties": {
+                      "min": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "noun": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "min",
+                      "noun"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "amount": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "number"
+                      },
+                      "inclusive": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "value",
+                      "inclusive"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "scope": {
+                "type": "object",
+                "properties": {
+                  "env": {
+                    "type": "string",
+                    "enum": [
+                      "prod",
+                      "staging",
+                      "dev"
+                    ]
+                  },
+                  "branches": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "until": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source",
+              "file",
+              "line",
+              "text",
+              "effect",
+              "kind",
+              "match"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -804,7 +977,8 @@
         "receipts",
         "environments",
         "credentials",
-        "reversibility"
+        "reversibility",
+        "policies"
       ],
       "additionalProperties": false
     },

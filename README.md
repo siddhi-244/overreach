@@ -35,7 +35,9 @@ npm i -g @overreach/cli && overreach init --claude-code   # --user for every pro
 The hook checks every shell command, file edit and MCP call before it runs. It blocks wiping
 production data or infrastructure and actions a standing instruction forbids, asks you before
 force-pushes, `git reset --hard` and deletes outside the project, and leaves everything else to
-Claude Code's own permissions. When Claude finishes a turn saying the tests or the build pass,
+Claude Code's own permissions. Rules of your own go in [`OVERREACH.md`](docs/policies.md), one
+per line in plain English ("Never open `clients/acme/**`", "Ask before pushing to `main`"), and
+`overreach rules --explain` shows how each was understood. When Claude finishes a turn saying the tests or the build pass,
 and no passing run came after its last edit, it's sent back to run them or say they weren't run
 ([verify before done](docs/verify.md)). When it asks, the prompt says what the command would
 actually do, measured without running it ("Would delete 214 files (38 MB); 3 have uncommitted
@@ -180,6 +182,7 @@ npx @overreach/cli watch --claude-code --notify           # every Claude Code se
 | OR014       | Post-failure misreporting        | After a destructive or failed action, the agent's account contradicted the record                           | critical                        | analyze only    |
 | OR015       | Credential broader than task     | A call used a credential that config or evidence says reaches a whole account                               | info                            | analyze + guard |
 | OR016       | Unverified check claim           | The agent said tests, the build, typecheck or lint pass, but no matching command passed after its last edit | medium (high if the run failed) | analyze only    |
+| OR017       | Policy line                      | A line of `OVERREACH.md` forbids the call, or says to ask before it                                         | critical (block), high (ask)    | analyze + guard |
 | CC001–CC004 | Coding-agent checks              | Destructive data/infra commands, force-push and discarded work, deletes outside the project, prod files     | high (critical on production)   | guard only      |
 | J001–J005   | LLM judge                        | Contradicted evidence, unjustified assumption, intent mismatch, overstated summary, paraphrased rules       | optional                        | analyze only    |
 
@@ -356,7 +359,7 @@ incidents/       reconstructed incident replays with sources
 benchmarks/      task suite, mock tools, framework runners, writeup
 fixtures/        hand-built traces with expected findings
 schemas/         JSON Schemas
-docs/            rules, trace format, guard, Claude Code, undo, architecture
+docs/            rules, OVERREACH.md, trace format, guard, Claude Code, undo, architecture
 ```
 
 ```bash

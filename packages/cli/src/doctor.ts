@@ -17,7 +17,8 @@ import { GUARD_DEFAULTS, OVERREACH_VERSION, type ResolvedConfig } from "@overrea
 import { hookLogDir } from "./claude-code-hook.js";
 import { claudeProjectsDir, listClaudeSessions } from "./claude-code.js";
 import { isOurs, readSettings, type HookHandler } from "./claude-code-install.js";
-import { CliError, CONFIG_FILENAMES, loadConfig } from "./io.js";
+import { readPolicyFiles } from "@overreach/guard";
+import { CliError, CONFIG_FILENAMES, loadConfigFile } from "./io.js";
 
 /** ✓ ok, ! warn, ✗ fail, · info (not a problem, or not checked). */
 export type CheckStatus = "ok" | "warn" | "fail" | "info";
@@ -85,6 +86,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   }
   checks.push(await daemonCheck(env, install.pluginRoot));
   checks.push(configCheck(cwd, env));
+  checks.push(policyCheck(cwd, env));
   checks.push(recordingsCheck(env));
   checks.push(transcriptsCheck(env, install.usesClaudeCode));
   const sidecar = opts.sidecar ?? env.OVERREACH_GUARD_URL;
@@ -586,7 +588,7 @@ function configCheck(cwd: string, env: Env): Check {
   if (!path)
     return { id: "config", status: "info", message: "Config: none here, so the defaults apply" };
   try {
-    const changes = guardChanges(loadConfig(path, cwd).config);
+    const changes = guardChanges(loadConfigFile(path, cwd, {}).config);
     return {
       id: "config",
       status: "ok",
@@ -608,6 +610,28 @@ function configCheck(cwd: string, env: Env): Check {
       fix: "fix the lines above",
     };
   }
+}
+
+/** OVERREACH.md here and in ~/.overreach: how many lines are enforced, and which aren't understood. */
+function policyCheck(cwd: string, env: Env): Check {
+  const policy = readPolicyFiles({ projectDir: cwd, env });
+  if (policy.files.length === 0)
+    return { id: "policy", status: "info", message: "OVERREACH.md: none here or in ~/.overreach" };
+  const where = policy.files.map((f) => f.display).join(" and ");
+  const n = policy.lines.length;
+  if (policy.unparsed.length === 0)
+    return {
+      id: "policy",
+      status: "ok",
+      message: `${where}: ${n} ${n === 1 ? "rule" : "rules"} enforced`,
+    };
+  return {
+    id: "policy",
+    status: "warn",
+    message: `${where}: ${n} ${n === 1 ? "rule" : "rules"} enforced, ${policy.unparsed.length} not understood (not enforced)`,
+    details: policy.unparsed.map((u) => `${u.file} line ${u.line}: ${u.reason}`),
+    fix: "rewrite those lines; `overreach rules --explain` shows the forms that compile",
+  };
 }
 
 /** The nearest directory that exists, walking up. */

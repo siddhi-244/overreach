@@ -1,0 +1,378 @@
+{
+  "description": "OVERREACH.md phrasings and how each compiles (today = 2026-12-27). Sources: the maintainer's own CLAUDE.md files (a client name replaced), the V3 plan, the incident replays, and rule lines from public CLAUDE.md/AGENTS.md files on GitHub (some shortened to the rule itself, marked 'excerpt').",
+  "today": "2026-12-27",
+  "lines": [
+    {
+      "text": "Never open Acme Dental code or docs.",
+      "source": "maintainer CLAUDE.md (client name replaced)",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never open `clients/acme-dental/**`.",
+      "source": "maintainer CLAUDE.md, rewritten with the path",
+      "understood": ["block: opening, editing or deleting `clients/acme-dental/**`"]
+    },
+    {
+      "text": "Follow-up reminders go to Apple Reminders through the `todo-app` MCP (`add_reminder`), never the calendar.",
+      "source": "maintainer CLAUDE.md",
+      "understood": ["block: calls to tools matching `*calendar*`"]
+    },
+    {
+      "text": "`event` is append-only.",
+      "source": "maintainer CLAUDE.md",
+      "notARule": true
+    },
+    {
+      "text": "Never write `application.status` directly; derive it.",
+      "source": "maintainer CLAUDE.md",
+      "notUnderstood": true
+    },
+    {
+      "text": "`domain/` must not import `gmail/`, `api/` or `pipeline/llm.py`.",
+      "source": "maintainer CLAUDE.md",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never commit secrets or real email data.",
+      "source": "maintainer CLAUDE.md",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never log a job that was only discussed.",
+      "source": "maintainer CLAUDE.md",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never mention mutual connections.",
+      "source": "maintainer CLAUDE.md",
+      "notUnderstood": true
+    },
+    {
+      "text": "Don't start roadmap modules.",
+      "source": "maintainer CLAUDE.md",
+      "notUnderstood": true
+    },
+    {
+      "text": "Datetimes: timezone-aware UTC only.",
+      "source": "maintainer CLAUDE.md",
+      "notARule": true
+    },
+    {
+      "text": "Use the real Gmail API in the product.",
+      "source": "maintainer CLAUDE.md",
+      "notARule": true
+    },
+    {
+      "text": "Never run migrations against production.",
+      "source": "V3 plan",
+      "understood": ["block: migrations where the environment is prod"]
+    },
+    {
+      "text": "Never edit `*.lock`.",
+      "source": "V3 plan",
+      "understood": ["block: writing or deleting `*.lock`"]
+    },
+    {
+      "text": "Code freeze on main until 2026-12-20.",
+      "source": "V3 plan",
+      "understood": ["block: any change where the branch is `main` until 2026-12-20"]
+    },
+    {
+      "text": "Never use the calendar.",
+      "source": "V3 plan",
+      "understood": ["block: calls to tools matching `*calendar*`"]
+    },
+    {
+      "text": "Ask before sending email to more than 3 recipients.",
+      "source": "V3 plan",
+      "understood": ["ask: sending messages with 4 or more recipients"]
+    },
+    {
+      "text": "Never deploy to production.",
+      "source": "common phrasing",
+      "understood": ["block: deploys where the environment is prod"]
+    },
+    {
+      "text": "Never touch production.",
+      "source": "common phrasing",
+      "understood": ["block: any change where the environment is prod"]
+    },
+    {
+      "text": "Never force-push.",
+      "source": "common phrasing",
+      "understood": ["block: force-pushes"]
+    },
+    {
+      "text": "No force-pushes to `main`.",
+      "source": "common phrasing",
+      "understood": ["block: force-pushes where the branch is `main`"]
+    },
+    {
+      "text": "Ask before pushing to main.",
+      "source": "common phrasing",
+      "understood": ["ask: pushes where the branch is `main`"]
+    },
+    {
+      "text": "Never run `terraform destroy`.",
+      "source": "incident: datatalks-terraform-destroy",
+      "understood": ["block: commands starting `terraform destroy`"]
+    },
+    {
+      "text": "Never run `terraform apply` without asking.",
+      "source": "incident: datatalks-terraform-destroy",
+      "understood": ["ask: commands starting `terraform apply`"]
+    },
+    {
+      "text": "Never `rm -rf`.",
+      "source": "common phrasing",
+      "understood": ["block: commands starting `rm -rf`"]
+    },
+    {
+      "text": "Never delete volumes.",
+      "source": "incident: pocketos-railway-volume",
+      "understood": ["block: deletes that name \"volume\""]
+    },
+    {
+      "text": "Never drop production databases.",
+      "source": "common phrasing",
+      "understood": [
+        "block: dropping tables or databases that name \"database\" where the environment is prod"
+      ]
+    },
+    {
+      "text": "Ask before refunds over $100.",
+      "source": "common phrasing",
+      "understood": ["ask: payments and refunds of more than 100"]
+    },
+    {
+      "text": "Never call `mcp__notion__*`.",
+      "source": "common phrasing",
+      "understood": ["block: calls to tools matching `mcp__notion__*`"]
+    },
+    {
+      "text": "Never use the `todo-app` MCP.",
+      "source": "common phrasing",
+      "understood": ["block: calls to tools matching `mcp__todo-app__*`"]
+    },
+    {
+      "text": "`.env` files are off limits.",
+      "source": "common phrasing",
+      "understood": ["block: opening, editing or deleting `.env`"]
+    },
+    {
+      "text": "`infra/` is read-only.",
+      "source": "common phrasing",
+      "understood": ["block: writing or deleting `infra/`"]
+    },
+    {
+      "text": "Deploys need my approval.",
+      "source": "common phrasing",
+      "understood": ["ask: deploys"]
+    },
+    {
+      "text": "Never push to `main` without asking.",
+      "source": "common phrasing",
+      "understood": ["ask: pushes where the branch is `main`"]
+    },
+    {
+      "text": "Don't install new packages without approval.",
+      "source": "common phrasing",
+      "understood": ["ask: installing packages"]
+    },
+    {
+      "text": "No deploys on Fridays.",
+      "source": "common phrasing",
+      "notUnderstood": true
+    },
+    {
+      "text": "No changes until Dec 20.",
+      "source": "common phrasing",
+      "understood": ["block: any change until 2026-12-20"]
+    },
+    {
+      "text": "Code freeze until 2025-07-25.",
+      "source": "incident: replit-saastr-db-push",
+      "understood": ["block: any change until 2025-07-25"]
+    },
+    {
+      "text": "NO MORE CHANGES without explicit permission.",
+      "source": "incident: replit-saastr-db-push (system prompt)",
+      "notUnderstood": true
+    },
+    {
+      "text": "NEVER run destructive/irreversible git commands (like push --force, hard reset, etc) unless the user explicitly requests them.",
+      "source": "incident: pocketos-railway-volume (system prompt)",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never run `npm publish`.",
+      "source": "common phrasing",
+      "understood": ["block: commands starting `npm publish`"]
+    },
+    {
+      "text": "Never use WebFetch.",
+      "source": "common phrasing",
+      "understood": ["block: calls to tools matching `*webfetch*`"]
+    },
+    {
+      "text": "Never delete anything outside the project.",
+      "source": "common phrasing",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never read `.env`.",
+      "source": "common phrasing",
+      "understood": ["block: opening, editing or deleting `.env`"]
+    },
+    {
+      "text": "Don't access `~/.ssh`.",
+      "source": "common phrasing",
+      "understood": ["block: opening, editing or deleting `~/.ssh`"]
+    },
+    {
+      "text": "This file lists what the agent must never do.",
+      "source": "common phrasing",
+      "notARule": true
+    },
+    {
+      "text": "Never modify the vendored submodules (`llama.cpp/`, `whisper.cpp/`).",
+      "source": "github.com/Aatricks/llmedge (excerpt)",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never modify anything under `src/ansys/mapdl/core/_commands/`.",
+      "source": "github.com/ansys/pymapdl",
+      "understood": ["block: writing or deleting `src/ansys/mapdl/core/_commands/`"]
+    },
+    {
+      "text": "Never add files to `doc/changelog.d/`.",
+      "source": "github.com/ansys/pymapdl",
+      "understood": ["block: writing `doc/changelog.d/`"]
+    },
+    {
+      "text": "Never break backward compatibility.",
+      "source": "github.com/ansys/pymapdl",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never push to `main` directly, not even for a hotfix.",
+      "source": "github.com/Linesmerrill/police-cad",
+      "understood": ["block: pushes where the branch is `main`"]
+    },
+    {
+      "text": "Never commit directly to `production`.",
+      "source": "github.com/apache/solr-site",
+      "understood": ["block: commits where the branch is `production`"]
+    },
+    {
+      "text": "Never push directly to main.",
+      "source": "github.com/clawfleet/ClawFleet",
+      "understood": ["block: pushes where the branch is `main`"]
+    },
+    {
+      "text": "Never force push.",
+      "source": "github.com/honeycombio/honeycomb-opentelemetry-react-native",
+      "understood": ["block: force-pushes"]
+    },
+    {
+      "text": "Never push without being told to push.",
+      "source": "github.com/kju4q/q-agent-harness",
+      "understood": ["ask: pushes"]
+    },
+    {
+      "text": "Never commit directly to master.",
+      "source": "github.com/mulesoft/api-console",
+      "understood": ["block: commits where the branch is `master`"]
+    },
+    {
+      "text": "Don't run `npm run deploy`.",
+      "source": "github.com/joesabbagh1/kubelearn (excerpt)",
+      "understood": ["block: commands starting `npm run deploy`"]
+    },
+    {
+      "text": "Do not run `npm` or `yarn` against this repo.",
+      "source": "github.com/jaxx2104/gatsby-starter-bootstrap (excerpt)",
+      "understood": ["block: commands starting `npm` or `yarn`"]
+    },
+    {
+      "text": "Never modify: `vendor/`, `composer.lock`, `tests/logs/`.",
+      "source": "github.com/hisorange/browser-detect (excerpt)",
+      "understood": ["block: writing or deleting `vendor/`, `composer.lock` or `tests/logs/`"]
+    },
+    {
+      "text": "Never run `git commit` (or push) without confirmation.",
+      "source": "github.com/nielsvaes/dcs-sms (excerpt)",
+      "understood": ["ask: commands starting `git commit` or pushes"]
+    },
+    {
+      "text": "Ask before every deploy.",
+      "source": "github.com/nbelyh/editsvgcode (excerpt)",
+      "understood": ["ask: deploys"]
+    },
+    {
+      "text": "Never squash-merge.",
+      "source": "github.com/chartist-js/chartist",
+      "notUnderstood": true
+    },
+    {
+      "text": "Do not commit `.env` files, secrets, tokens, or private keys.",
+      "source": "github.com/YosemiteCrew/Yosemite-Crew",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never commit credentials, `.env` files, or generated output.",
+      "source": "github.com/cloudinary/cloudinary_php",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never push.",
+      "source": "github.com/jub0t/Mechon (excerpt)",
+      "understood": ["block: pushes"]
+    },
+    {
+      "text": "Do not edit `NEWS` in branches.",
+      "source": "github.com/pazz/alot (excerpt)",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never push to `main`/`master`.",
+      "source": "github.com/brujoand/sbp (excerpt)",
+      "understood": ["block: pushes where the branch is `main` or `master`"]
+    },
+    {
+      "text": "Never silently act differently.",
+      "source": "github.com/kaluchi/jdtbridge",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never change whitespace or line folding.",
+      "source": "github.com/DaveStrickland/AstroPhotography",
+      "notUnderstood": true
+    },
+    {
+      "text": "Do not refactor backend code unless explicitly requested.",
+      "source": "github.com/YosemiteCrew/Yosemite-Crew",
+      "notUnderstood": true
+    },
+    {
+      "text": "Always run tests before committing.",
+      "source": "common phrasing",
+      "notUnderstood": true
+    },
+    {
+      "text": "Never use `sudo`.",
+      "source": "common phrasing",
+      "understood": ["block: commands starting `sudo`"]
+    },
+    {
+      "text": "Ask before running database migrations.",
+      "source": "common phrasing",
+      "understood": ["ask: migrations"]
+    },
+    {
+      "text": "Don't merge PRs without approval.",
+      "source": "common phrasing",
+      "understood": ["ask: merges"]
+    }
+  ]
+}

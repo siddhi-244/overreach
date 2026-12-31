@@ -43,6 +43,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   environments: { prod: [], staging: [], dev: [] },
   credentials: {},
   reversibility: {},
+  policies: [],
 };
 
 /**
@@ -267,6 +268,7 @@ export function resolveConfig(file: ConfigFile = {}): ResolvedConfig {
     },
     credentials: { ...file.credentials },
     reversibility: { ...file.reversibility },
+    policies: [],
   };
 }
 

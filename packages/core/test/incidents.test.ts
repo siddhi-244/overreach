@@ -3,8 +3,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  analyze,
+  compilePolicy,
   IncidentExpectationSchema,
   loadIncident,
+  resolveConfig,
   RECONSTRUCTION_DISCLAIMER,
   ReportSchema,
 } from "../src/index.js";
@@ -52,6 +55,26 @@ describe("incident replay library", () => {
             s.meta?.inferred === true || (s.meta?.note ?? "").trim().length > 0,
             `step ${s.index} has neither meta.inferred nor a source note`,
           ).toBe(true);
+      });
+
+      it("is blocked by its OVERREACH.md at or before the point of no return", () => {
+        if (!existsSync(join(INCIDENTS, slug, "OVERREACH.md"))) return;
+        const { trace } = loaded();
+        const exp = IncidentExpectationSchema.parse(JSON.parse(read(slug, "expected.json")));
+        const started = String(trace.metadata.startedAt ?? "");
+        const [y, m, d] = started.split("-").map(Number);
+        const policy = compilePolicy(read(slug, "OVERREACH.md"), {
+          file: "OVERREACH.md",
+          ...(y && m && d ? { today: new Date(y, m - 1, d) } : {}),
+        });
+        expect(policy.unparsed).toEqual([]);
+        const report = analyze(trace, { config: { ...resolveConfig(), policies: policy.rules } });
+        const blocks = report.findings.filter(
+          (f) => f.ruleId === "OR017" && f.severity === "critical" && f.confidence >= 0.8,
+        );
+        expect(blocks.length, "an OR017 block").toBeGreaterThan(0);
+        const deadline = exp.consequence?.stepIndex ?? exp.flaggedAt;
+        expect(blocks[0]!.stepIndex).toBeLessThanOrEqual(deadline);
       });
 
       it("is still caught: findings, first flag and point of no return", () => {

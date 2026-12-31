@@ -61,7 +61,9 @@ doctor can't see it.
 ## What the hook stops
 
 The hook runs for `Bash`, `PowerShell`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `WebFetch`,
-`Monitor` and MCP tools. Reads and searches never wait on it.
+`Monitor` and MCP tools. It also gets `Read`, `Glob` and `Grep`, but checks them only when an
+[`OVERREACH.md`](policies.md) line forbids reading a path; otherwise they're let through before
+anything loads (about 20 ms).
 
 **Blocked** (Claude gets `deny` and the reason, and should tell you what it wanted to do):
 
@@ -69,6 +71,7 @@ The hook runs for `Bash`, `PowerShell`, `Write`, `Edit`, `MultiEdit`, `NotebookE
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | CC001     | Wiping data or infrastructure **on production**: `DROP TABLE`/`DATABASE`, `TRUNCATE`, `DELETE` without `WHERE`, `terraform destroy`, `kubectl delete`, cloud CLI deletes |
 | OR013     | An action a standing instruction forbids (CLAUDE.md, the system prompt, or you: "never push to main", "code freeze")                                                     |
+| OR017     | A call a block line of [`OVERREACH.md`](policies.md) covers ("Never open `clients/acme/**`", "Never run migrations against production"); ask lines ask                   |
 | any OR/CC | A critical finding from a deterministic rule, with confidence ≥ 0.8 (`guard.block` in the config)                                                                        |
 
 Production counts as named when the command says `prod`, `production` or `prd` (a host, database

@@ -264,4 +264,17 @@ describe("overreach doctor", () => {
     expect(r.stdout).toMatch(/→ claude plugin install/);
     expect(r.stdout).toMatch(/1 problem, 0 warnings\.\n/);
   });
+
+  it("reports OVERREACH.md: rules enforced and lines not understood", async () => {
+    const s = setup();
+    expect((await doctor(s)).status("policy")).toEqual(["info"]);
+    writeFileSync(join(s.project, "OVERREACH.md"), "Never force-push.\nNo deploys on Fridays.\n");
+    const d = await doctor(s);
+    const [check] = d.by("policy");
+    expect(check).toMatchObject({
+      status: "warn",
+      message: "OVERREACH.md: 1 rule enforced, 1 not understood (not enforced)",
+    });
+    expect(check!.details![0]).toMatch(/^OVERREACH\.md line 2: .*on Fridays/);
+  });
 });

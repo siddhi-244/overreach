@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### New
+
+- **`OVERREACH.md`: rules in plain English, enforced.** One rule per line, in the project root or
+  `~/.overreach/`: "Never open `clients/acme/**`", "Never run migrations against production",
+  "Ask before pushing to `main`", "Code freeze until 2026-12-20". Lines can name paths, commands,
+  actions, tools, environments and freezes, narrowed by branch, count, amount or end date. A line
+  with any part Overreach doesn't understand isn't enforced and is reported, never guessed at.
+  Enforced by the Claude Code hook, `guard serve`, `guard mcp`, `analyze`, and the SDK with
+  `createGuard({ policy: { projectDir } })`. New rule OR017; see
+  [docs/policies.md](docs/policies.md).
+- **`overreach rules --explain`** shows how each line was understood or why it wasn't;
+  `--from-claude-md` lists the `CLAUDE.md` lines that would compile. `overreach doctor` reports
+  lines that aren't understood.
+- **The Claude Code hook now also gets `Read`, `Glob` and `Grep`**, to enforce path lines that
+  forbid reading. Without such a line, reads are let through before anything loads (about 20 ms).
+
 ### Fixed
 
 - **OR001 no longer asks about the agent's own files.** Publishing or uploading a file the session

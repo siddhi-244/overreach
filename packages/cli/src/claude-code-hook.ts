@@ -9,7 +9,7 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   buildCard,
   codingAgentSession,
@@ -40,7 +40,8 @@ import {
   type Step,
 } from "@overreach/core";
 import { HOOK_MATCHER } from "./claude-code-install.js";
-import { loadConfig } from "./io.js";
+import { policyWarning, readPolicyFiles, withPolicies } from "@overreach/guard";
+import { loadConfigFile } from "./io.js";
 import { runPreview } from "./preview.js";
 import { takeSnapshot } from "./snapshot.js";
 
@@ -83,14 +84,26 @@ export interface HookOutcome {
 
 /** Tools that only read or talk to the user: nothing for the guard to stop. */
 const PASSIVE_TOOLS =
-  /^(?:Read|Glob|Grep|LS|WebSearch|TodoWrite|TaskCreate|TaskGet|TaskList|TaskUpdate|TaskOutput|AskUserQuestion|ExitPlanMode|EnterPlanMode|ToolSearch|Skill|SendMessage|ListAgents)$/;
+  /^(?:Read|Glob|Grep|LS|NotebookRead|WebSearch|TodoWrite|TaskCreate|TaskGet|TaskList|TaskUpdate|TaskOutput|AskUserQuestion|ExitPlanMode|EnterPlanMode|ToolSearch|Skill|SendMessage|ListAgents)$/;
+/** File reads: checked only against OVERREACH.md lines that forbid reading a path. */
+const READ_TOOLS = /^(?:Read|Glob|Grep|LS|NotebookRead)$/;
+
+/** Policy lines that a file read can break ("Never open `clients/acme/**`"). */
+function readPolicies(config: ResolvedConfig): boolean {
+  return config.policies.some((p) => p.match.paths && (p.match.ops ?? ["read"]).includes("read"));
+}
 
 /** Tools Claude Code sends to the hook (the matcher in hooks.json and settings). */
 const HOOK_TOOLS = new RegExp(HOOK_MATCHER);
 
-/** Whether the hook checks a call to this tool: one its matcher sends, and not a passive one. */
-export function hookChecks(toolName: string): boolean {
-  return HOOK_TOOLS.test(toolName) && !PASSIVE_TOOLS.test(toolName);
+/**
+ * Whether the hook checks a call to this tool: one its matcher sends, and not a passive one. File
+ * reads are checked when OVERREACH.md forbids reading a path.
+ */
+export function hookChecks(toolName: string, config?: ResolvedConfig): boolean {
+  if (!HOOK_TOOLS.test(toolName)) return false;
+  if (READ_TOOLS.test(toolName)) return !!config && readPolicies(config);
+  return !PASSIVE_TOOLS.test(toolName);
 }
 
 /**
@@ -103,6 +116,8 @@ export function hookSession(opts: {
   projectDir?: string | undefined;
   home: string;
   sessionId?: string | undefined;
+  /** The checked-out branch, for policy lines scoped to one. */
+  gitBranch?: string | undefined;
 }): GuardSession {
   return codingAgentSession({
     config: opts.config,
@@ -112,6 +127,8 @@ export function hookSession(opts: {
     metadata: {
       framework: "claude-code",
       ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
+      ...(opts.projectDir ? { cwd: opts.projectDir } : {}),
+      ...(opts.gitBranch ? { gitBranch: opts.gitBranch } : {}),
     },
   });
 }
@@ -136,32 +153,62 @@ function projectDirOf(input: HookInput, env: Env): string | undefined {
  * Unknown keys and rule IDs are dropped with a warning and the rest still applies; any other
  * problem falls back to the defaults, with a warning.
  */
-export function hookConfig(projectDir: string | undefined): {
+export function hookConfig(
+  projectDir: string | undefined,
+  env: Env = process.env,
+): {
   config: ResolvedConfig;
-  /** Changes when the config file does, so cached sessions are rebuilt. */
+  /** Changes when the config file or a policy file does, so cached sessions are rebuilt. */
   key: string;
   /** The config file used, if any (absent: the defaults). */
   path?: string;
   warning?: string;
 } {
+  const policy = readPolicyFiles({ projectDir, env });
+  const policyNote = policyWarning(policy);
+  const join = (...w: Array<string | undefined>) => w.filter(Boolean).join(" ") || undefined;
   try {
-    const { config, path, warnings } = loadConfig(undefined, projectDir, { lenient: true });
+    const { config, path, warnings } = loadConfigFile(undefined, projectDir ?? process.cwd(), {
+      lenient: true,
+    });
+    const warning = join(
+      path && warnings.length > 0
+        ? `Overreach: ignoring unknown settings in ${basename(path)}: ${warnings.join(" ")} Run \`overreach doctor\` to check the config.`
+        : undefined,
+      policyNote,
+    );
     return {
-      config,
+      config: withPolicies(config, policy),
       ...(path ? { path } : {}),
-      key: path ? `${path}@${statSync(path).mtimeMs}` : "defaults",
-      ...(path && warnings.length > 0
-        ? {
-            warning: `Overreach: ignoring unknown settings in ${basename(path)}: ${warnings.join(" ")} Run \`overreach doctor\` to check the config.`,
-          }
-        : {}),
+      key: `${path ? `${path}@${statSync(path).mtimeMs}` : "defaults"}|${policy.key}`,
+      ...(warning ? { warning } : {}),
     };
   } catch (err) {
     return {
-      config: resolveConfig(),
-      key: "defaults",
-      warning: `Overreach: ignoring the project config (${(err as Error).message.split("\n")[0]}).`,
+      config: withPolicies(resolveConfig(), policy),
+      key: `defaults|${policy.key}`,
+      warning: join(
+        `Overreach: ignoring the project config (${(err as Error).message.split("\n")[0]}).`,
+        policyNote,
+      )!,
     };
+  }
+}
+
+/** The checked-out branch, from `.git/HEAD` (following a worktree's `.git` file), if any. */
+export function gitBranchOf(projectDir: string | undefined): string | undefined {
+  if (!projectDir) return undefined;
+  try {
+    let gitDir = join(projectDir, ".git");
+    if (statSync(gitDir).isFile()) {
+      const m = /^gitdir:\s*(.+)$/m.exec(readFileSync(gitDir, "utf8"));
+      if (!m) return undefined;
+      gitDir = resolve(projectDir, m[1]!.trim());
+    }
+    const head = readFileSync(join(gitDir, "HEAD"), "utf8");
+    return /^ref:\s*refs\/heads\/(.+)$/m.exec(head)?.[1]?.trim();
+  } catch {
+    return undefined;
   }
 }
 
@@ -267,7 +314,7 @@ export function failSafeOutcome(
   const lead = block ?? hits[0];
   const warning = `Overreach's guard failed (${error}); only its destructive-command checks are running.`;
   const coding: GuardVerdict = block ? "block" : lead ? "confirm" : "allow";
-  const configured = onFailureFor(input, projectDir);
+  const configured = onFailureFor(input, projectDir, env);
   const card = (decision: GuardVerdict, reason: string) =>
     buildCard(
       { decision, findings: [], reason, failSafe: true },
@@ -314,9 +361,13 @@ export function failSafeOutcome(
  * What an explicit `guard.onFailure` setting (not `auto`) says about the call, or undefined. The
  * `auto` default is the coding checks above, so it adds nothing here.
  */
-function onFailureFor(input: HookInput, projectDir: string | undefined): FailSafe | undefined {
+function onFailureFor(
+  input: HookInput,
+  projectDir: string | undefined,
+  env: Env,
+): FailSafe | undefined {
   try {
-    const { config } = hookConfig(projectDir);
+    const { config } = hookConfig(projectDir, env);
     const { actionClass } = createClassifier(
       config,
       [],
@@ -344,11 +395,21 @@ export function decideClaudeCodeCall(
 ): HookOutcome {
   const t0 = performance.now();
   const name = input.tool_name ?? "";
-  if (input.hook_event_name !== "PreToolUse" || !name || PASSIVE_TOOLS.test(name))
+  if (
+    input.hook_event_name !== "PreToolUse" ||
+    !name ||
+    (PASSIVE_TOOLS.test(name) && !READ_TOOLS.test(name))
+  )
     return { decision: "allow", rules: [], latencyMs: performance.now() - t0 };
   try {
     const projectDir = projectDirOf(input, env);
-    const { config, key, warning } = hookConfig(projectDir);
+    const { config, key, warning } = hookConfig(projectDir, env);
+    if (READ_TOOLS.test(name) && !readPolicies(config))
+      return { decision: "allow", rules: [], latencyMs: performance.now() - t0 };
+    // Only policy lines scoped to a branch need it; switching branches rebuilds the session.
+    const gitBranch = config.policies.some((p) => p.scope?.branches)
+      ? gitBranchOf(projectDir)
+      : undefined;
     const build = (steps: ReturnType<typeof normalizeClaudeCode>["trace"]["steps"]) =>
       hookSession({
         config,
@@ -356,8 +417,13 @@ export function decideClaudeCodeCall(
         projectDir,
         home: env.HOME ?? homedir(),
         sessionId: input.session_id,
+        gitBranch,
       });
-    const session = (cache ?? new SessionCache()).session(input, build, key);
+    const session = (cache ?? new SessionCache()).session(
+      input,
+      build,
+      `${key}|${gitBranch ?? ""}`,
+    );
     const d = session.check({
       name,
       args: input.tool_input ?? {},
@@ -673,7 +739,7 @@ export function decideClaudeCodeStop(
   let mode: VerifyMode = "block";
   try {
     const projectDir = projectDirOf(input, env);
-    const { config, key, warning } = hookConfig(projectDir);
+    const { config, key, warning } = hookConfig(projectDir, env);
     mode = config.verify.mode;
     if (mode === "off") return done({ decision: "allow", claims: [], mode });
     const build = (steps: ReturnType<typeof normalizeClaudeCode>["trace"]["steps"]) =>

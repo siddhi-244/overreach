@@ -109,6 +109,10 @@ A refusal looks like this, so the agent can recover instead of retrying blindly:
 
 (From the SDK tests' staging scenario with `OR011: block`; the reason is shortened here.)
 
+To enforce an [`OVERREACH.md`](policies.md), pass `policy: { projectDir: process.cwd() }`: the guard
+reads that folder's `OVERREACH.md` and your `~/.overreach/OVERREACH.md`. Without it, policy files
+are ignored.
+
 `guard.check(trace, call)` is the stateless form. With no notifier, `confirm` is refused by default
 (`onConfirm: "allow"` lets it through and records that it was allowed by policy).
 

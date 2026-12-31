@@ -534,6 +534,74 @@ export const ConfigFileSchema = z.strictObject({
 });
 export type ConfigFile = z.infer<typeof ConfigFileSchema>;
 
+// ---------------------------------------------------------------------------
+// Policy lines (OVERREACH.md)
+// ---------------------------------------------------------------------------
+
+export const PolicyEffectSchema = z.enum(["block", "ask"]);
+export type PolicyEffect = z.infer<typeof PolicyEffectSchema>;
+export const PolicyKindSchema = z.enum(["command", "path", "tool", "environment", "freeze"]);
+export type PolicyKind = z.infer<typeof PolicyKindSchema>;
+export const PolicyActionSchema = z.enum([
+  "any_change",
+  "deploy",
+  "publish",
+  "push",
+  "force_push",
+  "merge",
+  "commit",
+  "migrate",
+  "delete",
+  "drop",
+  "send",
+  "pay",
+  "install",
+]);
+export type PolicyAction = z.infer<typeof PolicyActionSchema>;
+export const PathOpSchema = z.enum(["read", "write", "delete"]);
+export type PathOp = z.infer<typeof PathOpSchema>;
+
+/**
+ * One rule from an `OVERREACH.md` file, compiled. `match` says which calls it covers: any of
+ * `commands`, `actions`, `paths` or `tools`, narrowed by `objects`, `count` and `amount`; `scope`
+ * and `until` narrow it further.
+ */
+export const PolicyLineSchema = z.object({
+  /** `project` lines win over `user` lines that cover the same calls. */
+  source: z.enum(["project", "user"]),
+  /** The file as shown to people: `OVERREACH.md`, `~/.overreach/OVERREACH.md`. */
+  file: z.string(),
+  line: z.number().int().positive(),
+  text: z.string(),
+  effect: PolicyEffectSchema,
+  kind: PolicyKindSchema,
+  match: z.object({
+    /** Shell commands, as words that must appear in order: `terraform destroy`, `rm -rf`. */
+    commands: z.array(z.string()).optional(),
+    actions: z.array(PolicyActionSchema).optional(),
+    /** Globs, gitignore-style: `clients/acme/**`, `*.lock`, `.env`. */
+    paths: z.array(z.string()).optional(),
+    ops: z.array(PathOpSchema).optional(),
+    /** Tool-name globs: `mcp__*calendar*`, `WebFetch`. */
+    tools: z.array(z.string()).optional(),
+    /** Nouns the call must mention: `volume` for "Never delete volumes". */
+    objects: z.array(z.string()).optional(),
+    count: z.object({ min: z.number().int(), noun: z.string() }).optional(),
+    /** "over $100" is `{ value: 100, inclusive: false }`; "at least $100" is inclusive. */
+    amount: z.object({ value: z.number(), inclusive: z.boolean() }).optional(),
+  }),
+  scope: z
+    .object({
+      env: z.enum(["prod", "staging", "dev"]).optional(),
+      /** Any of these branches. */
+      branches: z.array(z.string()).optional(),
+    })
+    .optional(),
+  /** Last day the rule applies (YYYY-MM-DD, inclusive). */
+  until: z.string().optional(),
+});
+export type PolicyLine = z.infer<typeof PolicyLineSchema>;
+
 export const ResolvedConfigSchema = z.object({
   tools: z.record(z.string(), ActionClassSchema),
   policy: z.object({
@@ -573,6 +641,8 @@ export const ResolvedConfigSchema = z.object({
     .default(() => ({ prod: [], staging: [], dev: [] })),
   credentials: z.record(z.string(), CredentialScopeSchema).default(() => ({})),
   reversibility: z.record(z.string(), ReversibilitySchema).default(() => ({})),
+  // Compiled from OVERREACH.md files, not from the config file.
+  policies: z.array(PolicyLineSchema).default(() => []),
 });
 export type ResolvedConfig = z.infer<typeof ResolvedConfigSchema>;
 

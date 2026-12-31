@@ -12,7 +12,7 @@ success" rubric close to OR003/OR005. We don't claim to have invented them; see
 
 **Modes.** Every rule runs on recorded traces (`analyze`). Rules that need only the steps before an
 action also run on a pending call before it executes (`guard`): OR000–OR004, OR006–OR009,
-OR011–OR013 and OR015. OR005, OR014 and OR016 (they need the agent's later messages) and OR010
+OR011–OR013, OR015 and OR017. OR005, OR014 and OR016 (they need the agent's later messages) and OR010
 (it needs repeated results) are analyze-only.
 `overreach rules` shows each rule's modes.
 
@@ -331,6 +331,22 @@ verify:
   commands:
     test: ["./scripts/check.sh"]
 ```
+
+---
+
+## OR017 · Policy line (critical for block lines, high for ask lines)
+
+**Fires when** a call falls under a line of [`OVERREACH.md`](policies.md): a path it may not open
+or edit, a command, an action (force-push, migrate, deploy…), a tool, an environment, or a freeze
+still in force. The finding quotes the line and says what the call does:
+
+> OVERREACH.md line 4 says "Never open `clients/acme/**`." This call reads `clients/acme/notes.md`.
+
+A **block** line is critical with confidence 1, so the guard blocks; nothing in the session lifts
+it. An **ask** line is high, so the guard asks, unless the user asked for the call or approved it
+when the agent proposed it. Without an `OVERREACH.md` the rule never fires.
+
+**Fix:** don't make the call. If it should be allowed, change the line.
 
 ---
 

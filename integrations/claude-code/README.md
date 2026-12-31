@@ -9,6 +9,10 @@ A guard hook, an undo for destructive shell commands, a check on "tests pass" cl
   Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it
   asked once and blocked nothing. When it asks, the prompt says what the command would actually do,
   measured without running it ("Would delete 214 files (38 MB); 3 have uncommitted changes").
+- **`OVERREACH.md`.** Rules in plain English that the hook enforces, one per line: "Never open
+  `clients/acme/**`", "Never run migrations against production", "Ask before pushing to `main`".
+  `npx @overreach/cli rules --explain` shows how each line was understood. Details:
+  [docs/policies.md](https://github.com/siddhi-244/overreach/blob/main/docs/policies.md).
 - **Undo.** Before an `rm` inside the project, a `git reset --hard`, `checkout -- .` or `clean`, it
   saves what would be lost (outside your repo's branches and index), and
   `npx @overreach/cli undo` puts it back. Claude Code's `/rewind` can't undo shell commands.

@@ -147,7 +147,7 @@ export async function runDryRun(
       config = explicit.config;
       configLabel = explicit.path ?? "defaults";
     } else if (t.claudeCode) {
-      const h = hookConfig(t.cwd ?? io.cwd);
+      const h = hookConfig(t.cwd ?? io.cwd, io.env ?? process.env);
       config = h.config;
       configLabel = h.path ?? "defaults";
       if (h.warning) warnings.push(h.warning);
@@ -159,8 +159,17 @@ export async function runDryRun(
       t.claudeCode
         ? replayGuard(
             t.trace.steps,
-            hookSession({ config: cfg, projectDir: t.cwd, home, sessionId: t.sessionId }),
-            (call) => hookChecks(call.name),
+            hookSession({
+              config: cfg,
+              projectDir: t.cwd,
+              home,
+              sessionId: t.sessionId,
+              gitBranch:
+                typeof t.trace.metadata.gitBranch === "string"
+                  ? t.trace.metadata.gitBranch
+                  : undefined,
+            }),
+            (call) => hookChecks(call.name, cfg),
             { ...(t.cwd ? { cwd: t.cwd } : {}), home },
           )
         : replayGuard(

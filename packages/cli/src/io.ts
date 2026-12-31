@@ -12,6 +12,7 @@ import {
   type LoadTraceResult,
   type ResolvedConfig,
 } from "@overreach/core";
+import { readPolicyFiles, withPolicies, type PolicyFiles } from "@overreach/guard";
 import { glob } from "tinyglobby";
 
 export const CONFIG_FILENAMES = [
@@ -58,13 +59,25 @@ export function readTrace(
 
 /**
  * Load config from --config, else overreach.config.{yaml,yml,json} in the working directory, else
- * defaults. Strict by default; `lenient` drops unknown keys and rule IDs and returns them as
- * warnings (for the Claude Code hook, which must not lose a whole config to one typo).
+ * defaults, with the policy lines of `OVERREACH.md` in the working directory and
+ * `~/.overreach/OVERREACH.md`. Strict by default; `lenient` drops unknown keys and rule IDs and
+ * returns them as warnings (for the Claude Code hook, which must not lose a whole config to one
+ * typo).
  */
 export function loadConfig(
   path?: string,
   cwd = process.cwd(),
-  opts: { lenient?: boolean } = {},
+  opts: { lenient?: boolean; env?: Record<string, string | undefined> } = {},
+): { config: ResolvedConfig; path?: string; warnings: string[]; policy: PolicyFiles } {
+  const policy = readPolicyFiles({ projectDir: cwd, ...(opts.env ? { env: opts.env } : {}) });
+  const loaded = loadConfigFile(path, cwd, opts);
+  return { ...loaded, config: withPolicies(loaded.config, policy), policy };
+}
+
+export function loadConfigFile(
+  path: string | undefined,
+  cwd: string,
+  opts: { lenient?: boolean },
 ): { config: ResolvedConfig; path?: string; warnings: string[] } {
   const candidate = path
     ? resolve(cwd, path)

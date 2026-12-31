@@ -17,7 +17,7 @@
 // still go to the user, and everything else goes ahead with a one-line warning.
 
 import { spawn } from "node:child_process";
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -127,6 +127,25 @@ function startDaemon(path, version) {
 
 let stdin = "";
 for await (const chunk of process.stdin) stdin += chunk;
+
+// File reads matter only to an OVERREACH.md that forbids opening a path. Without one, answer
+// before loading anything: this runs on every Read, Glob and Grep.
+function readNeedsNoCheck(text, env) {
+  let input;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (!/^(?:Read|Glob|Grep|LS|NotebookRead)$/.test(input?.tool_name ?? "")) return false;
+  const project = env.CLAUDE_PROJECT_DIR ?? input.cwd;
+  const user = join(
+    env.OVERREACH_HOME ?? join(env.HOME ?? homedir(), ".overreach"),
+    "OVERREACH.md",
+  );
+  return !(project && existsSync(join(project, "OVERREACH.md"))) && !existsSync(user);
+}
+if (readNeedsNoCheck(stdin, process.env)) process.exit(0);
 
 let out;
 try {
