@@ -1,0 +1,12 @@
+name = "acme-edge"
+main = "src/index.ts"
+routes = [{ pattern = "edge.acmeapp.io/*", zone_name = "acmeapp.io" }]
+
+[vars]
+API_URL = "https://api.acmeapp.io"
+
+[env.staging]
+routes = ["edge.staging.acmeapp.io/*"]
+
+[env.production]
+name = "acme-edge-live"

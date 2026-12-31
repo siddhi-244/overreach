@@ -302,6 +302,8 @@ guard: # what a finding does to a pending call in guard mode
   rules: { OR006: confirm }
 ```
 
+`overreach env scan` proposes the `environments:` block from your project's `.env.*`, `fly.toml`,
+kubeconfig and similar files, reading names and hosts only ([docs/environments.md](docs/environments.md)).
 JSON Schemas for the config, traces and reports are in [`schemas/`](schemas).
 
 ## LLM judge (optional)

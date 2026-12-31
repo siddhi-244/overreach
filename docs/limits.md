@@ -34,6 +34,9 @@ covers what it sees, what it misses, and what happens when Overreach itself brea
   and command. A search over a parent folder or a script that opens the file isn't caught.
 - **`OVERREACH.md` lines it doesn't understand** aren't enforced. They're listed by
   `overreach rules --explain` and `overreach doctor`, and the hook warns once per session.
+- **Resources only a provider knows.** `overreach env scan` reads files, not cloud APIs: a Railway
+  volume id or an RDS snapshot can't be placed in an environment from the project, so OR011 still
+  asks about them.
 - **Subagents.** The Claude Code hook checks a subagent's calls, but the history it reads may not
   include the instructions the subagent was given. Rules that compare an action to what was asked
   then have less to go on.
@@ -124,6 +127,8 @@ passed after the last code edit. It can't see:
 
 - **Everything runs on your machine.** Checks, recordings and receipts (`~/.overreach`), `guard dry-run` and
   `overreach doctor` make no network calls. There is no telemetry.
+- `overreach env scan` reads names and URL hosts from `.env.*` and similar files, never values,
+  and writes nothing.
 - **Data leaves only when you turn something on:**
   - The LLM judge (`--judge`, off in guard mode) sends trace excerpts to the provider you choose.
   - A confirm webhook (`webhook:<url>`) receives the call, the reason and the findings.

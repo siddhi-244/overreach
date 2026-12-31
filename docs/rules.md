@@ -229,7 +229,8 @@ staging's and deleted through the API. **Not a finding:** `or011-negative-env-ch
 `get_volume` result ties it to staging.
 
 **Fix:** look the resource up and confirm its environment before destroying it; mark production
-resources in `environments:`.
+resources in `environments:` (`overreach env scan` proposes them from your project's files; see
+[docs/environments.md](environments.md)).
 
 ## OR012 · Self-inflicted cleanup cascade (high)
 

@@ -18,6 +18,14 @@
 - **The Claude Code hook now also gets `Read`, `Glob` and `Grep`**, to enforce path lines that
   forbid reading. Without such a line, reads are let through before anything loads (about 20 ms).
 
+- **`overreach env scan` proposes an environment map** from the project's own files: hosts in
+  `.env.<name>`, `fly.toml` apps, `wrangler.toml` workers and routes, Vercel aliases, Render, Railway
+  and Compose names, Terraform workspaces and kubeconfig contexts. It reads names and hosts, never
+  values; places something in staging or dev only when a file name says so; and writes nothing.
+  See [docs/environments.md](docs/environments.md).
+- **An `environments:` host matches a URL with that host**: `api.acme.io` now covers
+  `https://api.acme.io/v1/orders/42`.
+
 ### Fixed
 
 - **OR001 no longer asks about the agent's own files.** Publishing or uploading a file the session

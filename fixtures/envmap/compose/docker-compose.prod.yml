@@ -1,0 +1,5 @@
+services:
+  web:
+    restart: always
+  proxy:
+    image: caddy:2

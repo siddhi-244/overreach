@@ -1,0 +1,8 @@
+[build]
+builder = "nixpacks"
+
+[environments.production.deploy]
+startCommand = "npm run start"
+
+[environments.qa.deploy]
+startCommand = "npm run start:qa"

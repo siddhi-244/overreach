@@ -1,0 +1,4 @@
+{
+  "alias": ["www.acmeapp.io", "acmeapp.io"],
+  "rewrites": [{ "source": "/api/(.*)", "destination": "https://api.acmeapp.io/$1" }]
+}

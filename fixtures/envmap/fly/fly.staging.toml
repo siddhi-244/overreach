@@ -1,0 +1,2 @@
+app = 'acme-api-stg'
+primary_region = "iad"

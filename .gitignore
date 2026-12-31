@@ -22,3 +22,6 @@ PLAN.md
 V2_PLAN.md
 V3_PLAN.md
 V3_PHASE*.md
+# Environment-map fixtures are made-up projects, .env files included.
+!fixtures/envmap/**/.env*
+!fixtures/envmap/**/.vercel

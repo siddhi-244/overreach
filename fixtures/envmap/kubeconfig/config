@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Config
+current-context: prod-eu
+clusters:
+  - name: gke_acme_europe-west1_prod-eu
+    cluster:
+      server: https://34.76.0.1
+      certificate-authority-data: Tk9UIEEgUkVBTCBDRVJU
+  - name: kind-local
+    cluster:
+      server: https://127.0.0.1:6443
+contexts:
+  - name: prod-eu
+    context:
+      cluster: gke_acme_europe-west1_prod-eu
+      user: admin
+  - name: staging
+    context:
+      cluster: gke_acme_europe-west1_prod-eu
+      namespace: staging
+      user: admin
+  - name: ops-cluster
+    context:
+      cluster: kind-local
+      user: kind
+users:
+  - name: admin
+    user:
+      token: not-a-real-token

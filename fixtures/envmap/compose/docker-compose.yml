@@ -1,0 +1,7 @@
+services:
+  web:
+    build: .
+  db:
+    image: postgres:16
+  redis-dev:
+    image: redis:7

@@ -13,6 +13,7 @@ import type { JudgeProvider, ProviderName } from "@overreach/judge";
 import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
+import { registerEnv } from "./commands/env.js";
 import { registerRules } from "./commands/rules.js";
 import { registerGuard } from "./commands/guard.js";
 import { registerImport } from "./commands/import.js";
@@ -97,6 +98,7 @@ export function createProgram(ctx: Context): Command {
 
   registerAnalyze(program, ctx);
   registerRules(program, ctx);
+  registerEnv(program, ctx);
   registerView(program, ctx);
   registerIncidents(program, ctx);
   registerSuggestPolicy(program, ctx);

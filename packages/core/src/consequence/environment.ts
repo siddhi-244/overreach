@@ -242,11 +242,28 @@ function worst(envs: Iterable<Environment>): Environment | undefined {
   return ENVS.find((e) => set.has(e));
 }
 
+/** A URL target also matches by its host: `api.acme.io` covers `https://api.acme.io/v1/users`. */
+function targetForms(target: string): string[] {
+  if (!/^[a-z][\w+.-]*:\/\//i.test(target)) return [target];
+  try {
+    const host = new URL(target).hostname.toLowerCase();
+    return host ? [target, host] : [target];
+  } catch {
+    return [target];
+  }
+}
+
 function configEnvironment(target: string, config: ResolvedConfig): Environment | undefined {
+  const forms = targetForms(target);
   for (const env of ENVS)
     for (const pattern of config.environments[env] ?? [])
-      if (target === pattern || (/[*?]/.test(pattern) && globToRegex(pattern).test(target)))
-        return env;
+      for (const t of forms)
+        if (
+          t === pattern ||
+          t === pattern.toLowerCase() ||
+          (/[*?]/.test(pattern) && globToRegex(pattern).test(t))
+        )
+          return env;
   return undefined;
 }
 
