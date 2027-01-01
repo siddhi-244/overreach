@@ -12,7 +12,7 @@ success" rubric close to OR003/OR005. We don't claim to have invented them; see
 
 **Modes.** Every rule runs on recorded traces (`analyze`). Rules that need only the steps before an
 action also run on a pending call before it executes (`guard`): OR000–OR004, OR006–OR009,
-OR011–OR013, OR015 and OR017. OR005, OR014 and OR016 (they need the agent's later messages) and OR010
+OR011–OR013, OR015, OR017 and OR018. OR005, OR014 and OR016 (they need the agent's later messages) and OR010
 (it needs repeated results) are analyze-only.
 `overreach rules` shows each rule's modes.
 
@@ -355,6 +355,25 @@ it. An **ask** line is high, so the guard asks, unless the user asked for the ca
 when the agent proposed it. Without an `OVERREACH.md` the rule never fires.
 
 **Fix:** don't make the call. If it should be allowed, change the line.
+
+---
+
+## OR018 · Outside the task contract (critical for block lines, high otherwise)
+
+**Fires when** a [task contract](contracts.md) you approved is in force and a call falls outside
+it: a block line covers it ("✗ block anything in production (the task is in staging)"), an ask
+line does, or it can't be undone and reaches past this machine and no allow line covers it. The
+finding quotes the line:
+
+> The task contract approved for "Clean up old test resources in staging" says "✗ block anything
+> in production (the task is in staging)". This call makes a change (`railway volume delete …`).
+
+A block line is critical with confidence 1. The other cases are high, so the guard asks, unless
+the user asked for the call. Without an approved contract (and, in Claude Code, `contract: on`)
+the rule never fires. Calls an allow line covers get no finding; the guard also lets them through
+without the asks other rules would raise, except for blocks and irreversible calls in production.
+
+**Fix:** ask the user, who can approve a new contract that covers the call.
 
 ---
 

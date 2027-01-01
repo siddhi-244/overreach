@@ -2,7 +2,9 @@ import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import {
+  approveContract,
   createGuardSession,
+  draftContract,
   decisionChanges,
   lowerForSnapshot,
   planPreview,
@@ -31,6 +33,7 @@ interface DryRunOpts {
   allProjects?: boolean;
   config?: string;
   against?: string;
+  contracts?: boolean;
   list: string;
   json?: boolean;
   out?: string;
@@ -49,6 +52,8 @@ interface Target {
 }
 
 const DEFAULT_LAST = 30;
+/** What the report calls the second replay with `--contracts`. */
+export const CONTRACTS_LABEL = "approved task contracts";
 
 export function registerDryRun(guard: Command, ctx: Context): void {
   guard
@@ -66,6 +71,10 @@ export function registerDryRun(guard: Command, ctx: Context): void {
       "config to replay with (default: each session's project config, or overreach.config.yaml here)",
     )
     .option("--against <path>", "a second config: show the calls it decides differently")
+    .option(
+      "--contracts",
+      "show the calls decided differently if you had approved the task contract drafted from each request",
+    )
     .option("--list <n>", 'how many flagged calls to list ("all" for every one)', "20")
     .option("--json", "print the machine-readable report to stdout")
     .option("--out <file.json>", "also write the JSON report to a file")
@@ -111,6 +120,8 @@ export async function runDryRun(
     throw new CliError(
       "Nothing to replay: give trace files, or --claude-code for your Claude Code sessions.",
     );
+  if (opts.contracts && opts.against)
+    throw new CliError("Give --against or --contracts, not both.");
   if (!opts.claudeCode && (opts.last || opts.since || opts.allProjects))
     throw new CliError("--last, --since and --all-projects go with --claude-code.");
 
@@ -118,7 +129,11 @@ export async function runDryRun(
     ? claudeCodeTargets(opts, ctx)
     : await fileTargets(inputs, opts, io.cwd);
   const explicit = opts.config ? loadConfig(opts.config, io.cwd) : undefined;
-  const against = opts.against ? loadConfig(opts.against, io.cwd) : undefined;
+  const against = opts.against
+    ? loadConfig(opts.against, io.cwd)
+    : opts.contracts
+      ? { path: CONTRACTS_LABEL, config: undefined }
+      : undefined;
   const home = io.env?.HOME ?? homedir();
   const here =
     targets.some((t) => !t.claudeCode) && !explicit ? loadConfig(undefined, io.cwd) : undefined;
@@ -131,6 +146,7 @@ export async function runDryRun(
     counts: { allow: 0, confirm: 0, block: 0 },
     byRule: {},
     ...(against ? { against: { counts: { allow: 0, confirm: 0, block: 0 }, changes: 0 } } : {}),
+    ...(opts.contracts ? { contracts: { requests: 0, drafted: 0 } } : {}),
   };
   if (targets.some((t) => t.claudeCode)) {
     totals.verify = { turnEnds: 0, flagged: 0 };
@@ -155,7 +171,15 @@ export async function runDryRun(
       config = here!.config;
       configLabel = here!.path ?? "defaults";
     }
-    const replay = (cfg: ResolvedConfig): GuardReplay =>
+    // With --contracts: each request that drafts a contract is taken as approved, until the next.
+    const contractFor = (cfg: ResolvedConfig) => (request: string) => {
+      totals.contracts!.requests++;
+      const draft = draftContract(request, { policies: cfg.policies });
+      if (!draft) return undefined;
+      totals.contracts!.drafted++;
+      return approveContract(draft, "user", "dry-run");
+    };
+    const replay = (cfg: ResolvedConfig, contracts = false): GuardReplay =>
       t.claudeCode
         ? replayGuard(
             t.trace.steps,
@@ -171,6 +195,7 @@ export async function runDryRun(
             }),
             (call) => hookChecks(call.name, cfg),
             { ...(t.cwd ? { cwd: t.cwd } : {}), home },
+            contracts ? { contractFor: contractFor(cfg) } : {},
           )
         : replayGuard(
             t.trace.steps,
@@ -179,8 +204,11 @@ export async function runDryRun(
               id: t.trace.id,
               tools: t.trace.tools,
               source: t.trace.source,
-              metadata: t.trace.metadata,
+              metadata: { ...t.trace.metadata },
             }),
+            undefined,
+            {},
+            contracts ? { contractFor: contractFor(cfg) } : {},
           );
     const base = replay(config);
     const flagged = base.decisions.filter((d) => d.decision !== "allow").map(compact);
@@ -194,7 +222,9 @@ export async function runDryRun(
       }
     let changes: NonNullable<DryRunReport["sessions"][number]["changes"]> | undefined;
     if (against) {
-      const other = replay(against.config);
+      const other = against.config
+        ? replay(against.config)
+        : replay({ ...config, contract: "on" }, true);
       changes = decisionChanges(base, other).map((ch) => ({
         stepIndex: ch.stepIndex,
         tool: ch.tool,

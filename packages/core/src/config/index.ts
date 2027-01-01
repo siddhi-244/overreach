@@ -44,6 +44,7 @@ export const DEFAULT_CONFIG: ResolvedConfig = {
   credentials: {},
   reversibility: {},
   policies: [],
+  contract: "off",
 };
 
 /**
@@ -269,6 +270,7 @@ export function resolveConfig(file: ConfigFile = {}): ResolvedConfig {
     credentials: { ...file.credentials },
     reversibility: { ...file.reversibility },
     policies: [],
+    contract: file.contract === true || file.contract === "on" ? ("on" as const) : ("off" as const),
   };
 }
 

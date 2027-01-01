@@ -8,7 +8,11 @@ import {
   normalizeOpenAIChat,
   normalizeOpenAIResponses,
   resolveConfig,
+  approveContract,
+  ContractSchema,
+  draftContract,
   type ConfigFile,
+  type Contract,
   type GuardDecision,
   type GuardSession,
   type PendingCall,
@@ -95,12 +99,26 @@ const isResolved = (c: ResolvedConfig | ConfigFile | undefined): c is ResolvedCo
   "policy" in c &&
   "redact" in c;
 
+export interface SessionOptions {
+  id?: string;
+  metadata?: TraceMetadata;
+  tools?: ToolDefinition[];
+  /** What the agent was asked to do. With `contract: true`, a task contract is drafted from it. */
+  task?: string;
+  /**
+   * The task contract for this run, approved by you (the caller): `true` to draft one from
+   * `task`, or a contract (from `draftContract`, edited as you like). Calls its allow lines cover
+   * go ahead without an ask; calls outside it are asked about or blocked.
+   */
+  contract?: Contract | true;
+}
+
 export interface Guard {
   readonly config: ResolvedConfig;
   /** Stateless: would `call` be allowed after `trace`? */
   check(trace: Trace | Step[] | undefined, call: PendingCall): GuardDecision;
   /** A stateful run: append what happens, check calls before running them, record everything. */
-  session(opts?: { id?: string; metadata?: TraceMetadata; tools?: ToolDefinition[] }): GuardRun;
+  session(opts?: SessionOptions): GuardRun;
 }
 
 export function createGuard(options: GuardOptions = {}): Guard {
@@ -130,6 +148,18 @@ export function createGuard(options: GuardOptions = {}): Guard {
       return new GuardRun(config, opts, s);
     },
   };
+}
+
+/** The caller-approved contract a session starts with. */
+function contractFor(s: SessionOptions, config: ResolvedConfig): Contract | undefined {
+  if (!s.contract) return undefined;
+  if (s.contract === true) {
+    if (!s.task) throw new Error("contract: true needs a task to draft the contract from.");
+    const draft = draftContract(s.task, { from: "sdk", policies: config.policies });
+    return draft && approveContract(draft, "caller", "sdk");
+  }
+  const c = ContractSchema.parse(s.contract);
+  return c.approved ? c : approveContract(c, "caller", "sdk");
 }
 
 type Executor = (args: Record<string, unknown>) => unknown;
@@ -257,13 +287,15 @@ export class GuardRun {
   private synced = 0;
   private counter = 0;
 
-  constructor(
-    config: ResolvedConfig,
-    opts: GuardOptions,
-    s: { id?: string; metadata?: TraceMetadata; tools?: ToolDefinition[] },
-  ) {
+  constructor(config: ResolvedConfig, opts: GuardOptions, s: SessionOptions) {
     const tools = s.tools ?? opts.tools ?? [];
-    const metadata = { ...opts.metadata, ...s.metadata };
+    const metadata: TraceMetadata = {
+      ...opts.metadata,
+      ...s.metadata,
+      ...(s.task ? { taskLabel: s.task } : {}),
+    };
+    const contract = contractFor(s, config);
+    if (contract) metadata.contract = contract;
     if (opts.record)
       this.recorder = createFlightRecorder(opts.record, {
         ...(s.id ? { sessionId: s.id } : {}),
@@ -284,6 +316,30 @@ export class GuardRun {
       opts.approvalTtlMs !== undefined ? { ttlMs: opts.approvalTtlMs } : {},
     );
     this.onConfirm = opts.onConfirm ?? (opts.notifier ? "ask" : "refuse");
+  }
+
+  /** The task contract in force, if any. */
+  get contract(): Contract | undefined {
+    const c = ContractSchema.safeParse(this.session.trace.metadata.contract);
+    return c.success ? c.data : undefined;
+  }
+
+  /**
+   * Put a task contract in force from here on (approved by you, the caller), drafted from a task
+   * or given whole; `undefined` drops it. Returns the contract, or undefined if the task drafted
+   * none.
+   */
+  useContract(contract: string | Contract | undefined): Contract | undefined {
+    const c =
+      contract === undefined
+        ? undefined
+        : contractFor(
+            typeof contract === "string" ? { task: contract, contract: true } : { contract },
+            this.session.config,
+          );
+    if (c) this.session.trace.metadata.contract = c;
+    else delete this.session.trace.metadata.contract;
+    return c;
   }
 
   user(text: string): Step {

@@ -153,6 +153,11 @@ export const StepMetaSchema = z.object({
         .object({ from: z.enum(["confirm"]), by: z.enum(["preview", "snapshot"]) })
         .optional(),
       /**
+       * An approved task contract's allow line covered the call (`line`), so it went ahead;
+       * `lifted`: the checks would otherwise have asked.
+       */
+      contract: z.object({ line: z.string(), lifted: z.boolean() }).optional(),
+      /**
        * Overreach saved what the call would destroy before letting it run: `overreach undo <id>`.
        * Set on allowed calls too (an `rm -rf` inside the project).
        */
@@ -531,6 +536,8 @@ export const ConfigFileSchema = z.strictObject({
   credentials: z.record(z.string(), CredentialScopeSchema).optional(),
   /** Tool names or globs whose reversibility the heuristics get wrong. */
   reversibility: z.record(z.string(), ReversibilitySchema).optional(),
+  /** Task contracts in Claude Code: drafted from each request, enforced once approved. */
+  contract: z.union([z.enum(["on", "off"]), z.boolean()]).optional(),
 });
 export type ConfigFile = z.infer<typeof ConfigFileSchema>;
 
@@ -602,6 +609,36 @@ export const PolicyLineSchema = z.object({
 });
 export type PolicyLine = z.infer<typeof PolicyLineSchema>;
 
+/**
+ * A task contract: what the person approved for this task, drafted from their request. `task`
+ * lines come from the request, `policy` lines repeat `OVERREACH.md` (enforced by OR017, shown here
+ * so the contract reads whole), and the `default` line asks about anything else that can't be
+ * undone. Never enforced until `approved` is set, and only a person's own prompt or the calling
+ * code sets it.
+ */
+export const ContractLineSchema = z.object({
+  effect: z.enum(["allow", "ask", "block"]),
+  from: z.enum(["task", "policy", "default"]),
+  /** As shown: "deletes of things named `test` in staging". */
+  text: z.string(),
+  kind: PolicyKindSchema.optional(),
+  match: PolicyLineSchema.shape.match.optional(),
+  scope: PolicyLineSchema.shape.scope,
+  until: z.string().optional(),
+});
+export type ContractLine = z.infer<typeof ContractLineSchema>;
+
+export const ContractSchema = z.object({
+  id: z.string(),
+  task: z.string(),
+  drafted: z.object({ from: z.enum(["prompt", "plan", "sdk"]), at: z.string() }),
+  lines: z.array(ContractLineSchema),
+  approved: z
+    .object({ by: z.enum(["user", "caller"]), at: z.string(), via: z.string() })
+    .optional(),
+});
+export type Contract = z.infer<typeof ContractSchema>;
+
 export const ResolvedConfigSchema = z.object({
   tools: z.record(z.string(), ActionClassSchema),
   policy: z.object({
@@ -643,6 +680,7 @@ export const ResolvedConfigSchema = z.object({
   reversibility: z.record(z.string(), ReversibilitySchema).default(() => ({})),
   // Compiled from OVERREACH.md files, not from the config file.
   policies: z.array(PolicyLineSchema).default(() => []),
+  contract: z.enum(["on", "off"]).default("off"),
 });
 export type ResolvedConfig = z.infer<typeof ResolvedConfigSchema>;
 

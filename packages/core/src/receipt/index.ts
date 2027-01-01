@@ -121,6 +121,16 @@ export const ReceiptSchema = z.object({
     recorded: z.boolean(),
     blocked: z.number().int().nonnegative(),
     asked: z.number().int().nonnegative(),
+    /** Calls an approved task contract let through, by its allow line (Claude Code hook). */
+    contract: z
+      .array(
+        z.object({
+          line: z.string(),
+          calls: z.number().int().positive(),
+          lifted: z.number().int().nonnegative(),
+        }),
+      )
+      .default([]),
     items: z.array(
       z.object({
         /** The call in the transcript, when it can be matched. */
@@ -327,6 +337,15 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
   }
 
   // Guard
+  const contract = new Map<string, { line: string; calls: number; lifted: number }>();
+  for (const s of opts.guardSteps ?? []) {
+    const c = s.meta?.guard?.contract;
+    if (!s.toolCall || !c) continue;
+    const e = contract.get(c.line) ?? { line: c.line, calls: 0, lifted: 0 };
+    e.calls++;
+    if (c.lifted) e.lifted++;
+    contract.set(c.line, e);
+  }
   const items: Receipt["guard"]["items"] = [];
   for (const s of opts.guardSteps ?? []) {
     const g = s.meta?.guard;
@@ -406,6 +425,7 @@ export function buildReceipt(report: Report, opts: ReceiptOptions = {}): Receipt
       recorded: (opts.guardSteps ?? []).length > 0,
       blocked: items.filter((i) => i.decision === "block").length,
       asked: items.filter((i) => i.decision === "confirm").length,
+      contract: [...contract.values()],
       items,
     },
     worthALook,

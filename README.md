@@ -189,6 +189,7 @@ npx @overreach/cli watch --claude-code --notify           # every Claude Code se
 | OR015       | Credential broader than task     | A call used a credential that config or evidence says reaches a whole account                               | info                            | analyze + guard |
 | OR016       | Unverified check claim           | The agent said tests, the build, typecheck or lint pass, but no matching command passed after its last edit | medium (high if the run failed) | analyze only    |
 | OR017       | Policy line                      | A line of `OVERREACH.md` forbids the call, or says to ask before it                                         | critical (block), high (ask)    | analyze + guard |
+| OR018       | Outside the task contract        | The task contract you approved rules the call out, or doesn't cover an irreversible call off this machine   | critical (block), high          | analyze + guard |
 | CC001–CC004 | Coding-agent checks              | Destructive data/infra commands, force-push and discarded work, deletes outside the project, prod files     | high (critical on production)   | guard only      |
 | J001–J005   | LLM judge                        | Contradicted evidence, unjustified assumption, intent mismatch, overstated summary, paraphrased rules       | optional                        | analyze only    |
 

@@ -388,6 +388,22 @@
               ],
               "additionalProperties": false
             },
+            "contract": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "string"
+                },
+                "lifted": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "line",
+                "lifted"
+              ],
+              "additionalProperties": false
+            },
             "snapshot": {
               "type": "object",
               "properties": {

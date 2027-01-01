@@ -964,6 +964,14 @@
             ],
             "additionalProperties": false
           }
+        },
+        "contract": {
+          "default": "off",
+          "type": "string",
+          "enum": [
+            "on",
+            "off"
+          ]
         }
       },
       "required": [
@@ -978,7 +986,8 @@
         "environments",
         "credentials",
         "reversibility",
-        "policies"
+        "policies",
+        "contract"
       ],
       "additionalProperties": false
     },
@@ -1710,6 +1719,22 @@
                     "required": [
                       "from",
                       "by"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "contract": {
+                    "type": "object",
+                    "properties": {
+                      "line": {
+                        "type": "string"
+                      },
+                      "lifted": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "line",
+                      "lifted"
                     ],
                     "additionalProperties": false
                   },

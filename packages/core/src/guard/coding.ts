@@ -421,7 +421,7 @@ export const CODING_AGENT_GUARD_RULES: Record<string, GuardRuleAction> = {
  * instruction, where an instruction came from, how far a credential reaches, a line of
  * OVERREACH.md). They may decide on any call.
  */
-const CONTEXT_RULES = new Set(["OR009", "OR011", "OR013", "OR015", "OR017"]);
+const CONTEXT_RULES = new Set(["OR009", "OR011", "OR013", "OR015", "OR017", "OR018"]);
 
 /**
  * Which findings may interrupt a coding agent. Shell commands and file edits are the agent's

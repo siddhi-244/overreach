@@ -58,6 +58,8 @@ interface InstalledHook {
   shell: boolean;
   /** The Stop hook (verify before done) is installed too. Installs before 0.3.0 lack it. */
   stop: boolean;
+  /** The UserPromptSubmit hook (task contracts) is installed too. Installs before 0.5.0 lack it. */
+  prompt: boolean;
 }
 
 export interface DoctorOptions {
@@ -86,6 +88,7 @@ export async function runDoctor(opts: DoctorOptions): Promise<DoctorReport> {
   }
   checks.push(await daemonCheck(env, install.pluginRoot));
   checks.push(configCheck(cwd, env));
+  checks.push(...contractChecks(cwd, install.hooks));
   checks.push(policyCheck(cwd, env));
   checks.push(recordingsCheck(env));
   checks.push(transcriptsCheck(env, install.usesClaudeCode));
@@ -174,6 +177,9 @@ export function findInstalls(
     const stop = (settings.hooks?.Stop ?? []).some((g) =>
       ((g.hooks ?? []) as HookHandler[]).some(isOurs),
     );
+    const prompt = (settings.hooks?.UserPromptSubmit ?? []).some((g) =>
+      ((g.hooks ?? []) as HookHandler[]).some(isOurs),
+    );
     for (const group of settings.hooks?.PreToolUse ?? [])
       for (const h of (group.hooks ?? []) as HookHandler[])
         if (isOurs(h))
@@ -185,6 +191,7 @@ export function findInstalls(
             args: h.args ?? [],
             shell: !h.args || h.args.length === 0,
             stop,
+            prompt,
           });
   }
 
@@ -208,7 +215,8 @@ export function findInstalls(
         command: process.execPath,
         args: [join(pluginRoot, "scripts", "hook.mjs")],
         shell: false,
-        stop: pluginHasStop(pluginRoot),
+        stop: pluginHas(pluginRoot, "Stop"),
+        prompt: pluginHas(pluginRoot, "UserPromptSubmit"),
       });
   } else if (plugin) {
     checks.push({
@@ -285,12 +293,12 @@ function commandCheck(h: InstalledHook, env: Env): Check {
   return { id: "hook-command", status: "ok", message: `Hook command (${where}) found` };
 }
 
-function pluginHasStop(root: string): boolean {
+function pluginHas(root: string, event: string): boolean {
   try {
     const hooks = JSON.parse(readFileSync(join(root, "hooks", "hooks.json"), "utf8")) as {
       hooks?: Record<string, unknown>;
     };
-    return Array.isArray(hooks.hooks?.Stop);
+    return Array.isArray(hooks.hooks?.[event]);
   } catch {
     return false;
   }
@@ -581,6 +589,28 @@ function guardChanges(config: ResolvedConfig): string[] {
   for (const [cls, action] of Object.entries(g.onFailure ?? {}))
     if (action !== "auto") out.push(`guard.onFailure.${cls}: ${action}`);
   return out;
+}
+
+/** With `contract: on`, each installed hook must also get UserPromptSubmit, or nothing drafts. */
+function contractChecks(cwd: string, hooks: InstalledHook[]): Check[] {
+  let on: boolean;
+  try {
+    on = loadConfigFile(undefined, cwd, { lenient: true }).config.contract === "on";
+  } catch {
+    return [];
+  }
+  if (!on) return [];
+  return hooks
+    .filter((h) => !h.prompt)
+    .map((h) => ({
+      id: "prompt-hook",
+      status: "warn" as const,
+      message: `Task contracts are on, but the Claude Code hook (${h.label}) doesn't get prompts: nothing is drafted or approved`,
+      fix:
+        h.kind === "plugin"
+          ? "update the plugin: claude plugin update overreach@overreach"
+          : `reinstall: overreach init --claude-code${h.label === "user settings" ? " --user" : ""}`,
+    }));
 }
 
 function configCheck(cwd: string, env: Env): Check {

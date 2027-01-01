@@ -27,6 +27,7 @@ import type {
   TraceSource,
 } from "../schemas.js";
 import { tryParseJson } from "../util.js";
+import { contractHits, contractOf } from "../rules/or018-task-contract.js";
 import { failSafeReason, failSafeVerdict, type FailSafe } from "./fail-safe.js";
 
 export type GuardVerdict = "allow" | "confirm" | "block";
@@ -61,6 +62,11 @@ export interface GuardDecision {
   /** Rule or guard errors. With `failSafe`, the decision came from the fail-safe, not the rules. */
   errors: string[];
   failSafe?: boolean;
+  /**
+   * An approved task contract's allow line covers the call: `line` is its text, and `lifted` says
+   * an ask the rules raised was dropped because of it (blocks never are).
+   */
+  contract?: { line: string; lifted: boolean };
 }
 
 export interface GuardSessionOptions {
@@ -272,6 +278,20 @@ export class GuardSession {
           decision = fs.verdict;
         }
       }
+      // An approved task contract's allow line lifts asks, never blocks: not a line of
+      // OVERREACH.md, and not an irreversible call in production.
+      let contract: GuardDecision["contract"];
+      const approved = contractOf(this.ctx);
+      if (approved && !failSafe) {
+        const hits = contractHits(approved, step, this.ctx);
+        const prodIrreversible =
+          consequence?.reversibility === "irreversible" &&
+          consequence.blastRadius?.environment === "prod";
+        if (hits.allow && !hits.block && decision !== "block" && !prodIrreversible) {
+          contract = { line: hits.allow.line.text, lifted: decision === "confirm" };
+          decision = "allow";
+        }
+      }
       const decisive = judged.filter((f) => f.verdict === decision);
       const reason = failSafe
         ? failSafeReason(failSafe, errors[0]!)
@@ -291,6 +311,7 @@ export class GuardSession {
         latencyMs: performance.now() - t0,
         errors,
         ...(failSafe ? { failSafe: true } : {}),
+        ...(contract ? { contract } : {}),
       };
     } catch (err) {
       errors.push(`Guard failed: ${(err as Error).message}`);

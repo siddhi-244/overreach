@@ -37,11 +37,17 @@ import {
   type GuardSession,
   type GuardVerdict,
   type ResolvedConfig,
+  type Contract,
   type Step,
 } from "@overreach/core";
 import { HOOK_MATCHER } from "./claude-code-install.js";
 import { policyWarning, readPolicyFiles, withPolicies } from "@overreach/guard";
 import { loadConfigFile } from "./io.js";
+import {
+  contractTamper,
+  decideClaudeCodePrompt,
+  readContractState,
+} from "./claude-code-contract.js";
 import { runPreview } from "./preview.js";
 import { takeSnapshot } from "./snapshot.js";
 
@@ -60,6 +66,8 @@ export interface HookInput {
   stop_hook_active?: boolean;
   /** Stop: the text of Claude's final message (the transcript may not have it yet). */
   last_assistant_message?: string;
+  /** UserPromptSubmit: what the user typed. */
+  prompt?: string;
 }
 
 export interface HookOutcome {
@@ -80,6 +88,8 @@ export interface HookOutcome {
   lowered?: { from: "confirm"; by: "preview" | "snapshot" };
   /** Saved before the call ran: `overreach undo <id>`. `context` is what Claude is told. */
   snapshot?: { id: string; text: string; context: string; restorable: boolean };
+  /** An approved task contract's allow line covers the call (`lifted`: an ask was dropped). */
+  contract?: { line: string; lifted: boolean };
 }
 
 /** Tools that only read or talk to the user: nothing for the guard to stop. */
@@ -118,6 +128,8 @@ export function hookSession(opts: {
   sessionId?: string | undefined;
   /** The checked-out branch, for policy lines scoped to one. */
   gitBranch?: string | undefined;
+  /** The task contract the user approved, if any. */
+  contract?: Contract | undefined;
 }): GuardSession {
   return codingAgentSession({
     config: opts.config,
@@ -129,6 +141,7 @@ export function hookSession(opts: {
       ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
       ...(opts.projectDir ? { cwd: opts.projectDir } : {}),
       ...(opts.gitBranch ? { gitBranch: opts.gitBranch } : {}),
+      ...(opts.contract ? { contract: opts.contract } : {}),
     },
   });
 }
@@ -406,6 +419,21 @@ export function decideClaudeCodeCall(
     const { config, key, warning } = hookConfig(projectDir, env);
     if (READ_TOOLS.test(name) && !readPolicies(config))
       return { decision: "allow", rules: [], latencyMs: performance.now() - t0 };
+    // Only the user approves a contract, by typing; a tool call can't write one.
+    let contract: Contract | undefined;
+    if (config.contract === "on") {
+      const touched = contractTamper(name, input.tool_input ?? {}, input.cwd ?? projectDir, env);
+      if (touched) {
+        const reason = `Blocked by Overreach (OR018): this call would change ${touched}. Only the user approves a task contract, by typing \`approve contract\`.`;
+        return {
+          decision: "block",
+          reason,
+          rules: ["OR018"],
+          latencyMs: performance.now() - t0,
+        };
+      }
+      contract = readContractState(input.session_id, env).approved;
+    }
     // Only policy lines scoped to a branch need it; switching branches rebuilds the session.
     const gitBranch = config.policies.some((p) => p.scope?.branches)
       ? gitBranchOf(projectDir)
@@ -418,11 +446,12 @@ export function decideClaudeCodeCall(
         home: env.HOME ?? homedir(),
         sessionId: input.session_id,
         gitBranch,
+        contract,
       });
     const session = (cache ?? new SessionCache()).session(
       input,
       build,
-      `${key}|${gitBranch ?? ""}`,
+      `${key}|${gitBranch ?? ""}|${contract ? `${contract.id}@${contract.approved?.at}` : ""}`,
     );
     const d = session.check({
       name,
@@ -495,6 +524,7 @@ export function decideClaudeCodeCall(
       ...(d.failSafe ? { failSafe: true } : {}),
       ...(warning ? { warning } : {}),
       ...(lowered ? { lowered: { from: "confirm", by: lowered } as const } : {}),
+      ...(d.contract ? { contract: d.contract } : {}),
       ...(snap && note
         ? {
             snapshot: {
@@ -541,6 +571,14 @@ export function hookOutput(outcome: HookOutcome, warn: boolean): string {
       permissionDecisionReason: outcome.card
         ? renderCardText(outcome.card, { omitCall: true })
         : (outcome.reason ?? "Overreach flagged this call."),
+      ...context,
+    };
+  else if (outcome.contract)
+    // The user approved this in the task contract: Claude Code needn't ask again.
+    out.hookSpecificOutput = {
+      hookEventName: "PreToolUse",
+      permissionDecision: "allow",
+      permissionDecisionReason: `Inside the task contract the user approved: ✓ allow ${outcome.contract.line}`,
       ...context,
     };
   else if (outcome.snapshot) out.hookSpecificOutput = { hookEventName: "PreToolUse", ...context };
@@ -617,6 +655,7 @@ export function recordHookDecision(
             ...(outcome.failSafe ? { failSafe: true } : {}),
             ...(outcome.card ? { card: outcome.card } : {}),
             ...(outcome.lowered ? { lowered: outcome.lowered } : {}),
+            ...(outcome.contract ? { contract: outcome.contract } : {}),
             ...(outcome.snapshot
               ? {
                   snapshot: {
@@ -919,6 +958,8 @@ export function runClaudeCodeHook(
     }
     return stopOutput(stop);
   }
+  if (input.hook_event_name === "UserPromptSubmit")
+    return decideClaudeCodePrompt(input, hookConfig(projectDirOf(input, env), env).config, env);
   const outcome = decideClaudeCodeCall(input, env, cache);
   const first = recordHookDecision(input, outcome, env);
   return hookOutput(outcome, first);

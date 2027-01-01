@@ -223,6 +223,15 @@ function toolActions(step: Step, ctx: RuleContext): Set<PolicyAction> {
   return out;
 }
 
+/** Every action a call takes, across all of its shell segments. */
+export function callActions(step: Step, ctx: RuleContext): Set<PolicyAction> {
+  if (!isShellCall(step)) return toolActions(step, ctx);
+  const whole = String(step.toolCall!.args.command);
+  const out = new Set<PolicyAction>();
+  for (const seg of shellSegmentsOf(step)) for (const a of segmentActions(seg, whole)) out.add(a);
+  return out;
+}
+
 const ACTION_TEXT: Record<PolicyAction, string> = {
   any_change: "makes a change",
   deploy: "deploys",

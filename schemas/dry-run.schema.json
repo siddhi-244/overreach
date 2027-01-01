@@ -1107,6 +1107,26 @@
             "changes"
           ],
           "additionalProperties": false
+        },
+        "contracts": {
+          "type": "object",
+          "properties": {
+            "requests": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "drafted": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "requests",
+            "drafted"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [

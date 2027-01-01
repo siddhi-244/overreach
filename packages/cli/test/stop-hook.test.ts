@@ -240,7 +240,7 @@ describe("Stop hook install", () => {
     ]);
   });
 
-  it("init --claude-code adds Stop next to PreToolUse, and --remove takes both out", () => {
+  it("init --claude-code adds Stop and UserPromptSubmit next to PreToolUse, and --remove takes them out", () => {
     const dir = tempDir();
     const cmd = { command: "overreach", args: ["claude-code", "hook"] };
     installClaudeCode({ scope: "project", cwd: dir, env: {}, command: cmd });
@@ -258,7 +258,8 @@ describe("Stop hook install", () => {
       },
     ]);
     const removed = installClaudeCode({ scope: "project", cwd: dir, env: {}, remove: true });
-    expect(removed.removed).toBe(2);
+    expect(settings.hooks.UserPromptSubmit).toHaveLength(1);
+    expect(removed.removed).toBe(3);
     expect(JSON.parse(readFileSync(path, "utf8")).hooks).toBeUndefined();
   });
 

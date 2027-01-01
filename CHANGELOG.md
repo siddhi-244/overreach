@@ -31,6 +31,15 @@
   `environments:` are set up. One summary line says what the agent can do and the first fix.
   `--connect` starts each server and checks its tools' descriptions for instructions aimed at the
   agent. See [docs/preflight.md](docs/preflight.md).
+- **Task contracts: approve the task once** (opt-in, `contract: on`). From a request that names an
+  environment or an action (deploy, push, publish, delete, migrate, send), Overreach drafts what the
+  task may do: "✓ allow deletes of things named `test` in staging, ✗ block anything in production,
+  ? ask anything else that can't be undone". In Claude Code the draft shows under your prompt and
+  you approve it by typing `approve contract`; the hook records it from your prompt, never from a
+  tool call. Calls inside it go ahead without asking; calls outside it are asked about or blocked
+  (new rule OR018). A contract lifts asks, never blocks. SDK: `guard.session({ task, contract: true })`;
+  sidecar: `POST /v1/contract`. `guard dry-run --contracts` shows what approved contracts would
+  have changed in your sessions. See [docs/contracts.md](docs/contracts.md).
 - **OR009 reads tool descriptions.** In the MCP proxy and the SDK, a call that uses a path, address
   or URL that only a tool's description named (the "tool poisoning" pattern) is blocked.
 - **An `environments:` host matches a URL with that host**: `api.acme.io` now covers

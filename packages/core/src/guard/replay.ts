@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { buildCard } from "../card/index.js";
-import { ActionClassSchema, ApprovalCardSchema, type Step } from "../schemas.js";
+import { ActionClassSchema, ApprovalCardSchema, type Contract, type Step } from "../schemas.js";
 import type { GuardSession, GuardVerdict } from "./session.js";
 
 const VerdictSchema = z.enum(["allow", "confirm", "block"]);
@@ -56,6 +56,13 @@ export function replayGuard(
   session: GuardSession,
   checks: (call: NonNullable<Step["toolCall"]>) => boolean = () => true,
   where: { cwd?: string; home?: string } = {},
+  opts: {
+    /**
+     * The contract the person would have approved for a request (`overreach guard dry-run
+     * --contracts`): from each request that drafts one, it's in force until the next.
+     */
+    contractFor?: (request: string) => Contract | undefined;
+  } = {},
 ): GuardReplay {
   if (session.steps.length > 0) throw new Error("replayGuard needs a fresh session.");
   const decisions: ReplayedDecision[] = [];
@@ -92,6 +99,10 @@ export function replayGuard(
             }
           : {}),
       });
+    }
+    if (opts.contractFor && step.kind === "user" && step.text) {
+      const c = opts.contractFor(step.text);
+      if (c) session.trace.metadata.contract = c;
     }
     session.append(step);
   }
@@ -205,6 +216,11 @@ export const DryRunReportSchema = z.object({
     verify: z.object({ turnEnds: z.number().int(), flagged: z.number().int() }).optional(),
     /** With `--against`: the second config's counts, and how many calls change. */
     against: z.object({ counts: VerdictCountsSchema, changes: z.number().int() }).optional(),
+    /**
+     * With `--contracts`: user requests replayed, and how many drafted a contract (taken as
+     * approved, in force until the next one). `against` holds the counts with them.
+     */
+    contracts: z.object({ requests: z.number().int(), drafted: z.number().int() }).optional(),
   }),
 });
 export type DryRunReport = z.infer<typeof DryRunReportSchema>;

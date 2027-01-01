@@ -136,6 +136,8 @@ function decisionBody(
  *
  * - `POST /v1/check {session?, history?: {format, messages}, steps?, call}` → the decision.
  * - `POST /v1/record {session, call?, result?, isError?, steps?}` → appends what happened.
+ * - `POST /v1/contract {session, task? | contract?}` → puts a task contract in force for the
+ *   session, approved by the caller (drafted from `task`, or given whole; neither drops it).
  * - `GET /v1/health`.
  */
 export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
@@ -265,6 +267,20 @@ export async function startSidecar(opts: SidecarOptions): Promise<Sidecar> {
             run.session.toolResult(callId, body.result ?? "", { isError: body.isError === true });
         }
         return send(200, { ok: true, steps: run.session.steps.length });
+      }
+      if (req.url === "/v1/contract") {
+        const run = sessionFor(body.session);
+        let contract;
+        try {
+          contract = run.useContract(
+            typeof body.task === "string"
+              ? body.task
+              : (body.contract as Parameters<GuardRun["useContract"]>[0]),
+          );
+        } catch (e) {
+          throw new HttpError(400, `Not a task contract: ${(e as Error).message.split("\n")[0]}`);
+        }
+        return send(200, { contract: contract ?? null });
       }
       throw new HttpError(404, "Not found.");
     } catch (err) {

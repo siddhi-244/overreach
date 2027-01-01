@@ -186,6 +186,13 @@ function body(r: Receipt, m: Marks): string[] {
     }
     if (g.items.length > LIST) out.push(`${m.item}…and ${g.items.length - LIST} more`);
   }
+  if (g.contract.length > 0) {
+    out.push("", m.heading("Task contract you approved"));
+    for (const c of g.contract)
+      out.push(
+        `${m.item}✓ allow ${c.line.replace(/`([^`]+)`/g, (_m, t: string) => m.code(t))}: ${c.calls} call${c.calls === 1 ? "" : "s"} went ahead${c.lifted ? `, ${c.lifted} without the ask they'd have had` : ""}`,
+      );
+  }
 
   // Worth a look
   if (r.worthALook.length > 0) {

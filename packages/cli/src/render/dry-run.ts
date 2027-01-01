@@ -145,6 +145,12 @@ export function renderDryRun(
       row("  Would block", totals.against.counts.block, per1000(totals.against.counts.block)),
     );
     const changes = sessions.flatMap((s) => (s.changes ?? []).map((ch) => ({ s, ch })));
+    if (totals.contracts)
+      out.push(
+        c.dim(
+          `    ${num(totals.contracts.drafted)} of ${num(totals.contracts.requests)} requests drafted a contract, each taken as approved until the next`,
+        ),
+      );
     out.push("", `  Decisions that change: ${num(changes.length)} of ${num(totals.checked)}`);
     const items = changes.map(({ s, ch }) => [
       `${short(ch.before.decision)} → ${short(ch.after.decision)}  ${pad(

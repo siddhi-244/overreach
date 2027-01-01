@@ -7,6 +7,9 @@
 // Stop: when Claude finishes a turn, it checks the final message's claims that tests, the build,
 // typecheck or lint pass, and sends Claude back once if the session doesn't show them.
 //
+// UserPromptSubmit: with `contract: on`, drafts a task contract from the request and records the
+// user's typed approval (`approve contract`).
+//
 // The guard runs in a background daemon when one is up (it keeps each session's state, so a call
 // only reads the transcript lines written since the last one), and in this process otherwise, in
 // which case it starts the daemon for the next call. OVERREACH_GUARD_DAEMON=0 turns the daemon off.
@@ -17,7 +20,7 @@
 // still go to the user, and everything else goes ahead with a one-line warning.
 
 import { spawn } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
@@ -48,6 +51,10 @@ const FALLBACK = [
 const PROD = /(?<![a-z0-9])(?:prod|production|prd)(?![a-z0-9])/i;
 
 function fallback(input, error) {
+  if (input?.hook_event_name === "UserPromptSubmit")
+    return {
+      systemMessage: `Overreach's guard failed to load (${error}); no task contract was drafted or recorded.`,
+    };
   if (input?.hook_event_name === "Stop")
     return {
       systemMessage: `Overreach's guard failed to load (${error}); Claude's summary wasn't checked.`,
@@ -146,6 +153,31 @@ function readNeedsNoCheck(text, env) {
   return !(project && existsSync(join(project, "OVERREACH.md"))) && !existsSync(user);
 }
 if (readNeedsNoCheck(stdin, process.env)) process.exit(0);
+
+// UserPromptSubmit runs on every prompt, and matters only with `contract: on` in the project's
+// config. Without it, answer before loading anything.
+function promptNeedsNoCheck(text, env) {
+  let input;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (input?.hook_event_name !== "UserPromptSubmit") return false;
+  const project = env.CLAUDE_PROJECT_DIR ?? input.cwd;
+  if (!project) return true;
+  for (const name of ["overreach.config.yaml", "overreach.config.yml"]) {
+    const path = join(project, name);
+    if (!existsSync(path)) continue;
+    try {
+      return !/^contract:\s*["']?(?:on|true)\b/m.test(readFileSync(path, "utf8"));
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+if (promptNeedsNoCheck(stdin, process.env)) process.exit(0);
 
 let out;
 try {

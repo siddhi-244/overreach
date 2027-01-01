@@ -322,6 +322,7 @@ describe("receipt: guard", () => {
       recorded: false,
       blocked: 0,
       asked: 0,
+      contract: [],
       items: [],
     });
   });

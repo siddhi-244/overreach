@@ -1,9 +1,21 @@
 {
-  "description": "Overreach: checks each consequential tool call before it runs, and Claude's claims that tests or the build pass before it stops",
+  "description": "Overreach: checks each consequential tool call before it runs, Claude's claims that tests or the build pass before it stops, and (with contract: on) drafts a task contract from each request",
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Monitor|Read|Glob|Grep|NotebookRead|mcp__.*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs"],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
         "hooks": [
           {
             "type": "command",

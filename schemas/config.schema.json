@@ -65,6 +65,7 @@
           "OR015",
           "OR016",
           "OR017",
+          "OR018",
           "CC001",
           "CC002",
           "CC003",
@@ -187,6 +188,7 @@
               "OR015",
               "OR016",
               "OR017",
+              "OR018",
               "CC001",
               "CC002",
               "CC003",
@@ -361,6 +363,20 @@
           "irreversible"
         ]
       }
+    },
+    "contract": {
+      "anyOf": [
+        {
+          "type": "string",
+          "enum": [
+            "on",
+            "off"
+          ]
+        },
+        {
+          "type": "boolean"
+        }
+      ]
     }
   },
   "additionalProperties": false

@@ -365,6 +365,34 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
+        "contract": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "line": {
+                "type": "string"
+              },
+              "calls": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lifted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "line",
+              "calls",
+              "lifted"
+            ],
+            "additionalProperties": false
+          }
+        },
         "items": {
           "type": "array",
           "items": {
@@ -601,6 +629,7 @@
         "recorded",
         "blocked",
         "asked",
+        "contract",
         "items"
       ],
       "additionalProperties": false

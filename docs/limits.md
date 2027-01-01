@@ -43,6 +43,11 @@ covers what it sees, what it misses, and what happens when Overreach itself brea
 - **Resources only a provider knows.** `overreach env scan` reads files, not cloud APIs: a Railway
   volume id or an RDS snapshot can't be placed in an environment from the project, so OR011 still
   asks about them.
+- **Task contracts read the request, not your intent.** The drafter knows verbs, environments,
+  branches and names in backticks. A broad request drafts a broad line ("delete all the data" →
+  allow deletes), and a request it doesn't recognize drafts nothing. Approve only what you've read.
+- **Contract files and the shell.** While contracts are on, the hook blocks tool calls that write
+  `~/.overreach/claude-code/*.contract.json`, but a script the agent writes and runs isn't read.
 - **Subagents.** The Claude Code hook checks a subagent's calls, but the history it reads may not
   include the instructions the subagent was given. Rules that compare an action to what was asked
   then have less to go on.

@@ -45,6 +45,7 @@ export const RULE_ID_VALUES = [
   "OR015",
   "OR016",
   "OR017",
+  "OR018",
   "CC001",
   "CC002",
   "CC003",

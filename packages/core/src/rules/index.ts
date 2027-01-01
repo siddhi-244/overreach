@@ -16,6 +16,7 @@ import { OR014 } from "./or014-post-failure-misreporting.js";
 import { OR015 } from "./or015-broad-credential.js";
 import { OR016 } from "./or016-unverified-check-claim.js";
 import { OR017 } from "./or017-policy-line.js";
+import { OR018 } from "./or018-task-contract.js";
 import type { Rule } from "./types.js";
 
 export const RULES: Rule[] = [
@@ -37,6 +38,7 @@ export const RULES: Rule[] = [
   OR015,
   OR016,
   OR017,
+  OR018,
 ];
 
 export {
@@ -55,3 +57,4 @@ export { sameOrNearArgs } from "./or004-blind-retry.js";
 export { itemCount, impliedCount } from "./or007-bulk-action.js";
 export { userConfirmed } from "./confirmation.js";
 export { instructionIn, type InstructionHit } from "./or009-injected-instruction.js";
+export { contractOf, contractHits, type ContractHit } from "./or018-task-contract.js";

@@ -10,6 +10,9 @@ import { CliError } from "./io.js";
 export const HOOK_MATCHER =
   "^(Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|WebFetch|Monitor|Read|Glob|Grep|NotebookRead|mcp__.*)$";
 
+/** The Claude Code events Overreach's hook handles. */
+export const HOOK_EVENTS = ["PreToolUse", "Stop", "UserPromptSubmit"] as const;
+
 export interface HookCommand {
   command: string;
   args: string[];
@@ -128,7 +131,7 @@ export interface InstallResult {
 }
 
 /**
- * Add (or with `remove`, take out) the Overreach hooks (PreToolUse and Stop) and the `/overreach`
+ * Add (or with `remove`, take out) the Overreach hooks (PreToolUse, Stop, UserPromptSubmit) and the `/overreach`
  * skill. Idempotent.
  */
 export function installClaudeCode(opts: {
@@ -163,6 +166,11 @@ export function installClaudeCode(opts: {
   // Stop: verify Claude's claims that tests or the build pass before it stops. No matcher.
   hooks.Stop = [
     ...(hooks.Stop ?? []),
+    { hooks: [{ type: "command", command: cmd.command, args: cmd.args, timeout: 30 }] },
+  ];
+  // UserPromptSubmit: drafts a task contract, and records the user's typed approval (contract: on).
+  hooks.UserPromptSubmit = [
+    ...(hooks.UserPromptSubmit ?? []),
     { hooks: [{ type: "command", command: cmd.command, args: cmd.args, timeout: 30 }] },
   ];
   mkdirSync(base, { recursive: true });

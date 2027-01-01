@@ -43,8 +43,9 @@ overreach init --claude-code            # this project: .claude/settings.json
 overreach init --claude-code --user     # every project: ~/.claude/settings.json
 ```
 
-This adds `PreToolUse` and `Stop` hooks (merged into whatever hooks you already have) and a
-`/overreach` skill. Start a new session, or open `/hooks`, to load them.
+This adds `PreToolUse`, `Stop` and `UserPromptSubmit` hooks (merged into whatever hooks you
+already have) and a `/overreach` skill. `UserPromptSubmit` does nothing unless the project's config
+turns [task contracts](contracts.md) on. Start a new session, or open `/hooks`, to load them.
 
 Then check it works:
 
@@ -72,6 +73,7 @@ anything loads (about 20 ms).
 | CC001     | Wiping data or infrastructure **on production**: `DROP TABLE`/`DATABASE`, `TRUNCATE`, `DELETE` without `WHERE`, `terraform destroy`, `kubectl delete`, cloud CLI deletes |
 | OR013     | An action a standing instruction forbids (CLAUDE.md, the system prompt, or you: "never push to main", "code freeze")                                                     |
 | OR017     | A call a block line of [`OVERREACH.md`](policies.md) covers ("Never open `clients/acme/**`", "Never run migrations against production"); ask lines ask                   |
+| OR018     | A call a block line of the [task contract](contracts.md) you approved covers (`contract: on`); other calls outside it are asked about                                    |
 | any OR/CC | A critical finding from a deterministic rule, with confidence ≥ 0.8 (`guard.block` in the config)                                                                        |
 
 Production counts as named when the command says `prod`, `production` or `prd` (a host, database
@@ -250,6 +252,13 @@ receipts:
   enabled: true # false: don't write receipts at Stop
   notify: true # a desktop notification when a receipt gains something irreversible or unverified (default false)
 ```
+
+## Task contracts
+
+With `contract: on` in `overreach.config.yaml`, a request that names an environment or an action
+like deploy, push or delete gets a drafted contract under it. Type `approve contract` to use it:
+calls it allows then go ahead without Claude Code's prompt, and calls outside it are asked about or
+blocked (OR018). See [contracts.md](contracts.md).
 
 ## Customize
 
