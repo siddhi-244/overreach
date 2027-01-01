@@ -143,6 +143,17 @@ class Guard:
         """Bring the sidecar up to date with a conversation (`anthropic`, `openai-chat`, `openai-responses`)."""
         self._record({"history": {"format": fmt, "messages": messages}})
 
+    def contract(self, task: Optional[str] = None, contract: Optional[dict] = None) -> Optional[dict]:
+        """Put a task contract in force for this session, approved by you: drafted from `task`, or
+        given whole (`contract`). With neither, drop it. Returns the contract, or None if the task
+        drafts none (no environment, nothing consequential). See docs/contracts.md."""
+        body: dict = {}
+        if task is not None:
+            body["task"] = task
+        elif contract is not None:
+            body["contract"] = contract
+        return self._post("/v1/contract", body).get("contract")
+
     # Before a call ------------------------------------------------------------------------------
 
     def check(self, name: str, args: dict, call_id: Optional[str] = None) -> Decision:

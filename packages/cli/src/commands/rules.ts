@@ -157,7 +157,7 @@ function same(a: PolicyLine, b: PolicyLine): boolean {
 }
 
 /** CLAUDE.md files Claude Code loads for this project: project, local, `.claude/rules`, user. */
-function claudeMdFiles(
+export function claudeMdFiles(
   cwd: string,
   home: string,
   claudeDir: string,

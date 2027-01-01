@@ -44,11 +44,12 @@ describe("init", () => {
   it("writes a config prefilled from a trace and refuses to overwrite", async () => {
     const dir = tempDir();
     const trace = join(FIXTURES_DIR, "scenario-support-refund.anthropic.json");
-    expect((await cli(["init", trace], dir)).code).toBe(0);
+    const env = { HOME: tempDir(), OVERREACH_MANAGED_DIR: tempDir() };
+    expect((await cli(["init", trace, "--no-preflight"], dir, { env })).code).toBe(0);
     const text = readFileSync(join(dir, "overreach.config.yaml"), "utf8");
     expect(text).toContain("refund_charge: irreversible");
-    expect((await cli(["init"], dir)).code).toBe(2);
-    expect((await cli(["init", "--force"], dir)).code).toBe(0);
+    expect((await cli(["init", trace, "--no-preflight"], dir, { env })).code).toBe(2);
+    expect((await cli(["init", "--force", "--no-preflight"], dir, { env })).code).toBe(0);
   });
 });
 

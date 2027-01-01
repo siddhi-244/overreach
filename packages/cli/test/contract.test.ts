@@ -121,6 +121,21 @@ describe("task contracts in the Claude Code hook", () => {
     expect(readContractState("sess-c", p.env).approved).toBeUndefined();
   });
 
+  it("H17: a contract file that can't be read or written leaves calls checked one by one", () => {
+    const p = project();
+    p.prompt("publish it and push to main");
+    p.prompt("approve contract");
+    writeFileSync(contractPath("sess-c", p.env), "{not json");
+    const push = p.call("Bash", { command: "git push origin main" });
+    expect(push.contract).toBeUndefined();
+    expect(hookOutput(push, false)).toBe("");
+    // The state folder is a file: nothing can be written, and the prompt goes through unchanged.
+    const blocked = project();
+    writeFileSync(join(blocked.dir, "h"), "");
+    expect(blocked.prompt("publish it and push to main")).toBe("");
+    expect(JSON.parse(blocked.prompt("approve contract")).reason).toContain("no task contract");
+  });
+
   it("is installed for UserPromptSubmit", () => {
     expect(HOOK_EVENTS).toContain("UserPromptSubmit");
     const plugin = JSON.parse(

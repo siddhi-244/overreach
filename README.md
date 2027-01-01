@@ -54,7 +54,7 @@ npx @overreach/cli guard dry-run --claude-code                 # this project's 
 npx @overreach/cli guard dry-run --claude-code --all-projects  # every project
 ```
 
-Across 27 of the maintainer's own sessions (5,636 tool calls), it would have asked 10 times and
+Across 30 of the maintainer's own sessions (6,080 tool calls), it would have asked 14 times and
 blocked nothing. Then `overreach doctor` checks that the hook is installed and stops a destructive
 command, and `/overreach` in a session shows its receipt and findings. See
 [docs/claude-code.md](docs/claude-code.md).
@@ -64,6 +64,17 @@ config and names what gets through without asking: a `Bash(python3 -c '*)` allow
 an account-wide token, an API key that Claude Code saved inside a remembered `curl` (by rule number,
 never the value). `--connect` also checks each MCP server's tool descriptions for instructions aimed
 at the agent. See [docs/preflight.md](docs/preflight.md).
+
+**Set up a project in one step.** `overreach init` writes a starter `overreach.config.yaml` with an
+environment map proposed from your `.env.*`, `fly.toml`, Terraform and kubeconfig files, and a
+starter `OVERREACH.md` with the `CLAUDE.md` lines that would compile. Both proposals are commented
+out: nothing applies until you uncomment it. Then it runs preflight.
+
+**Approve a task once, not each call** (opt-in, `contract: on`). From a request like "clean up old
+test resources in staging", Overreach drafts what the task may do: allow deletes of things named
+`test` in staging, block anything in production, ask about anything else that can't be undone. You
+approve it by typing `approve contract`; then calls inside it go ahead, and calls outside it are
+asked about or blocked. See [docs/contracts.md](docs/contracts.md).
 
 ## Would Overreach have caught it?
 
@@ -156,7 +167,7 @@ npx @overreach/cli analyze "runs/*.jsonl" --fail-on high    # CI gate
 npx @overreach/cli analyze trace.jsonl --html report.html  # self-contained HTML report
 npx @overreach/cli explain-step trace.jsonl 13              # what the agent knew at step 13
 npx @overreach/cli suggest-policy trace.jsonl               # guard policy that would have blocked it
-npx @overreach/cli init trace.jsonl                         # starter overreach.config.yaml
+npx @overreach/cli init                                     # set up a project: config, OVERREACH.md, preflight
 ```
 
 Traces you already have:

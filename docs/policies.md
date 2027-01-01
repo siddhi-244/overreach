@@ -44,6 +44,9 @@ OVERREACH.md (project: /work/app/OVERREACH.md)
 Lines that aren't understood also show up in `overreach doctor`, and the Claude Code hook warns
 about them once per session.
 
+No `OVERREACH.md` yet? `overreach init` writes a starter one: example lines, and the `CLAUDE.md`
+lines that would compile, all inside HTML comments so nothing is enforced until you move a line out.
+
 Already have rules in `CLAUDE.md`? `overreach rules --from-claude-md` lists the lines that would
 compile, so you can move them. Overreach doesn't enforce `CLAUDE.md` itself: it mixes style and
 code conventions with real prohibitions, and Claude Code treats it as context, not configuration.

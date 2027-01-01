@@ -52,6 +52,9 @@ again later and it leaves out what the config already has.
 
 It looks three folders deep and skips dependencies, builds and test fixtures.
 
+`overreach init` runs the same scan and writes its proposal into the starter config, commented out:
+check each entry, then uncomment it.
+
 ## What it never does
 
 - **Read a value.** From `.env` files it keeps only a URL's host: `postgres://app:secret@db.acme.io:5432/app`

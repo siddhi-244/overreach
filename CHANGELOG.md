@@ -1,8 +1,24 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+Set a project up before the agent runs, and bring the person in once per task instead of once per
+call: rules in plain English (`OVERREACH.md`), an environment map from the project's own files, a
+preflight of what an agent could already do, and task contracts.
+
+Fewer false asks: replayed over the same 30 real Claude Code sessions (3,913 consequential calls),
+0.4.0 asks 62 times and blocks 4 times; 0.5.0 asks 14 times and blocks nothing (15.9 → 3.6 asks per
+1,000 consequential calls). Every call 0.5.0 no longer flags was an expired code freeze (OR013) or
+the agent's own file read as an invented identifier (OR001); nothing new is flagged.
 
 ### New
+
+- **`overreach init` sets up a project.** It writes a starter `overreach.config.yaml` with the
+  environment map `env scan` proposes, and a starter `OVERREACH.md` with example rules and the
+  `CLAUDE.md` lines that would compile. Both proposals are commented out, so nothing applies until
+  you uncomment it. Then it runs preflight and shows what fails, and whether the hook is installed.
+  `init --claude-code` shows the preflight summary after installing the hook. An existing config or
+  `OVERREACH.md` is kept (`--force` replaces the config).
 
 - **`OVERREACH.md`: rules in plain English, enforced.** One rule per line, in the project root or
   `~/.overreach/`: "Never open `clients/acme/**`", "Never run migrations against production",
@@ -38,12 +54,22 @@
   you approve it by typing `approve contract`; the hook records it from your prompt, never from a
   tool call. Calls inside it go ahead without asking; calls outside it are asked about or blocked
   (new rule OR018). A contract lifts asks, never blocks. SDK: `guard.session({ task, contract: true })`;
-  sidecar: `POST /v1/contract`. `guard dry-run --contracts` shows what approved contracts would
+  sidecar: `POST /v1/contract`; Python: `guard.contract(task=...)`. `guard dry-run --contracts` shows what approved contracts would
   have changed in your sessions. See [docs/contracts.md](docs/contracts.md).
 - **OR009 reads tool descriptions.** In the MCP proxy and the SDK, a call that uses a path, address
   or URL that only a tool's description named (the "tool poisoning" pattern) is blocked.
 - **An `environments:` host matches a URL with that host**: `api.acme.io` now covers
   `https://api.acme.io/v1/orders/42`.
+
+### Changed
+
+- **`overreach init` without a trace no longer stops at an existing config.** It keeps the file
+  and goes on to `OVERREACH.md` and preflight. With a trace it still refuses unless `--force`.
+  `--no-preflight` skips preflight.
+- **The Claude Code hook also runs on `UserPromptSubmit`** (plugin, and `init --claude-code`). It
+  does nothing unless the project's config has `contract: on`, and answers before loading anything
+  otherwise. Settings installs from 0.4.0 keep working; reinstall to get task contracts, and
+  `overreach doctor` says so when contracts are on.
 
 ### Fixed
 

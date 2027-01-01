@@ -6,13 +6,18 @@ A guard hook, an undo for destructive shell commands, a check on "tests pass" cl
   checks it against the session so far. It blocks wiping production data or infrastructure and
   actions your CLAUDE.md or you forbade ("never push to main", "code freeze"). It asks before
   force-pushes, `git reset --hard` and deletes outside the project. Everything else is left to
-  Claude Code's own permissions. Replayed over 31 real sessions (4,440 consequential calls), it
-  asked once and blocked nothing. When it asks, the prompt says what the command would actually do,
+  Claude Code's own permissions. Replayed over 30 real sessions (3,913 consequential calls), it
+  asked 14 times and blocked nothing. When it asks, the prompt says what the command would actually do,
   measured without running it ("Would delete 214 files (38 MB); 3 have uncommitted changes").
 - **`OVERREACH.md`.** Rules in plain English that the hook enforces, one per line: "Never open
   `clients/acme/**`", "Never run migrations against production", "Ask before pushing to `main`".
   `npx @overreach/cli rules --explain` shows how each line was understood. Details:
   [docs/policies.md](https://github.com/siddhi-244/overreach/blob/main/docs/policies.md).
+- **Task contracts** (opt-in: `contract: on` in `overreach.config.yaml`). From a request that
+  names an environment or an action like deploy, push or delete, Overreach drafts what the task may
+  do and shows it under your prompt. Type `approve contract` to use it: calls inside it go ahead
+  without a prompt, calls outside it are asked about or blocked. Details:
+  [docs/contracts.md](https://github.com/siddhi-244/overreach/blob/main/docs/contracts.md).
 - **Undo.** Before an `rm` inside the project, a `git reset --hard`, `checkout -- .` or `clean`, it
   saves what would be lost (outside your repo's branches and index), and
   `npx @overreach/cli undo` puts it back. Claude Code's `/rewind` can't undo shell commands.

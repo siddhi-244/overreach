@@ -29,6 +29,14 @@ class ClientTest(unittest.TestCase):
         self.assertIn("OR011", ctx.exception.decision.reason)
         self.assertTrue(ctx.exception.decision.ask)
 
+    def test_task_contract(self):
+        c = self.guard.contract(task="Don't push anything yet")
+        self.assertEqual(c["approved"]["by"], "caller")
+        self.guard.user("Don't push anything yet")
+        d = self.guard.check("Bash", {"command": "git push origin feature"})
+        self.assertEqual(d.decision, "block")
+        self.assertIsNone(self.guard.contract(task="fix the typo"))
+
     def test_unreachable_sidecar(self):
         with self.assertRaises(GuardUnavailable):
             Guard(url="http://127.0.0.1:9", timeout=0.5).check("x", {})

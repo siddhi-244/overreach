@@ -1,6 +1,6 @@
 name: Publish overreach-guard to PyPI
 
-# Runs on a release tag (v0.4.0). Uses PyPI trusted publishing: no API token is stored here.
+# Runs on a release tag (v0.5.0). Uses PyPI trusted publishing: no API token is stored here.
 # One-time setup on pypi.org: add a trusted publisher for the project overreach-guard with
 # owner siddhi-244, repository overreach, workflow pypi.yml, environment pypi.
 

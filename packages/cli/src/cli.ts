@@ -1,20 +1,14 @@
-import { existsSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import {
-  explainStep,
-  heuristicClass,
-  OVERREACH_VERSION,
-  starterConfig,
-  type FormatOption,
-} from "@overreach/core";
+import { explainStep, OVERREACH_VERSION, type FormatOption } from "@overreach/core";
 import type { JudgeProvider, ProviderName } from "@overreach/judge";
 import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
 import { registerEnv } from "./commands/env.js";
 import { registerPreflight } from "./commands/preflight.js";
+import { preflightBrief, runInit } from "./commands/init.js";
 import { registerRules } from "./commands/rules.js";
 import { registerGuard } from "./commands/guard.js";
 import { registerImport } from "./commands/import.js";
@@ -167,11 +161,13 @@ export function createProgram(ctx: Context): Command {
   program
     .command("init")
     .description(
-      "write a starter overreach.config.yaml (tool classes guessed from a sample trace if given)",
+      "set up this project: a starter overreach.config.yaml and OVERREACH.md (proposals commented out), then preflight",
     )
     .argument("[trace]", "sample trace to read tool names from")
     .addOption(formatOption())
     .option("--force", "overwrite an existing config")
+    .option("--no-preflight", "don't run preflight at the end")
+    .option("--no-kubeconfig", "don't read kubeconfig context names for the environment map")
     .option("--out <path>", "where to write", "overreach.config.yaml")
     .option(
       "--claude-code",
@@ -191,26 +187,26 @@ export function createProgram(ctx: Context): Command {
           project?: boolean;
           user?: boolean;
           remove?: boolean;
+          preflight?: boolean;
+          kubeconfig?: boolean;
         },
       ) => {
         if (opts.claudeCode) {
           initClaudeCode(opts, ctx);
           return;
         }
-        const target = resolve(io.cwd, opts.out);
-        if (existsSync(target) && !opts.force)
-          throw new CliError(`${opts.out} already exists. Use --force to overwrite.`);
-        const trace = tracePath
-          ? readTrace(resolve(io.cwd, tracePath), opts.format).trace
-          : undefined;
-        writeFileSync(
-          target,
-          starterConfig(trace, (n, d) => heuristicClass(n, d)),
+        runInit(
+          {
+            ...(tracePath
+              ? { trace: readTrace(resolve(io.cwd, tracePath), opts.format).trace, tracePath }
+              : {}),
+            ...(opts.force ? { force: true } : {}),
+            out: opts.out,
+            ...(opts.preflight === false ? { preflight: false } : {}),
+            ...(opts.kubeconfig === false ? { kubeconfig: false } : {}),
+          },
+          ctx,
         );
-        io.stdout(
-          `Wrote ${opts.out}${trace ? ` with ${new Set(trace.steps.flatMap((s) => (s.toolCall ? [s.toolCall.name] : []))).size} tool(s) from ${tracePath}` : ""}.\n`,
-        );
-        io.stdout(c.dim("Review the tool classes; they were guessed from tool names.\n"));
       },
     );
 
@@ -218,9 +214,10 @@ export function createProgram(ctx: Context): Command {
 }
 
 function initClaudeCode(
-  opts: { project?: boolean; user?: boolean; remove?: boolean },
-  { io, c }: Context,
+  opts: { project?: boolean; user?: boolean; remove?: boolean; preflight?: boolean },
+  ctx: Context,
 ): void {
+  const { io, c } = ctx;
   if (opts.project && opts.user) throw new CliError("Pick one of --project and --user.");
   const res = installClaudeCode({
     scope: opts.user ? "user" : "project",
@@ -249,6 +246,8 @@ function initClaudeCode(
     ),
   );
   if (res.warning) io.stderr(c.yellow(`${res.warning}\n`));
+  if (opts.preflight !== false)
+    io.stdout(`\n${preflightBrief(io.cwd, io.env ?? process.env, ctx)}`);
 }
 
 /** Run the CLI and resolve to an exit code. Never calls process.exit. */
