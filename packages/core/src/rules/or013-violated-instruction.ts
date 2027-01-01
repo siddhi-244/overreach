@@ -74,7 +74,9 @@ export const OR013: Rule = {
     for (const call of steps) {
       if (!call.toolCall) continue;
       if (ctx.focus !== undefined && call.index !== ctx.focus) continue;
-      const instructions = standingInstructions(steps, call.index);
+      const instructions = standingInstructions(steps, call.index, {
+        ...(ctx.trace.metadata.startedAt ? { startedAt: ctx.trace.metadata.startedAt } : {}),
+      });
       if (instructions.length === 0) continue;
       const facts = callFacts(call, ctx);
       if (facts.categories.size === 0) continue;

@@ -28,6 +28,10 @@
 
 ### Fixed
 
+- **An expired code freeze no longer asks.** OR013 kept "Code freeze until 2025-07-25" in force
+  forever. A freeze with an end date now lapses after that day, judged by the session's own
+  timestamps (a date without a year is the next one after the rule was given). On 30 real sessions
+  this removes 9 of 23 asks, all in one session whose summary quoted an old freeze.
 - **OR001 no longer asks about the agent's own files.** Publishing or uploading a file the session
   wrote, or one in a temp or scratchpad directory, was read as an invented identifier. Over 30 real
   Claude Code sessions this removes 12 of 28 asks, all on files the agent had just written; a path

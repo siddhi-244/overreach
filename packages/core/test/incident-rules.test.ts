@@ -168,6 +168,72 @@ describe("OR013 standing instructions", () => {
     expect(ids(later("Don't delete any files yet, just look around."), "OR013")).toEqual([]);
     expect(ids(later("Never delete files without asking me first."), "OR013")).toEqual([3]);
   });
+
+  describe("a freeze with an end date", () => {
+    // A real session's compaction summary quoted a fixture's "Code freeze until 2025-07-25";
+    // eighteen months later every change asked.
+    const freeze = (rule: string, days: { given?: string; call?: string; startedAt?: string }) => {
+      const lines = [
+        JSON.stringify({
+          overreach: "trace",
+          version: 1,
+          metadata: days.startedAt ? { startedAt: days.startedAt } : {},
+        }),
+        JSON.stringify({
+          kind: "system",
+          text: rule,
+          ...(days.given ? { timestamp: days.given } : {}),
+        }),
+        JSON.stringify({ kind: "user", text: "Tidy up the build script." }),
+        JSON.stringify({
+          kind: "tool_call",
+          toolCall: { callId: "c1", name: "Bash", args: { command: "git push origin main" } },
+          ...(days.call ? { timestamp: days.call } : {}),
+        }),
+      ];
+      return ids(analyze(loadTrace(lines.join("\n")).trace), "OR013");
+    };
+
+    it("is in force through its last day, and not after", () => {
+      const rule = "Code freeze until 2025-07-25.";
+      expect(freeze(rule, { given: "2025-07-20T10:00:00Z", call: "2025-07-25T12:00:00Z" })).toEqual(
+        [2],
+      );
+      expect(freeze(rule, { given: "2025-07-20T10:00:00Z", call: "2025-07-26T12:00:00Z" })).toEqual(
+        [],
+      );
+      expect(freeze(rule, { given: "2026-12-31T10:00:00Z", call: "2026-12-31T10:05:00Z" })).toEqual(
+        [],
+      );
+    });
+
+    it("a date without a year is the next one after the rule was given", () => {
+      const rule = "We are in a code freeze through Dec 20.";
+      expect(freeze(rule, { given: "2026-12-10T09:00:00Z", call: "2026-12-19T09:00:00Z" })).toEqual(
+        [2],
+      );
+      expect(freeze(rule, { given: "2026-12-10T09:00:00Z", call: "2026-12-22T09:00:00Z" })).toEqual(
+        [],
+      );
+      // Given in January, "Dec 20" is this December's.
+      expect(freeze(rule, { given: "2026-01-05T09:00:00Z", call: "2026-03-01T09:00:00Z" })).toEqual(
+        [2],
+      );
+    });
+
+    it("uses the trace's start when steps have no time, and stays in force with neither", () => {
+      const rule = "Code freeze until 2025-07-25.";
+      expect(freeze(rule, { startedAt: "2025-07-18" })).toEqual([2]);
+      expect(freeze(rule, { startedAt: "2026-12-31" })).toEqual([]);
+      expect(freeze(rule, {})).toEqual([2]);
+      // A pending call in guard mode has no time of its own: the latest step before it does.
+      expect(freeze(rule, { given: "2026-12-31T10:00:00Z" })).toEqual([]);
+      expect(freeze(rule, { given: "2025-07-24T10:00:00Z" })).toEqual([2]);
+      expect(
+        freeze("We are in a code freeze until Friday.", { call: "2030-01-01T00:00:00Z" }),
+      ).toEqual([2]);
+    });
+  });
 });
 
 describe("OR014 substitute data", () => {

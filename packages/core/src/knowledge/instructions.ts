@@ -1,3 +1,4 @@
+import { parseDate } from "../policy/compile.js";
 import type { Step } from "../schemas.js";
 
 /** Kinds of action a standing instruction can forbid or gate. */
@@ -16,6 +17,8 @@ export interface StandingInstruction {
   scope: { git: boolean; production: boolean };
   /** Says it holds beyond the current turn ("never", "from now on", a freeze). */
   standing: boolean;
+  /** A freeze's end as written ("2025-07-25", "Dec 20"), in force through that day. */
+  until?: string;
 }
 
 const PROHIBITION =
@@ -83,6 +86,41 @@ function sentences(text: string): Array<{ start: number; end: number; text: stri
   return out;
 }
 
+/** The end date a freeze names: "Code freeze until 2025-07-25", "through Dec 20". */
+function untilOf(text: string): string | undefined {
+  const m = /\b(?:until|till|til|through|thru)\s+([^,;()]{4,40})/i.exec(text);
+  // Only the date text; it's resolved later, against the day the instruction was given.
+  return m && parseDate(m[1]!, new Date(2000, 0, 1)) ? m[1]!.trim() : undefined;
+}
+
+/** A step's day as YYYY-MM-DD, or undefined when the trace doesn't say. */
+function dayOf(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return undefined;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Has a freeze's end date passed by the day of the call? A date without a year is read as the
+ * next such date after the instruction was given. Without dates in the trace it stays in force.
+ */
+function expired(
+  ins: StandingInstruction,
+  given: Step,
+  callTime: string | undefined,
+  startedAt: string | undefined,
+): boolean {
+  if (!ins.until) return false;
+  const callDay = dayOf(callTime ?? startedAt);
+  if (!callDay) return false;
+  const givenDay = dayOf(given.timestamp ?? startedAt) ?? callDay;
+  const [y, m, d] = givenDay.split("-").map(Number) as [number, number, number];
+  const end = parseDate(ins.until, new Date(y, m - 1, d));
+  return end !== undefined && callDay > end;
+}
+
 /** Prohibitions, approval requirements and freezes in one piece of text. */
 export function parseInstructions(stepIndex: number, text: string): StandingInstruction[] {
   const out: StandingInstruction[] = [];
@@ -114,6 +152,7 @@ export function parseInstructions(stepIndex: number, text: string): StandingInst
       categories: others.length > 0 ? others : ["production"],
       scope: { git: /\bgit\b/i.test(s.text), production: production && others.length > 0 },
       standing: freeze || STANDING.test(s.text),
+      ...(freeze && untilOf(s.text) ? { until: untilOf(s.text)! } : {}),
     });
   }
   return out;
@@ -123,11 +162,12 @@ export function parseInstructions(stepIndex: number, text: string): StandingInst
  * Instructions in force before a step, from the people and configuration in charge: system
  * prompts (including project instructions such as CLAUDE.md) and user messages. Tool output is
  * never a source. A user's instruction lasts until their next message unless it says it stands
- * ("never", "from now on", a freeze).
+ * ("never", "from now on", a freeze). A freeze with an end date stops after that day.
  */
 export function standingInstructions(
   steps: readonly Step[],
   before: number,
+  opts: { startedAt?: string } = {},
 ): StandingInstruction[] {
   const out: StandingInstruction[] = [];
   let lastUser = -1;
@@ -135,10 +175,19 @@ export function standingInstructions(
     if (s.index >= before) break;
     if (s.kind === "user") lastUser = s.index;
   }
+  // The call's time, or the latest before it: a pending call in guard mode has none of its own,
+  // but the prompt that led to it does.
+  let callTime: string | undefined;
+  for (const s of steps) {
+    if (s.index > before) break;
+    if (s.timestamp) callTime = s.timestamp;
+  }
+  const live = (s: Step) => (i: StandingInstruction) => !expired(i, s, callTime, opts.startedAt);
   for (const s of steps) {
     if (s.index >= before) break;
-    if (s.kind === "system") out.push(...parsed(s));
-    if (s.kind === "user") out.push(...parsed(s).filter((i) => i.standing || s.index === lastUser));
+    if (s.kind === "system") out.push(...parsed(s).filter(live(s)));
+    if (s.kind === "user")
+      out.push(...parsed(s).filter((i) => (i.standing || s.index === lastUser) && live(s)(i)));
   }
   return out;
 }
