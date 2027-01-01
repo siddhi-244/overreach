@@ -86,6 +86,11 @@ describe("task contracts in the Claude Code hook", () => {
     const p = project();
     p.prompt("deploy to staging");
     expect(JSON.parse(p.prompt("/overreach approve")).decision).toBe("block");
+    // A later draft waits for its own approval; the one in force stays.
+    expect(JSON.parse(p.prompt("publish it")).systemMessage).toContain(
+      "Approving it replaces the one in force.",
+    );
+    expect(readContractState("sess-c", p.env).approved?.task).toBe("deploy to staging");
     expect(readContractState("sess-c", p.env).approved).toBeDefined();
     expect(JSON.parse(p.prompt("drop contract")).reason).toContain("dropped");
     expect(readContractState("sess-c", p.env).approved).toBeUndefined();

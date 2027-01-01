@@ -121,7 +121,7 @@ export function decideClaudeCodePrompt(
     });
     if (!draft) return "";
     writeContractState(sessionId, { ...state, draft }, env);
-    const replaces = state.approved ? " It replaces the one in force." : "";
+    const replaces = state.approved ? " Approving it replaces the one in force." : "";
     return JSON.stringify({
       systemMessage: `Overreach drafted a task contract. Type \`approve contract\` to use it.${replaces}\n${renderContract(draft)}`,
     });
