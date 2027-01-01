@@ -146,7 +146,7 @@ function findPluginRoot(env: Env, marketplace: string): string | undefined {
   return copies[0];
 }
 
-function findInstalls(
+export function findInstalls(
   cwd: string,
   env: Env,
 ): { checks: Check[]; hooks: InstalledHook[]; pluginRoot?: string; usesClaudeCode: boolean } {

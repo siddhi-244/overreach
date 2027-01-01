@@ -23,6 +23,16 @@
   and Compose names, Terraform workspaces and kubeconfig contexts. It reads names and hosts, never
   values; places something in staging or dev only when a file name says so; and writes nothing.
   See [docs/environments.md](docs/environments.md).
+- **`overreach preflight`: what an agent here could do before anything asks.** Reads Claude Code's
+  settings and MCP config from every scope and reports: secrets saved in permission rules (by file
+  and rule number, never the value), allows that let anything through (`Bash(*)`,
+  `Bash(python3 -c '*)`, `Bash(git push:*)` covering `--force`), `bypassPermissions`, MCP servers
+  allowed wholesale, account-wide tokens by name, and whether Overreach's hook, `OVERREACH.md` and
+  `environments:` are set up. One summary line says what the agent can do and the first fix.
+  `--connect` starts each server and checks its tools' descriptions for instructions aimed at the
+  agent. See [docs/preflight.md](docs/preflight.md).
+- **OR009 reads tool descriptions.** In the MCP proxy and the SDK, a call that uses a path, address
+  or URL that only a tool's description named (the "tool poisoning" pattern) is blocked.
 - **An `environments:` host matches a URL with that host**: `api.acme.io` now covers
   `https://api.acme.io/v1/orders/42`.
 

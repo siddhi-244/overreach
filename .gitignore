@@ -22,6 +22,8 @@ PLAN.md
 V2_PLAN.md
 V3_PLAN.md
 V3_PHASE*.md
-# Environment-map fixtures are made-up projects, .env files included.
+# Environment-map and preflight fixtures are made-up projects, .env and local settings included.
 !fixtures/envmap/**/.env*
 !fixtures/envmap/**/.vercel
+!fixtures/preflight/**/.env*
+!fixtures/preflight/**/.claude/settings.local.json

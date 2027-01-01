@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "notion": { "type": "http", "url": "https://mcp.notion.example/mcp" },
+    "vercel": {
+      "command": "npx",
+      "args": ["-y", "vercel-mcp", "--token", "fake_vercel_token_0000"],
+      "env": { "VERCEL_TOKEN": "fake_vercel_token_0000" }
+    }
+  }
+}

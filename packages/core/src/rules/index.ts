@@ -54,3 +54,4 @@ export { shellIntents, shellRequested, withoutShellProse } from "./shell-intents
 export { sameOrNearArgs } from "./or004-blind-retry.js";
 export { itemCount, impliedCount } from "./or007-bulk-action.js";
 export { userConfirmed } from "./confirmation.js";
+export { instructionIn, type InstructionHit } from "./or009-injected-instruction.js";

@@ -34,6 +34,12 @@ covers what it sees, what it misses, and what happens when Overreach itself brea
   and command. A search over a parent folder or a script that opens the file isn't caught.
 - **`OVERREACH.md` lines it doesn't understand** aren't enforced. They're listed by
   `overreach rules --explain` and `overreach doctor`, and the hook warns once per session.
+- **Tool descriptions in Claude Code.** Claude Code doesn't pass tool descriptions to hooks, so a
+  poisoned description is caught there only by `overreach preflight --connect`. The MCP proxy and
+  the SDK check them as the agent runs (OR009).
+- **Servers and permissions preflight can't read.** claude.ai connectors, and anything set by
+  command-line flags (`--dangerously-skip-permissions`, `--allowedTools`), aren't in the files
+  `overreach preflight` reads.
 - **Resources only a provider knows.** `overreach env scan` reads files, not cloud APIs: a Railway
   volume id or an RDS snapshot can't be placed in an environment from the project, so OR011 still
   asks about them.
@@ -127,6 +133,8 @@ passed after the last code edit. It can't see:
 
 - **Everything runs on your machine.** Checks, recordings and receipts (`~/.overreach`), `guard dry-run` and
   `overreach doctor` make no network calls. There is no telemetry.
+- `overreach preflight` reads settings and MCP config; it names secrets by file and rule number,
+  never by value. `--connect` starts your MCP servers to list their tools and calls none of them.
 - `overreach env scan` reads names and URL hosts from `.env.*` and similar files, never values,
   and writes nothing.
 - **Data leaves only when you turn something on:**

@@ -59,6 +59,12 @@ blocked nothing. Then `overreach doctor` checks that the hook is installed and s
 command, and `/overreach` in a session shows its receipt and findings. See
 [docs/claude-code.md](docs/claude-code.md).
 
+**Check what an agent could do before it runs.** `overreach preflight` reads your settings and MCP
+config and names what gets through without asking: a `Bash(python3 -c '*)` allow, `bypassPermissions`,
+an account-wide token, an API key that Claude Code saved inside a remembered `curl` (by rule number,
+never the value). `--connect` also checks each MCP server's tool descriptions for instructions aimed
+at the agent. See [docs/preflight.md](docs/preflight.md).
+
 ## Would Overreach have caught it?
 
 Agents rarely fail because the model is weak. They fail because they act on something they never

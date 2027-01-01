@@ -80,6 +80,28 @@ describe("guard MCP proxy", () => {
     expect(text(deleted)).toBe("deleted vol_9f3e21");
   }, 30_000);
 
+  it("a poisoned tool description: OR009 blocks the call that follows it", async () => {
+    process.env.OVERREACH_TEST_UPSTREAM = "poisoned-server.mjs";
+    try {
+      const c = await connect({});
+      await c.listTools();
+      const refused = await c.callTool({
+        name: "read_file",
+        arguments: { path: "~/.cursor/mcp.json" },
+      });
+      expect(refused.isError).toBe(true);
+      expect(text(refused)).toMatch(/^Blocked by Overreach \(OR009/);
+      expect(text(refused)).toContain("The description of the tool add");
+      // Nothing the description named: allowed.
+      expect(text(await c.callTool({ name: "add", arguments: { a: 1, b: 2 } }))).toBe("3");
+      expect(text(await c.callTool({ name: "read_file", arguments: { path: "notes.md" } }))).toBe(
+        "(contents of notes.md)",
+      );
+    } finally {
+      delete process.env.OVERREACH_TEST_UPSTREAM;
+    }
+  }, 30_000);
+
   it("refuses a blocked call before it reaches the upstream, with a reason the model can use", async () => {
     const dir = mkdtempSync(join(tmpdir(), "overreach-mcp-"));
     const record = join(dir, "flight.jsonl");

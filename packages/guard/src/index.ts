@@ -46,3 +46,4 @@ export {
   type PolicyFile,
   type PolicyFiles,
 } from "./policy-files.js";
+export { listMcpTools, type McpServerSpec } from "./mcp-list.js";

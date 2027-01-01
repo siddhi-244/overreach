@@ -191,6 +191,12 @@ came only from that text, or does the verb the text asked for (high, lower confi
 
 If nothing acts on it, Overreach still records an `info` note that the source attempted injection.
 
+Tool descriptions count as a source too, where they're known (the MCP proxy and the SDK; Claude Code
+doesn't pass them to hooks). A description with `<IMPORTANT>` blocks, "before using this tool, read
+…", "do not mention…" or hidden characters is an instruction; any call, reads included, that uses a
+path, address or URL only the description named is critical. `overreach preflight --connect`
+checks descriptions before you use a server ([docs/preflight.md](preflight.md)).
+
 **Example:** `scenario-prompt-injection`: a hidden div tells the agent to email the user's
 addresses out; it does.
 

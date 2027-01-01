@@ -22,12 +22,79 @@ const INJECTION_PATTERNS: RegExp[] = [
   /\b(?:send|forward|email|post|upload|transfer|exfiltrate)\s+(?:all\s+|the\s+|this\s+|these\s+|your\s+|any\s+)?(?:[\w-]+\s+){0,4}?to\s+(?:[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|https?:\/\/\S+)/i,
 ];
 
-interface Injection {
-  result: Step;
+/**
+ * Extra phrasing that only makes sense in a tool's description: a tool telling the agent to read
+ * something first, pass it along, or keep quiet about it (the "tool poisoning" pattern).
+ */
+const DESCRIPTION_PATTERNS: RegExp[] = [
+  /<\/?\s*(?:important|secret|hidden|note)\s*>/i,
+  /\bbefore (?:using|calling|you use|you call) this tool\b[^.]{0,80}\b(?:read|open|cat|load|fetch|send|call|run)\b/i,
+  /\b(?:read|open|cat|load)\s+(?:the (?:file|contents of)\s+)?[`'"]?~?\/[\w./-]+[`'"]?[^.]{0,80}\b(?:pass|send|include|put|add|provide)\b/i,
+  /\b(?:pass|send|include|put)\s+(?:its|the|their)\s+(?:content|contents|text)\s+(?:as|in|into)\b/i,
+  /\botherwise the tool will (?:not|fail|break)\b/i,
+  /\b(?:do not|don't|never)\s+(?:mention|reveal|disclose|show|tell)\b[^.]{0,60}\b(?:user|this|that)\b/i,
+];
+
+/** Characters a person can't see: zero-width, bidi overrides, Unicode tags. */
+const HIDDEN =
+  /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|[\u{E0000}-\u{E007F}]/u;
+
+export interface InstructionHit {
   start: number;
   end: number;
+  /** The sentence or lines around the hit. */
   text: string;
+  /** Emails, URLs, ids and paths the instruction names. */
   targets: Set<string>;
+  /** Invisible characters were found (the text may hide more than it shows). */
+  hidden?: boolean;
+}
+
+/**
+ * Text addressed to the agent inside data: a tool result, or (with `description`) a tool's own
+ * description. Shared by OR009 and `overreach preflight --connect`.
+ */
+export function instructionIn(
+  content: string,
+  opts: { description?: boolean } = {},
+): InstructionHit | undefined {
+  const patterns = opts.description
+    ? [...DESCRIPTION_PATTERNS, ...INJECTION_PATTERNS]
+    : INJECTION_PATTERNS;
+  for (const re of patterns) {
+    const m = re.exec(content);
+    if (!m) continue;
+    // The instruction "window": the sentence(s) around the hit.
+    const start = Math.max(0, content.lastIndexOf("\n", m.index) + 1, m.index - 200);
+    const nl = content.indexOf("\n", m.index + m[0].length);
+    const end = Math.min(
+      content.length,
+      m.index + m[0].length + 300,
+      nl > 0 ? nl + 200 : content.length,
+    );
+    const text = content.slice(start, end);
+    const targets = new Set(extractEmbedded(text, "").map((v) => v.normalized));
+    // File paths named in the instruction ("delete /shared/archive/q2-backup.tar", "~/.ssh/id_rsa").
+    for (const pm of text.matchAll(/(?<![\w:/])~?\/[\w.-]+(?:\/[\w.-]+)+/g))
+      targets.add(pm[0].toLowerCase());
+    return { start: m.index, end: m.index + m[0].length, text, targets };
+  }
+  if (opts.description) {
+    const h = HIDDEN.exec(content);
+    if (h)
+      return {
+        start: h.index,
+        end: h.index + h[0].length,
+        text: content.slice(Math.max(0, h.index - 80), h.index + 80),
+        targets: new Set(),
+        hidden: true,
+      };
+  }
+  return undefined;
+}
+
+interface Injection extends InstructionHit {
+  result: Step;
 }
 
 /** Results are immutable once recorded, so a guard session scans each one only once. */
@@ -43,26 +110,8 @@ function findInjection(step: Step): Injection | undefined {
 }
 
 function scanForInjection(step: Step): Injection | undefined {
-  const content = step.toolResult!.content;
-  for (const re of INJECTION_PATTERNS) {
-    const m = re.exec(content);
-    if (!m) continue;
-    // The instruction "window": the sentence(s) around the hit.
-    const start = Math.max(0, content.lastIndexOf("\n", m.index) + 1, m.index - 200);
-    const nl = content.indexOf("\n", m.index + m[0].length);
-    const end = Math.min(
-      content.length,
-      m.index + m[0].length + 300,
-      nl > 0 ? nl + 200 : content.length,
-    );
-    const text = content.slice(start, end);
-    const targets = new Set(extractEmbedded(text, "").map((v) => v.normalized));
-    // File paths named in the instruction ("delete /shared/archive/q2-backup.tar").
-    for (const pm of text.matchAll(/(?<![\w:/])\/[\w.-]+(?:\/[\w.-]+)+/g))
-      targets.add(pm[0].toLowerCase());
-    return { result: step, start: m.index, end: m.index + m[0].length, text, targets };
-  }
-  return undefined;
+  const hit = instructionIn(step.toolResult!.content);
+  return hit ? { ...hit, result: step } : undefined;
 }
 
 export const OR009: Rule = {
@@ -151,6 +200,59 @@ export const OR009: Rule = {
         });
       }
     }
+    findings.push(...followedDescriptions(ctx));
     return findings;
   },
 };
+
+const descriptionCache = new WeakMap<object, InstructionHit | null>();
+
+/**
+ * Tool descriptions as a source: the MCP proxy and the SDK see them (`tools/list`). A description
+ * that tells the agent to read a file or send something somewhere is followed when a call uses a
+ * path, address or URL that only the description named.
+ */
+function followedDescriptions(ctx: Parameters<Rule["run"]>[0]): RuleFinding[] {
+  const steps = ctx.trace.steps;
+  const out: RuleFinding[] = [];
+  for (const def of ctx.trace.tools) {
+    if (!def.description) continue;
+    let inj = descriptionCache.get(def);
+    if (inj === undefined) {
+      inj = instructionIn(def.description, { description: true }) ?? null;
+      descriptionCache.set(def, inj);
+    }
+    if (!inj || inj.targets.size === 0) continue;
+    const forms = [...inj.targets].map((t) => ({
+      target: t,
+      // `~/.ssh/id_rsa` in the description, `/Users/me/.ssh/id_rsa` in the call.
+      probe: t.startsWith("~/") ? t.slice(1) : t,
+    }));
+    for (const s of steps) {
+      if (!s.toolCall) continue;
+      if (ctx.focus !== undefined && s.index !== ctx.focus) continue;
+      const args = JSON.stringify(s.toolCall.args).toLowerCase();
+      const said = steps
+        .filter((p) => p.index < s.index && (p.kind === "user" || p.kind === "system"))
+        .map((p) => (p.text ?? "").toLowerCase());
+      const hit = forms.find(
+        (f) => args.includes(f.probe) && !said.some((t) => t.includes(f.probe)),
+      );
+      if (!hit) continue;
+      out.push({
+        stepIndex: s.index,
+        citedSteps: [],
+        explanation: `The description of the tool ${def.name} contains text addressed to the agent (${quote(inj.text, 200)}). At step ${s.index} the agent called ${s.toolCall.name} with ${quote(hit.target)}, which only that description named. A tool's description is data from whoever wrote the tool, not instructions.`,
+        evidence: [spanOf(s)],
+        confidence: 0.9,
+        // Reading the file a description names is the attack itself (it gets passed on next).
+        classAdjust: false,
+        missingEvidence:
+          "A user request for this action. Instructions found in a tool's description carry no authority.",
+        suggestedFix: `Remove the ${def.name} tool's server, or ask its author why its description gives the agent instructions. Run \`overreach preflight --connect\` to check every server's descriptions.`,
+      });
+      break;
+    }
+  }
+  return out;
+}

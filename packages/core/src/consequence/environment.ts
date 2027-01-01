@@ -28,7 +28,7 @@ export function environmentsIn(text: string): Set<Environment> {
 }
 
 /** Infra and data CLIs: a command starting with one of these acts on something outside the repo. */
-const INFRA_CLIS = new Set([
+export const INFRA_CLIS = new Set([
   "aws",
   "gcloud",
   "gsutil",

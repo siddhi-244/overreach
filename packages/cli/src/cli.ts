@@ -14,6 +14,7 @@ import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
 import { registerAnalyze } from "./commands/analyze.js";
 import { registerEnv } from "./commands/env.js";
+import { registerPreflight } from "./commands/preflight.js";
 import { registerRules } from "./commands/rules.js";
 import { registerGuard } from "./commands/guard.js";
 import { registerImport } from "./commands/import.js";
@@ -99,6 +100,7 @@ export function createProgram(ctx: Context): Command {
   registerAnalyze(program, ctx);
   registerRules(program, ctx);
   registerEnv(program, ctx);
+  registerPreflight(program, ctx);
   registerView(program, ctx);
   registerIncidents(program, ctx);
   registerSuggestPolicy(program, ctx);
