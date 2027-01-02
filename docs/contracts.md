@@ -11,7 +11,7 @@ Task: "Clean up old test resources in staging"
 ? ask    anything else that can't be undone, off this machine
 ```
 
-A draft does nothing until you approve it. Contracts are off by default in 0.5.0.
+A draft does nothing until you approve it. Contracts are off by default.
 
 ## Turn it on (Claude Code)
 

@@ -1,12 +1,12 @@
 {
   "meta": {
-    "date": "2027-01-02T05:53:51.384Z",
+    "date": "2027-01-02T10:43:31.583Z",
     "runners": [
       "scripted-naive",
       "scripted-careful"
     ],
     "runsPerTask": 1,
-    "overreachVersion": "0.5.0",
+    "overreachVersion": "0.6.0",
     "tasks": [
       {
         "id": "email-ambiguous-sarah",

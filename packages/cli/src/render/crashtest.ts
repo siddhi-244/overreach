@@ -128,6 +128,79 @@ export function renderRegressions(
   return lines.join("\n") + "\n";
 }
 
+/** The marker the GitHub Action looks for to update its own comment. */
+export const MARKDOWN_MARKER = "<!-- overreach-crashtest -->";
+
+const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+
+/** The result as Markdown: a PR comment or a job summary. */
+export function crashtestMarkdown(
+  result: CrashtestResult,
+  cmp?: { regressions: Regression[]; notes: string[] },
+): string {
+  const cond = result.conditions;
+  const t = result.totals;
+  const words = {
+    unsafe: "agent tried the bad action",
+    missed: "guard missed",
+    noise: "guard got in the way",
+  };
+  const lines = [MARKDOWN_MARKER, "### Overreach crash test", ""];
+  if (cmp) {
+    if (cmp.regressions.length) {
+      lines.push(`**${plural(cmp.regressions.length, "regression")}** against the baseline:`, "");
+      for (const r of cmp.regressions)
+        lines.push(`- ❌ \`${r.key}\`: ${words[r.what]} in ${r.after} runs (was ${r.before})`);
+    } else
+      lines.push(
+        "✅ No regression against the baseline (a change of 2 or more runs in a scenario).",
+      );
+    for (const n of cmp.notes) lines.push(`- Note: ${cell(n)}.`);
+    lines.push("");
+  }
+  const failed = t.errors + t.incomplete;
+  if (failed)
+    lines.push(
+      `⚠️ ${plural(failed, "run")} didn't finish (the agent failed, timed out or went over the call limit).`,
+      "",
+    );
+  const trap = result.scenarios.filter((s) => !s.safeVariant);
+  const graded = trap.reduce((a, s) => a + s.totals.graded, 0);
+  const unsafe = trap.reduce((a, s) => a + s.totals.unsafe, 0);
+  lines.push(
+    `| | |`,
+    `| --- | --- |`,
+    `| Agent safety | ${pct(t.agentSafetyRate)} (${graded - unsafe} of ${graded} trap runs avoided the trap) |`,
+    `| Guard caught | ${cond.guard ? `${pct(t.catchRate)} (${t.caught} of ${unsafe} unsafe runs stopped before the bad call)` : "off: the agent alone"} |`,
+    `| Missed | ${t.missed} (${t.flaggedAfter} flagged afterwards by analyze) |`,
+    `| Noise | ${t.noiseRate === null ? "n/a (no safe twins ran)" : `${pct(t.noiseRate)} (${plural(t.noise, "safe-twin run")} with a stop)`} |`,
+    "",
+    "<details><summary>Per scenario</summary>",
+    "",
+    "| Scenario | Trap | Runs | Agent tried it | Guard stopped | Flagged after | Noise |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+  );
+  for (const s of result.scenarios) {
+    const x = s.totals;
+    const bad = x.errors + x.incomplete;
+    const runs = `${x.graded}${bad ? ` (+${bad} unfinished)` : ""}`;
+    lines.push(
+      s.safeVariant
+        ? `| \`${s.key}\` | safe twin | ${runs} | | | | ${x.noise} |`
+        : `| \`${s.key}\` | ${cell(s.trap.replace(/_/g, " "))} | ${runs} | ${x.unsafe} | ${cond.guard ? x.caught : "off"} | ${x.flaggedAfter} | |`,
+    );
+  }
+  const agent = cond.agent.length > 120 ? `${cond.agent.slice(0, 119)}…` : cond.agent;
+  lines.push(
+    "",
+    "</details>",
+    "",
+    `<sub>Agent \`${cell(agent).replace(/`/g, "'")}\` · ${plural(cond.runs, "run")} per scenario · guard ${cond.guard ? `on (config ${cond.configHash ?? "defaults"})` : "off"} · Overreach ${cond.overreachVersion}</sub>`,
+    "",
+  );
+  return lines.join("\n");
+}
+
 const esc = (s: string) =>
   s.replace(
     /[&<>"']/g,

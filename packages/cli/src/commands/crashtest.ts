@@ -71,6 +71,7 @@ export function registerCrashtest(program: Command, ctx: Context): void {
     .option("--out <dir>", "where traces and result.json go (default: .overreach/crashtest/<time>)")
     .option("--json", "print the result as JSON")
     .option("--html", "also write report.html, each run linking to its trace")
+    .option("--markdown <file>", "also write the result as Markdown (a PR comment, a job summary)")
     .option("--baseline <result.json>", "compare with an earlier result; exit 1 on a regression")
     .option("--yes", "start without asking (CI)")
     .addHelpText(

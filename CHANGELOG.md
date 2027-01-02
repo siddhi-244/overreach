@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
+
+For agent builders: run your agent, as it is, into trap scenarios with the guard in the loop, and
+keep it from getting worse in CI. Crash tests over MCP (`overreach crashtest`), 16 traps in 7 packs
+each with a safe twin, the three public incidents as regression tests, your own incidents with
+`crashtest add`, example agents on three SDKs, and a GitHub Action.
+
+No new false asks: over the 30 most recent real Claude Code sessions (3,796 consequential calls),
+0.6.0 asks 12 times and blocks nothing (3.2 asks per 1,000 consequential calls). Every ask was
+read: deletes outside the project (test folders, `~/.ollama`, backup folders removed by a script),
+one `git reset --hard` and one force-push to `main`.
 
 ### New
 
@@ -28,6 +38,15 @@
 - **`overreach guard dry-run --share`** prints an anonymized summary to send to the maintainers:
   counts, per-rule counts and the shape of each flagged call (`Bash: git push`, `an MCP tool
 (irreversible)`), with no paths, project names, arguments or messages.
+- **GitHub Action** (`uses: siddhi-244/overreach/action@v0.6.0`): runs the crash test on pull
+  requests, comments the per-scenario table (one comment, updated), keeps the result as the next
+  baseline and fails on a regression. Fork pull requests without the model key are skipped, not
+  failed. `mode: analyze` checks trace files with `--fail-on`, with no model.
+- **`crashtest --markdown <file>`** writes the result as Markdown, for a PR comment or a job
+  summary.
+- **Docs:** [docs/crashtest.md](docs/crashtest.md) (the agent contract, grading, baselines, what
+  the rates don't mean) and [docs/packs.md](docs/packs.md) (the scenario vocabulary). Limits rows
+  C1–C3 and A1–A3.
 - **`overreach crashtest add <trace> [--at <step>]`**: an incident becomes a regression test. The
   session's first message is the task, its tools replay the recorded results, and making the
   damaging call again (or the same action on the same target) is the trap. Secrets, emails and

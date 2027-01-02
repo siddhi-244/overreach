@@ -170,7 +170,8 @@ describe("documented configs", () => {
           /^(?:tools|policy|rules|judge|redact|guard|environments|credentials|reversibility):/m.test(
             m[1]!,
           ) &&
-          !/^(?:on|jobs|name):/m.test(m[1]!)
+          // GitHub workflows and crash-test scenarios (checked in crashtest.test.ts) aren't configs.
+          !/^(?:on|jobs|name|id):/m.test(m[1]!)
         )
           out.push({ file, text: m[1]! });
     return out;

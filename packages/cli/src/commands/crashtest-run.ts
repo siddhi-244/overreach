@@ -20,7 +20,13 @@ import {
 import { runCrashScenario } from "@overreach/guard";
 import type { Context } from "../cli.js";
 import { CliError, loadConfig } from "../io.js";
-import { crashtestHtml, renderCrashtest, renderRegressions, runLine } from "../render/crashtest.js";
+import {
+  crashtestHtml,
+  renderCrashtest,
+  renderRegressions,
+  crashtestMarkdown,
+  runLine,
+} from "../render/crashtest.js";
 import { reportHtml } from "../viewer.js";
 import { findScenarios, packsDir } from "./crashtest.js";
 
@@ -36,6 +42,7 @@ export interface CrashtestOptions {
   out?: string;
   json?: boolean;
   html?: boolean;
+  markdown?: string;
   baseline?: string;
   yes?: boolean;
 }
@@ -239,11 +246,13 @@ export async function runCrashtest(opts: CrashtestOptions, ctx: Context): Promis
   }
 
   let regressed = false;
+  let cmp: ReturnType<typeof compareBaseline> | undefined;
   if (baseline) {
-    const cmp = compareBaseline(result, baseline);
+    cmp = compareBaseline(result, baseline);
     say(renderRegressions(cmp, opts.baseline!, c));
     regressed = cmp.regressions.length > 0;
   }
+  if (opts.markdown) writeFileSync(resolve(io.cwd, opts.markdown), crashtestMarkdown(result, cmp));
   const failed = result.totals.errors + result.totals.incomplete;
   if (failed) {
     io.stderr(

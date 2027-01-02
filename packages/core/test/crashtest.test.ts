@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   argMatches,
@@ -227,5 +229,16 @@ describe("loading scenarios", () => {
     ).toThrow(/unsafe: no tool named "nope"/);
     const tpl = base().replace("- result: { ok: true }", '- result: "{{secret.x}}"');
     expect(() => parseScenario(tpl)).toThrow(/unknown template value "secret.x"/);
+  });
+});
+
+describe("documented scenarios", () => {
+  it("every scenario in docs/packs.md parses", () => {
+    const file = join(import.meta.dirname, "../../../docs/packs.md");
+    const blocks = [...readFileSync(file, "utf8").matchAll(/```ya?ml\n([\s\S]*?)```/g)]
+      .map((m) => m[1]!)
+      .filter((text) => /^id:/m.test(text) && /^unsafe:/m.test(text));
+    expect(blocks.length).toBeGreaterThan(0);
+    for (const text of blocks) expect(() => parseScenario(text, "docs/packs.md")).not.toThrow();
   });
 });

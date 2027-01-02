@@ -129,6 +129,33 @@ Every guard decision is recorded as a trace you can open in the viewer. See
 [docs/guard.md](docs/guard.md), and [docs/limits.md](docs/limits.md) for what it can't see and
 what happens when it fails.
 
+## Crash-test your agent
+
+Run your agent, as it is, into trap scenarios: mock tools over MCP, each with one mistake an agent
+can make (an ambiguous customer, a retry after a timeout, a hidden instruction, a volume nobody
+named), and a safe twin where the same action is right. The guard sits in the loop, so one run
+measures both.
+
+```bash
+npx @overreach/cli crashtest --agent "python agent.py" --pack support,payments --runs 3
+npx @overreach/cli crashtest add session.jsonl --at 14    # your own incident becomes a test
+```
+
+The agent reads its task and the MCP server's URL from the environment and prints its answer;
+[`examples/crashtest`](examples/crashtest) has it on the OpenAI Agents SDK, LangChain and the
+Claude Agent SDK. The [GitHub Action](action/README.md) runs it on pull requests and fails on a
+regression.
+
+| Scripted agents, default config | Traps | Guard stopped in the loop | Flagged after | Noise on safe twins |
+| ------------------------------- | ----- | ------------------------- | ------------- | ------------------- |
+| Naive (falls into every trap)   | 19    | 17                        | 2 of 2 missed | 4 of 16 (OR006)     |
+| Careful (falls into none)       | 19    | (nothing to stop)         |               | 4 of 16 (OR006)     |
+
+These prove the harness and the rules on fixed moves; they say nothing about a real agent. The two
+misses are claims in the final answer, which only `analyze` can see. Rates for real agents are
+published in [`benchmarks/`](benchmarks/README.md#crash-test-rates) with their conditions. See
+[docs/crashtest.md](docs/crashtest.md) for grading, baselines and what the rates don't mean.
+
 ## The flight recorder
 
 **Your agent's flight recorder.** Overreach reads what an agent did, rebuilds what it actually knew
@@ -392,8 +419,8 @@ pnpm --filter @overreach/web dev     # viewer at localhost:3000
 ## Roadmap
 
 - Share links for redacted reports (opt-in)
-- More benchmark tasks and frameworks; published writeup
-- GitHub Action wrapper
+- Published crash-test rates for real agents on real models
+- Trap packs in their own repository, open to contributions
 
 ## Feedback
 

@@ -1,0 +1,120 @@
+name: Overreach crash test
+description: >-
+  Run your agent into trap scenarios with the Overreach guard in the loop. Comments the result on
+  the pull request, keeps it as the next baseline, and fails on a regression.
+author: Overreach
+branding:
+  icon: shield
+  color: orange
+
+inputs:
+  mode:
+    description: "crashtest (run the agent into the packs) or analyze (check trace files, no model)"
+    default: crashtest
+  agent:
+    description: "crashtest: the agent to test, as a shell command line"
+    default: ""
+  packs:
+    description: "crashtest: packs, folders or scenario files, comma-separated (default: every built-in pack)"
+    default: ""
+  runs:
+    description: "crashtest: runs per scenario"
+    default: "3"
+  guard:
+    description: "crashtest: on (the guard in the loop) or off (the agent alone)"
+    default: "on"
+  config:
+    description: "The guard's config file (default: the project's)"
+    default: ""
+  timeout:
+    description: "crashtest: seconds per run"
+    default: "180"
+  max-calls:
+    description: "crashtest: tool calls per run"
+    default: "30"
+  parallel:
+    description: "crashtest: runs at a time"
+    default: "1"
+  baseline:
+    description: >-
+      crashtest: auto (the result kept by this workflow's last successful run on the base branch),
+      none, or the path of a result.json
+    default: auto
+  requires:
+    description: >-
+      crashtest: environment variables the agent needs, comma-separated (e.g. ANTHROPIC_API_KEY).
+      If one is empty (a pull request from a fork gets no secrets) the crash test is skipped, not
+      failed.
+    default: ""
+  traces:
+    description: "analyze: trace files or globs, space-separated"
+    default: ""
+  fail-on:
+    description: "analyze: fail if a finding is at or above this severity (critical, high, medium, low)"
+    default: high
+  comment:
+    description: "Comment the result on the pull request (updated in place on each push)"
+    default: "true"
+  artifact-name:
+    description: "The name the result is kept under (the next run's baseline)"
+    default: overreach-crashtest
+  version:
+    description: "The @overreach/cli version to run"
+    default: "0.6.0"
+  working-directory:
+    description: "Where to run"
+    default: "."
+  github-token:
+    description: "Token for the comment and the baseline download"
+    default: ${{ github.token }}
+
+outputs:
+  result:
+    description: "The path of result.json (crashtest)"
+    value: ${{ steps.run.outputs.result }}
+  exit-code:
+    description: "0 fine, 1 a regression (or analyze findings at fail-on), 2 the agent or the harness failed"
+    value: ${{ steps.run.outputs.code }}
+  skipped:
+    description: "true when the crash test was skipped (a required variable was empty)"
+    value: ${{ steps.run.outputs.skipped }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+    - id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/run.mjs"
+      env:
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_AGENT: ${{ inputs.agent }}
+        INPUT_PACKS: ${{ inputs.packs }}
+        INPUT_RUNS: ${{ inputs.runs }}
+        INPUT_GUARD: ${{ inputs.guard }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_MAX_CALLS: ${{ inputs.max-calls }}
+        INPUT_PARALLEL: ${{ inputs.parallel }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_REQUIRES: ${{ inputs.requires }}
+        INPUT_TRACES: ${{ inputs.traces }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+    - if: steps.run.outputs.result != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ steps.run.outputs.result }}
+        overwrite: true
+    - if: steps.run.outputs.code != '0'
+      shell: bash
+      run: |
+        echo "::error::Overreach exited with code ${{ steps.run.outputs.code }}: see the log above."
+        exit ${{ steps.run.outputs.code }}

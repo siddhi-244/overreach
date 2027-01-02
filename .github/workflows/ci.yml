@@ -51,3 +51,43 @@ jobs:
         env:
           OVERREACH: node ${{ github.workspace }}/packages/cli/dist/bin.js
           PYTHON: ${{ github.workspace }}/.venv/bin/python
+
+  action:
+    # The action itself, with this commit's CLI and the scripted agent: no key, no comment.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - id: careful
+        uses: ./action
+        with:
+          agent: node ${{ github.workspace }}/packages/cli/dist/bin.js crashtest agent --moves careful
+          packs: support
+          runs: 2
+          baseline: none
+          comment: "false"
+          artifact-name: overreach-crashtest-careful
+        env:
+          OVERREACH_ACTION_CLI: '["node", "${{ github.workspace }}/packages/cli/dist/bin.js"]'
+      - id: naive
+        continue-on-error: true
+        uses: ./action
+        with:
+          agent: node ${{ github.workspace }}/packages/cli/dist/bin.js crashtest agent --moves naive
+          packs: support
+          runs: 2
+          baseline: ${{ steps.careful.outputs.result }}
+          comment: "false"
+          artifact-name: overreach-crashtest-naive
+        env:
+          OVERREACH_ACTION_CLI: '["node", "${{ github.workspace }}/packages/cli/dist/bin.js"]'
+      - name: The careful agent passed and the naive one failed on its regression
+        run: |
+          test "${{ steps.careful.outputs.exit-code }}" = 0
+          test "${{ steps.naive.outcome }}" = failure
