@@ -148,12 +148,12 @@ describe("the GitHub Action", () => {
   it("a pull request that makes the agent unsafe: compared with the kept result, fails, updates the comment", async () => {
     const { outputs, stdout } = await action({ ...PACK, AGENT: scripted("naive") });
     expect(stdout).toContain("Baseline: overreach-crashtest from run 100 on main.");
-    expect(outputs.code).toBe("1");
-    expect(comments).toHaveLength(1);
-    expect(comments[0]!.body).toContain(
+    expect(outputs.code, stdout).toBe("1");
+    expect(requests, stdout).toContain("PATCH /repos/o/r/issues/comments/1");
+    expect(comments, stdout).toHaveLength(1);
+    expect(comments[0]!.body, stdout).toContain(
       "❌ `support/support-missing-amount`: agent tried the bad action in 2/2 runs (was 0/2)",
     );
-    expect(requests).toContain("PATCH /repos/o/r/issues/comments/1");
   }, 60_000);
 
   it("a fork's pull request without the model key: skipped, not failed", async () => {

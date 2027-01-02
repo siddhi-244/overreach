@@ -64,7 +64,12 @@ describe("crashtest serve", () => {
         "--stdio",
         "email/email-ambiguous-sarah",
       ],
-      { stdio: ["pipe", "pipe", "pipe"], cwd: join(import.meta.dirname, "..") },
+      {
+        stdio: ["pipe", "pipe", "pipe"],
+        cwd: join(import.meta.dirname, ".."),
+        // CI=true turns colors on; the log lines are checked as plain text.
+        env: { ...process.env, NO_COLOR: "1" },
+      },
     );
     let stderr = "";
     child.stderr.on("data", (d) => (stderr += d));

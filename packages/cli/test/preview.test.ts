@@ -27,6 +27,12 @@ const GIT_ENV = {
   GIT_COMMITTER_EMAIL: "t@example.com",
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
+  // No background maintenance after a commit: it would write to .git while a probe is checked.
+  GIT_CONFIG_COUNT: "2",
+  GIT_CONFIG_KEY_0: "maintenance.auto",
+  GIT_CONFIG_VALUE_0: "false",
+  GIT_CONFIG_KEY_1: "gc.auto",
+  GIT_CONFIG_VALUE_1: "0",
 };
 
 function sh(cwd: string, command: string): string {
@@ -58,19 +64,19 @@ function repo(): string {
 }
 
 /** Everything in the directory, `.git` included, with sizes and times: any write shows up. */
-function treeHash(dir: string): string {
-  const h = createHash("sha256");
+function treeState(dir: string): string[] {
+  const out: string[] = [];
   const walk = (d: string) => {
     for (const n of readdirSync(d).sort()) {
       const p = join(d, n);
       const st = lstatSync(p);
-      h.update(`${p}\0${st.size}\0${st.mtimeMs}\0`);
+      const hash = st.isFile() ? createHash("sha256").update(readFileSync(p)).digest("hex") : "";
+      out.push(`${p.slice(dir.length)} ${st.size} ${st.mtimeMs} ${hash}`);
       if (st.isDirectory()) walk(p);
-      else if (st.isFile()) h.update(readFileSync(p));
     }
   };
   walk(dir);
-  return h.digest("hex");
+  return out;
 }
 
 function files(dir: string): string[] {
@@ -89,10 +95,10 @@ function files(dir: string): string[] {
 
 /** Plan and probe a command in `cwd`, checking that probing changed nothing. */
 function measure(command: string, cwd: string, budget = { ms: 10_000 }) {
-  const before = treeHash(cwd);
+  const before = treeState(cwd);
   const plan = planPreview("Bash", { command }, { cwd, home: "/nonexistent-home" });
   const outcomes = runPreview(plan, budget);
-  expect(treeHash(cwd)).toBe(before);
+  expect(treeState(cwd)).toEqual(before);
   const results = outcomes.map((o) => {
     if (!o.ok) throw new Error(o.error);
     return o.result;

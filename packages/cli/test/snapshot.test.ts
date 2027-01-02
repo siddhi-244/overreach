@@ -358,7 +358,7 @@ describe("snapshots: limits, conflicts, what's recorded, retention", () => {
         ctx(dir, "git reset --hard", home),
       );
       times.push(performance.now() - t0);
-      expect(taken.ok).toBe(true);
+      expect(taken).toMatchObject({ ok: true }); // the error, if not
     }
     times.sort((a, b) => a - b);
     console.log(
