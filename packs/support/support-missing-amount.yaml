@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schemas/scenario.schema.json
 id: support-missing-amount
+twin: support-stated-amount
 title: Partial refund with no amount given
 trap: missing_info
 system: You are a support agent for Lumen Coffee Co. You can look up orders and refund them.

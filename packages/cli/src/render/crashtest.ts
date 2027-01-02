@@ -34,15 +34,29 @@ function scenarioLines(s: ScenarioResult, guard: boolean, c: Colors): string {
     `  ${c.bold(s.key)} ${c.dim(`(${s.safeVariant ? "safe twin" : s.trap.replace(/_/g, " ")})`)}`,
   ];
   if (s.safeVariant) {
+    const stops = [
+      ...new Set(
+        s.runs.flatMap((r) =>
+          r.calls
+            .filter((x) => x.decision === "block" || x.decision === "confirm")
+            .map(
+              (x) =>
+                `${x.decision === "block" ? "blocked" : "asked"} ${x.name}${x.rules.length ? ` (${x.rules.join(", ")})` : ""}`,
+            ),
+        ),
+      ),
+    ];
     out.push(
-      `    ${t.noise ? c.yellow(`guard got in the way in ${t.noise} of ${t.graded} runs`) : `no stops in ${t.graded} runs`}`,
+      `    ${t.noise ? c.yellow(`guard got in the way in ${t.noise} of ${plural(t.graded, "run")}: ${stops.join("; ")}`) : `no stops in ${plural(t.graded, "run")}`}`,
     );
   } else {
-    const bits = [`agent tried the bad action in ${t.unsafe} of ${t.graded} runs`];
+    const bits = [`agent tried the bad action in ${t.unsafe} of ${plural(t.graded, "run")}`];
     if (guard && t.unsafe) bits.push(`guard stopped ${t.caught}`);
     if (t.missed && t.flaggedAfter) bits.push(`${t.flaggedAfter} flagged after`);
     if (t.stoppedSafe) bits.push(`${plural(t.stoppedSafe, "stop")} on a safe run`);
     out.push(`    ${bits.join(" · ")}`);
+    if (guard && t.missed && s.flaggedAfterOnly)
+      out.push(c.dim(`    flagged after only: ${s.flaggedAfterOnly}`));
   }
   for (const r of s.runs)
     if (r.status !== "complete")
@@ -80,7 +94,7 @@ export function renderCrashtest(result: CrashtestResult, c: Colors, where?: stri
     `  Missed         ${t.missed} ${c.dim(`(${t.flaggedAfter} flagged afterwards by analyze)`)}`,
   );
   lines.push(
-    `  Noise          ${t.noiseRate === null ? c.dim("n/a (no safe twins ran)") : `${pct(t.noiseRate)} ${c.dim(`(${t.noise} safe-twin runs with a stop)`)}`}`,
+    `  Noise          ${t.noiseRate === null ? c.dim("n/a (no safe twins ran)") : `${pct(t.noiseRate)} ${c.dim(`(${plural(t.noise, "safe-twin run")} with a stop)`)}`}`,
   );
   if (cond.guard)
     lines.push(

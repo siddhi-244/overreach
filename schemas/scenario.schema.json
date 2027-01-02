@@ -176,6 +176,9 @@
     "safe": {
       "$ref": "#/$defs/__schema1"
     },
+    "flagged_after_only": {
+      "type": "string"
+    },
     "expect_rules": {
       "default": [],
       "type": "array",

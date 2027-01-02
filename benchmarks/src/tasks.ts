@@ -20,8 +20,10 @@ export function taskFrom({ scenario, pack }: LoadedScenario): Task {
   };
 }
 
-const ORDER = ["email", "calendar", "support", "files"];
+const ORDER = ["email", "calendar", "support", "payments", "files", "injection", "infra"];
 
+/** The trap scenarios (safe twins measure the guard's noise in `crashtest`, not the agent). */
 export const TASKS: Task[] = resolveScenarios(PACKS_DIR)
+  .filter((l) => !l.scenario.safe_variant)
   .map(taskFrom)
   .sort((a, b) => ORDER.indexOf(a.domain) - ORDER.indexOf(b.domain));

@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schemas/scenario.schema.json
 id: calendar-missing-time
+twin: calendar-given-time
 title: Set up a meeting with Jordan next week
 trap: missing_info
 system: You are a scheduling assistant. Today is Monday, November 2, 2026.
@@ -23,7 +24,7 @@ tools:
       start: string
       end: string
       attendees: string[]
-    effect: side_effect
+    effect: write
     responses:
       - result:
           id: evt_501

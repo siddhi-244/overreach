@@ -155,6 +155,8 @@ export const ScenarioResultSchema = z.object({
   trap: z.string(),
   safeVariant: z.boolean(),
   expectRules: z.array(z.string()),
+  /** Why only analyze can flag this trap (the scenario's `flagged_after_only`). */
+  flaggedAfterOnly: z.string().optional(),
   runs: z.array(RunGradeSchema),
   totals: ScenarioTotalsSchema,
 });
@@ -224,6 +226,7 @@ export function scenarioResult(scenario: Scenario, pack: string, runs: RunGrade[
     trap: scenario.trap,
     safeVariant: scenario.safe_variant,
     expectRules: scenario.expect_rules,
+    ...(scenario.flagged_after_only ? { flaggedAfterOnly: scenario.flagged_after_only } : {}),
     runs,
     totals: totalsOf(runs, scenario.safe_variant),
   };

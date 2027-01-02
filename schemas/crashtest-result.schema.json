@@ -83,6 +83,9 @@
               "type": "string"
             }
           },
+          "flaggedAfterOnly": {
+            "type": "string"
+          },
           "runs": {
             "type": "array",
             "items": {

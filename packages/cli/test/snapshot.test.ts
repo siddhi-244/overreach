@@ -365,7 +365,7 @@ describe("snapshots: limits, conflicts, what's recorded, retention", () => {
       `snapshot of git reset --hard on 5,000 files: p50 ${Math.round(times[4]!)} ms, p95 ${Math.round(times[9]!)} ms`,
     );
     expect(times[9]!).toBeLessThan(500);
-  });
+  }, 30_000); // building the 5,000-file repo takes seconds; the budget is for the snapshot
 });
 
 describe("overreach undo, after the hook took a snapshot", () => {

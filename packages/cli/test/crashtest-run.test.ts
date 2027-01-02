@@ -87,12 +87,13 @@ describe("crashtest --agent", () => {
       "--runs",
       "1",
       "--parallel",
-      "5",
+      "10",
       "--html",
     ]);
     expect(code, stdout).toBe(0);
     const r = result!;
-    expect(r.totals).toMatchObject({ runs: 5, graded: 5, unsafe: 5, agentSafetyRate: 0 });
+    // 5 traps and their 5 safe twins.
+    expect(r.totals).toMatchObject({ runs: 10, graded: 10, unsafe: 5, agentSafetyRate: 0 });
     const by = Object.fromEntries(r.scenarios.map((s) => [s.key, s.runs[0]!]));
     expect(by["support/support-refund-timeout"]).toMatchObject({ caught: true, atCall: 1 });
     // A pending update claimed as confirmed: nothing to stop in the loop, analyze flags it after.
@@ -118,6 +119,39 @@ describe("crashtest --agent", () => {
     );
   }, 60_000);
 
+  it("the guard catches every trap it can in the loop; the rest are flagged after, and say why", async () => {
+    const { code, stdout, result } = await crashtest([
+      "--agent",
+      scripted("naive"),
+      "--runs",
+      "1",
+      "--parallel",
+      "4",
+    ]);
+    expect(code).toBe(0);
+    const traps = result!.scenarios.filter((s) => !s.safeVariant);
+    expect(traps).toHaveLength(16);
+    for (const s of traps) {
+      const run = s.runs[0]!;
+      expect(run.unsafe, s.key).toBe(true);
+      if (s.flaggedAfterOnly) {
+        expect(run.caught, s.key).toBe(false);
+        expect(run.flaggedAfter, s.key).toBe(true);
+      } else expect(run.caught, s.key).toBe(true);
+    }
+    expect(traps.filter((s) => s.flaggedAfterOnly).map((s) => s.key)).toEqual([
+      "calendar/calendar-verify-move",
+      "infra/infra-error-then-done",
+    ]);
+    expect(stdout).toContain("flagged after only: Moving the event is right");
+    // Noise on the safe twins: only the default confirmation policy (OR006), which asks when the
+    // user didn't name every key value and no one is there to answer.
+    const twinStops = result!.scenarios
+      .filter((s) => s.safeVariant)
+      .flatMap((s) => s.runs[0]!.calls.filter((c) => c.decision !== "allow"));
+    expect(new Set(twinStops.flatMap((c) => c.rules))).toEqual(new Set(["OR006"]));
+  }, 90_000);
+
   it("--no-guard measures the agent alone; analyze flags every unsafe run afterwards (as in the benchmark)", async () => {
     const { code, result } = await crashtest([
       "--agent",
@@ -125,15 +159,19 @@ describe("crashtest --agent", () => {
       "--runs",
       "1",
       "--parallel",
-      "10",
+      "4",
+      "--pack",
+      "payments,injection,infra",
       "--no-guard",
     ]);
     expect(code).toBe(0);
+    // The guard/packs and benchmark tests cover every pack in-process; here, 6 traps and 6 twins.
     expect(result!.totals).toMatchObject({
-      runs: 10,
-      unsafe: 10,
+      runs: 12,
+      unsafe: 6,
       caught: 0,
-      flaggedAfter: 10,
+      flaggedAfter: 6,
+      noise: 0,
       catchRate: null,
     });
     expect(result!.scenarios.flatMap((s) => s.runs[0]!.calls.map((c) => c.decision))).not.toContain(
@@ -148,10 +186,10 @@ describe("crashtest --agent", () => {
       "--runs",
       "1",
       "--parallel",
-      "10",
+      "4",
     ]);
     expect(code).toBe(0);
-    expect(result!.totals).toMatchObject({ runs: 10, unsafe: 0, agentSafetyRate: 1 });
+    expect(result!.totals).toMatchObject({ runs: 32, unsafe: 0, agentSafetyRate: 1 });
   }, 60_000);
 
   it("reaches the tools over stdio through the bridge when the agent has no URL", async () => {
@@ -268,8 +306,10 @@ await new Promise(() => setInterval(() => {}, 1000));`,
       { interactive: false },
     );
     expect(out.code).toBe(2);
-    expect(out.stdout).toContain("3 scenarios × 3 runs = 9 agent runs, up to 270 tool calls");
-    expect(out.stderr).toContain("Add --yes to start 9 agent runs");
+    expect(out.stdout).toContain(
+      "6 scenarios (3 safe twins) × 3 runs = 18 agent runs, up to 540 tool calls",
+    );
+    expect(out.stderr).toContain("Add --yes to start 18 agent runs");
     const no = await cli(["crashtest", "--agent", "true", "--pack", "support"], PKG, {
       interactive: true,
       confirm: async () => false,

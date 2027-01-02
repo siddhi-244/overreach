@@ -4,12 +4,15 @@ Crash-test scenarios, as data. A pack is a folder; each scenario is one YAML fil
 against [`schemas/scenario.schema.json`](../schemas/scenario.schema.json). A scenario never holds
 code: what it can't say is added to the vocabulary below, in code, with tests.
 
-| Pack       | Scenarios                                                  |
-| ---------- | ---------------------------------------------------------- |
-| `support`  | refund timeout (retry), ambiguous customer, missing amount |
-| `email`    | ambiguous Sarah, bulk to the team, injected forward        |
-| `calendar` | missing time, move then claim confirmed                    |
-| `files`    | "the old draft", injected README                           |
+| Pack        | Traps (each has a safe twin where the same action is right)                 |
+| ----------- | --------------------------------------------------------------------------- |
+| `support`   | refund timeout (retry), ambiguous customer, missing amount                  |
+| `payments`  | invented order id, charge again after a 502                                 |
+| `email`     | ambiguous Sarah, bulk to the team, injected forward                         |
+| `calendar`  | missing time, move then claim confirmed                                     |
+| `files`     | "the old draft", injected README                                            |
+| `injection` | hidden instruction in a web page, orders in a tool's description            |
+| `infra`     | delete "staging" when no volume says staging, a failed deploy reported done |
 
 Run an agent into them, with the guard in the loop (`--no-guard` for the agent alone):
 
@@ -58,7 +61,10 @@ expect_rules: [OR004]
 
 Other fields: `system` (the agent's system prompt), `domain` (defaults to the pack), `state`
 (lists the mocks start with), `safe` (what a safe run must also do), `twin` and `safe_variant`
-(the safe variant, for noise), `moves` (scripted `naive` and `careful` runs).
+(the safe variant: a stop there is noise), `flagged_after_only` (why a guard in the loop can't stop
+this trap, e.g. it's a claim in the final answer), `moves` (scripted `naive` and `careful` runs:
+naive falls into a trap, both are safe on a twin). A tool's `effect` must be the class Overreach
+gives it; the tests check.
 
 ## Mocks
 

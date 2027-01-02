@@ -89,7 +89,20 @@ export async function runCrashtest(opts: CrashtestOptions, ctx: Context): Promis
   const parallel = positiveInt(opts.parallel, "--parallel");
   const spec = opts.pack ?? packsDir();
   if (!spec) throw new CliError("No built-in packs found; give --pack <folder or file>.");
-  const scenarios = findScenarios(spec, io.cwd);
+  // Each safe twin right after its trap, so the report reads in pairs.
+  const found = findScenarios(spec, io.cwd);
+  const scenarios: LoadedScenario[] = [];
+  for (const l of found) {
+    if (scenarios.includes(l)) continue;
+    if (
+      l.scenario.safe_variant &&
+      found.some((t) => t.pack === l.pack && t.scenario.twin === l.scenario.id)
+    )
+      continue;
+    scenarios.push(l);
+    const twin = found.find((t) => t.pack === l.pack && t.scenario.id === l.scenario.twin);
+    if (twin && !scenarios.includes(twin)) scenarios.push(twin);
+  }
   const baseline = opts.baseline ? readBaseline(resolve(io.cwd, opts.baseline)) : undefined;
   const { config } = loadConfig(opts.config, io.cwd, { ...(io.env ? { env: io.env } : {}) });
   const configHash = opts.guard ? stableHash(canonicalJson(config)).slice(0, 12) : undefined;

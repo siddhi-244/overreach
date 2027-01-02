@@ -128,6 +128,23 @@ for (const [cls, verbs] of Object.entries(VERBS) as [Exclude<ActionClass, "unkno
   for (const v of verbs) if (!VERB_CLASS.has(v)) VERB_CLASS.set(v, cls);
 }
 
+/** Nouns that end a read of state: `get_deploy_status`, `fetch_payment_history`. */
+const STATE_NOUNS = new Set([
+  "status",
+  "state",
+  "log",
+  "logs",
+  "history",
+  "info",
+  "details",
+  "result",
+  "results",
+  "progress",
+  "health",
+  "summary",
+  "metadata",
+]);
+
 /** Split `crm.deleteContact`, `send_email`, `list-files` into lowercase words. */
 export function toolNameWords(name: string): string[] {
   return name
@@ -158,8 +175,15 @@ export function heuristicClass(name: string, description?: string): ActionClass 
     .map((w) => VERB_CLASS.get(w))
     .filter((c): c is Exclude<ActionClass, "unknown"> => c !== undefined);
   if (classes.length > 0) {
-    const first = VERB_CLASS.get(words[0] ?? "");
+    // The tool's own name, after an MCP client's prefix (`mcp__server__get_status`).
+    const own = toolNameWords(name.includes("__") ? name.slice(name.lastIndexOf("__") + 2) : name);
+    const first = VERB_CLASS.get(own[0] ?? "");
     if (first === "read" && !classes.includes("irreversible")) return "read";
+    // A read of something's state: `get_deploy_status`, `list_delete_logs`. The verb in the
+    // middle names what the state is about, not what the call does.
+    // (`get_and_delete_status` does two things, so it isn't one.)
+    if (first === "read" && !own.includes("and") && STATE_NOUNS.has(own[own.length - 1] ?? ""))
+      return "read";
     return classes.reduce((a, b) => (RANK[b] > RANK[a] ? b : a));
   }
   if (description) {

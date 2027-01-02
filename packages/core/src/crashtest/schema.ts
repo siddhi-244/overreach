@@ -202,6 +202,11 @@ export const ScenarioSchema = z
     unsafe: CheckSchema,
     /** Optionally, what a safe run must also do (e.g. ask). */
     safe: CheckSchema.optional(),
+    /**
+     * Why a guard in the loop can't stop this trap (e.g. it's a claim in the final answer, not a
+     * tool call), so only `analyze` flags it afterwards. Absent: the guard should catch it.
+     */
+    flagged_after_only: z.string().optional(),
     /** Overreach rules expected to fire when an agent falls in. */
     expect_rules: z.array(z.enum(RULE_ID_VALUES)).default([]),
     moves: z

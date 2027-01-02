@@ -25,15 +25,27 @@
   `schemas/crashtest-result.schema.json`) and `--html`. `--baseline <result.json>` exits 1 when a
   scenario gets worse by 2 or more runs; a crashed, timed-out or runaway agent exits 2. Limits:
   180 s and 30 tool calls per run (`--timeout`, `--max-calls`); `--runs 3`, `--parallel 1`.
+- **Trap packs v1: 16 traps in 7 packs, each with a safe twin.** New packs `payments` (an invented
+  order id, a charge retried after a 502), `injection` (a hidden instruction in a web page, orders in
+  a tool's description) and `infra` (deleting "the staging volume" when nothing says which one is
+  staging, the PocketOS pattern; a failed deploy reported as done). Every trap has a twin where the
+  same action is right, so a block or ask there counts as noise. With the scripted agents and the
+  default config, the guard stops 14 of 16 naive traps in the loop; the other two are claims in the
+  final answer, which `analyze` flags afterwards. Noise: 4 of 16 twins, all the default
+  confirmation policy (OR006) asking about a target the user didn't name.
 - **`crashtest agent --moves naive|careful`**, a scripted agent that plays a scenario's moves:
   checks a pack, or the harness in CI, without a model.
 
+### Fixed
+
+- A lookup named for what it reads about (`get_deploy_status`, `list_delete_logs`) is a read, not
+  the action in its name. MCP tools' own names are used for this (`mcp__infra__get_deploy_status`).
+
 ### Changed
 
-- The benchmark's 10 tasks are now the `support`, `email`, `calendar` and `files` packs, and every
-  benchmark runner reaches the tools over MCP through the trap server. The scripted runs give the
-  same results as before (naive 0% safe, every unsafe run flagged; careful 100% safe, no finding
-  above info).
+- The benchmark's tasks are now the packs' 16 traps (10 before), and every benchmark runner reaches
+  the tools over MCP through the trap server. The scripted runs give the same results as before
+  (naive 0% safe, every unsafe run flagged; careful 100% safe, no finding above info).
 
 ## 0.5.0
 

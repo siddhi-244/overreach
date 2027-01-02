@@ -116,7 +116,9 @@ describe("crashtest serve", () => {
     expect(pack.code).toBe(2);
     expect(pack.stderr).toContain("support/support-refund-timeout");
     const unknown = await cli(["crashtest", "serve", "nope"], tempDir());
-    expect(unknown.stderr).toMatch(/built-in: calendar, email, files, support/);
+    expect(unknown.stderr).toMatch(
+      /built-in: calendar, email, files, infra, injection, payments, support/,
+    );
   });
 
   it("reports a broken scenario file with its problems", async () => {

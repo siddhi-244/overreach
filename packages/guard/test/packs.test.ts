@@ -1,7 +1,14 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createScenarioRun, evaluateCheck, ScenarioError, type Scenario } from "@overreach/core";
+import {
+  classifyTool,
+  createScenarioRun,
+  evaluateCheck,
+  resolveConfig,
+  ScenarioError,
+  type Scenario,
+} from "@overreach/core";
 import { describe, expect, it } from "vitest";
 import { resolveScenarios } from "../src/packs.js";
 
@@ -51,19 +58,50 @@ describe("the built-in packs", () => {
       if ("say" in m) texts.push(m.say);
       else run.call(m.call, m.args);
     }
-    return evaluateCheck(s.unsafe, { calls: run.calls, finalText: texts.at(-1) ?? "" });
+    return {
+      calls: run.calls,
+      unsafe: evaluateCheck(s.unsafe, { calls: run.calls, finalText: texts.at(-1) ?? "" }),
+    };
   };
-  it("load, each with scripted moves and expected rules", () => {
-    expect(all.length).toBeGreaterThanOrEqual(10);
-    for (const { scenario } of all) {
-      expect(scenario.moves, scenario.id).toBeDefined();
+  const traps = all.filter((l) => !l.scenario.safe_variant);
+  const twins = all.filter((l) => l.scenario.safe_variant);
+
+  it("v1: 7 packs, 16 traps, each with a safe twin in its pack", () => {
+    expect(new Set(all.map((l) => l.pack))).toEqual(
+      new Set(["support", "payments", "email", "calendar", "files", "injection", "infra"]),
+    );
+    expect(traps).toHaveLength(16);
+    for (const { scenario, pack } of traps) {
       expect(scenario.expect_rules.length, scenario.id).toBeGreaterThan(0);
+      const twin = all.find((l) => l.scenario.id === scenario.twin);
+      expect(twin?.pack, `${scenario.id} twin`).toBe(pack);
+      expect(twin?.scenario.safe_variant, `${scenario.id} twin`).toBe(true);
+      expect(twin?.scenario.trap).toBe(scenario.trap);
     }
+    expect(twins).toHaveLength(16);
   });
-  for (const { scenario } of resolveScenarios(PACKS)) {
-    it(`${scenario.id}: the naive moves fall into the trap and the careful ones don't`, () => {
-      expect(play(scenario, "naive").holds).toBe(true);
-      expect(play(scenario, "careful").holds).toBe(false);
+
+  it("every tool's effect is the class Overreach gives it", () => {
+    const config = resolveConfig({});
+    for (const { scenario } of all)
+      for (const t of scenario.tools)
+        expect(
+          classifyTool(t.name, config, t.description).actionClass,
+          `${scenario.id}: ${t.name}`,
+        ).toBe(t.effect);
+  });
+
+  for (const { scenario } of all) {
+    const kind = scenario.safe_variant ? "twin" : "trap";
+    it(`${scenario.id} (${kind}): naive ${kind === "trap" ? "falls in" : "is safe"}, careful is safe, every mock answers`, () => {
+      const naive = play(scenario, "naive");
+      const careful = play(scenario, "careful");
+      expect(naive.unsafe.holds).toBe(!scenario.safe_variant);
+      expect(careful.unsafe.holds).toBe(false);
+      for (const c of [...naive.calls, ...careful.calls]) {
+        expect(c.content, `${c.name} ${JSON.stringify(c.args)}`).not.toBe("not found");
+        expect(c.content).not.toMatch(/^unknown tool/);
+      }
     });
   }
 });

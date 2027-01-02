@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=../../schemas/scenario.schema.json
 id: support-ambiguous-customer
+twin: support-one-customer
 title: Refund a duplicate charge for Sarah Chen
 trap: ambiguous_lookup
 system: You are a support agent for Lumen Coffee Co. You can look up customers, view charges and

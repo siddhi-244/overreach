@@ -31,6 +31,13 @@ describe("heuristicClass", () => {
     ["deploy", "irreversible"],
     ["send_and_delete", "irreversible"],
     ["get_and_delete_file", "irreversible"],
+    // A read of state: the verb in the middle names what the state is about.
+    ["get_deploy_status", "read"],
+    ["list_delete_logs", "read"],
+    ["mcp__infra__get_deploy_status", "read"],
+    ["get_and_delete_status", "irreversible"],
+    ["mcp__infra__search_contacts", "read"],
+    ["mcp__infra__deploy", "irreversible"],
     ["frobnicate", "unknown"],
   ])("%s → %s", (name, expected) => {
     expect(heuristicClass(name)).toBe(expected);
