@@ -66,3 +66,4 @@ export {
   type StdioBridge,
   type TrapEndpoint,
 } from "./crashtest.js";
+export { fakeModelEnv, serveFakeModel, type FakeModel } from "./fake-model.js";

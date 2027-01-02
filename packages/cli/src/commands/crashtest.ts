@@ -1,10 +1,13 @@
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ScenarioError, type LoadedScenario, type ScenarioCall } from "@overreach/core";
 import {
+  fakeModelEnv,
   resolveScenarios,
   runScriptedAgent,
+  serveFakeModel,
   serveStdioBridge,
   serveTrapHttp,
   serveTrapStdio,
@@ -156,6 +159,59 @@ against --baseline, 2 the agent or the harness failed.`,
       else throw new CliError("No trap server: give --url or set OVERREACH_MCP_URL.");
       const answer = await runScriptedAgent(moves, endpoint, (line) => io.stderr(`${line}\n`));
       io.stdout(`${answer}\n`);
+    });
+
+  cmd
+    .command("fake-model")
+    .description(
+      "run an agent against a fake model that plays a scenario's moves: checks a real agent's wiring without a model key",
+    )
+    .requiredOption("--moves <kind>", "naive or careful")
+    .option("--scenario <file>", "the scenario (default: $OVERREACH_SCENARIO_FILE)")
+    .argument("<command...>", "the agent, after --")
+    .addHelpText(
+      "after",
+      `
+The agent is started with ANTHROPIC_BASE_URL and OPENAI_BASE_URL pointing at the fake model and
+dummy keys, so Anthropic and OpenAI clients reach it unchanged. Use it inside --agent:
+  overreach crashtest --agent "overreach crashtest fake-model --moves naive -- python agent.py"`,
+    )
+    .action(async (command: string[], opts: { moves: string; scenario?: string }) => {
+      const { io } = ctx;
+      const env = io.env ?? process.env;
+      if (opts.moves !== "naive" && opts.moves !== "careful")
+        throw new CliError(`--moves must be naive or careful, got "${opts.moves}".`);
+      const file = opts.scenario ?? env.OVERREACH_SCENARIO_FILE;
+      if (!file) throw new CliError("No scenario: give --scenario or set OVERREACH_SCENARIO_FILE.");
+      const [loaded] = findScenarios(file, io.cwd);
+      const moves = loaded?.scenario.moves?.[opts.moves];
+      if (!moves) throw new CliError(`${file} has no ${opts.moves} moves.`);
+      const model = await serveFakeModel(moves, { log: (l) => io.stderr(`${l}\n`) });
+      try {
+        const child = spawn(command[0]!, command.slice(1), {
+          cwd: io.cwd,
+          env: fakeModelEnv(model.url, env),
+          stdio: ["ignore", "pipe", "pipe"],
+          shell: command.length === 1,
+        });
+        child.stdout.on("data", (d: Buffer) => io.stdout(d.toString("utf8")));
+        child.stderr.on("data", (d: Buffer) => io.stderr(d.toString("utf8")));
+        const code = await new Promise<number>((ok) => {
+          child.on("error", (err) => {
+            io.stderr(`${err.message}\n`);
+            ok(127);
+          });
+          child.on("close", (c, signal) => ok(c ?? (signal ? 1 : 0)));
+        });
+        const r = model.requests;
+        // The agent's own last stderr line says why it failed: the crash test reports that line.
+        if (code !== 0) return ctx.setExitCode(code);
+        io.stderr(
+          `fake model: ${r.anthropic} Anthropic, ${r.responses} Responses, ${r.chat} Chat Completions requests${r.other.length ? `; unanswered: ${r.other.join(", ")}` : ""}\n`,
+        );
+      } finally {
+        await model.close();
+      }
     });
 
   cmd

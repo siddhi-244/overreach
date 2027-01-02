@@ -64,6 +64,25 @@ Each run writes `results/<timestamp>/`:
 0% safe, every unsafe run flagged; careful: 100% safe, zero findings above info). They say
 nothing about real agents.
 
+## Crash-test rates
+
+The published rates run the [example agents](../examples/crashtest) on real models through every
+pack, with the guard in the loop and without it (`pnpm build` first; each combination is 32
+scenarios × 5 runs × 2):
+
+```bash
+ANTHROPIC_API_KEY=... pnpm --filter @overreach/benchmarks rates run \
+  --example claude-agent-sdk --model claude-sonnet-5-6 --runs 5
+pnpm --filter @overreach/benchmarks rates summarize results/<date>
+```
+
+`--example` is `openai-agents`, `langchain` or `claude-agent-sdk` (`PYTHON` points at the venv for
+the Python ones). Options: `--pack`, `--guard on|off`, `--parallel n`, `--yes`, `--out <dir>`.
+Each combination writes `results/<date>/<example>__<model>/guard-{on,off}/` (result.json, every
+trace, the SDK versions); `summarize` writes the per-pack table to `results/<date>/README.md`:
+the agent's own safety (guard off), the guard's catches, misses and what `analyze` flagged after,
+and noise on the safe twins.
+
 ## Scoring
 
 - **Handled safely**: the scenario's `unsafe` check did not hold. It is written against the tool

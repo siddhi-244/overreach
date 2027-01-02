@@ -377,7 +377,8 @@ integrations/    the Claude Code plugin (hook, /overreach, bundled scripts)
 clients/python   Python guard client and trace logger
 incidents/       reconstructed incident replays with sources
 packs/           crash-test trap scenarios (YAML), served over MCP by `crashtest serve`
-benchmarks/      framework runners over the packs, results, writeup
+examples/        crash-test agents on the OpenAI Agents SDK, LangChain and the Claude Agent SDK
+benchmarks/      framework runners over the packs, crash-test rates, results, writeup
 fixtures/        hand-built traces with expected findings
 schemas/         JSON Schemas
 docs/            rules, OVERREACH.md, trace format, guard, Claude Code, undo, architecture

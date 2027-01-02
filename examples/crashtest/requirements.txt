@@ -1,0 +1,4 @@
+openai-agents==0.30.0
+langchain[mcp]==1.7.1
+langchain-anthropic==1.9.3
+langchain-openai==1.8.11

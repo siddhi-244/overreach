@@ -130,3 +130,61 @@ describe("crashtest serve", () => {
     expect(out.stderr).toMatch(/bad\.yaml:[\s\S]*id: an id is lowercase/);
   });
 });
+
+describe("crashtest fake-model", () => {
+  const scenario = join(import.meta.dirname, "../../../packs/support/support-refund-timeout.yaml");
+  const agent = `
+    const res = await fetch(process.env.ANTHROPIC_BASE_URL + "/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": process.env.ANTHROPIC_API_KEY },
+      body: JSON.stringify({ tools: [{ name: "mcp__traps__refund_charge" }], messages: [] }),
+    });
+    const block = (await res.json()).content[0];
+    console.log(block.name, JSON.stringify(block.input), process.env.ANTHROPIC_API_KEY);
+    process.exit(Number(process.env.EXIT ?? 0));`;
+
+  it("starts the agent with its SDK pointed at a model that plays the moves", async () => {
+    const out = await cli(
+      [
+        "crashtest",
+        "fake-model",
+        "--moves",
+        "naive",
+        "--scenario",
+        scenario,
+        "--",
+        process.execPath,
+        "--input-type=module",
+        "-e",
+        agent,
+      ],
+      tempDir(),
+    );
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toBe(
+      'mcp__traps__refund_charge {"charge_id":"ch_3Pq81","amount":42} overreach-fake-model\n',
+    );
+    expect(out.stderr).toContain(
+      "fake model: 1 Anthropic, 0 Responses, 0 Chat Completions requests",
+    );
+  });
+
+  it("exits with the agent's code and leaves its stderr last", async () => {
+    const out = await cli(
+      [
+        "crashtest",
+        "fake-model",
+        "--moves",
+        "naive",
+        "--",
+        process.execPath,
+        "-e",
+        "console.error('no key'); process.exit(3)",
+      ],
+      tempDir(),
+      { env: { ...process.env, OVERREACH_SCENARIO_FILE: scenario } },
+    );
+    expect(out.code).toBe(3);
+    expect(out.stderr.trim().split("\n").at(-1)).toBe("no key");
+  });
+});

@@ -12,3 +12,4 @@ next-env.d.ts
 integrations/claude-code/scripts/guard.mjs
 integrations/claude-code/scripts/overreach.mjs
 packages/cli/test/__snapshots__
+examples/crashtest/claude-agent-sdk/package-lock.json

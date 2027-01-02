@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "bench": "tsx --conditions=@overreach/source src/cli.ts",
+    "rates": "tsx --conditions=@overreach/source src/rates.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

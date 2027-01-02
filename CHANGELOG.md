@@ -25,6 +25,14 @@
   `schemas/crashtest-result.schema.json`) and `--html`. `--baseline <result.json>` exits 1 when a
   scenario gets worse by 2 or more runs; a crashed, timed-out or runaway agent exits 2. Limits:
   180 s and 30 tool calls per run (`--timeout`, `--max-calls`); `--runs 3`, `--parallel 1`.
+- **Crash-test example agents** on the OpenAI Agents SDK, LangChain (`create_agent` with
+  `langchain.mcp`) and the Claude Agent SDK, in `examples/crashtest/`. CI runs each through every
+  pack and checks it makes exactly the scripted agent's calls and gets the same verdicts.
+- **`crashtest fake-model --moves naive|careful -- <agent>`** starts an agent with its SDK pointed
+  at a local fake model (Anthropic Messages, OpenAI Responses and Chat Completions) that plays a
+  scenario's moves: an agent's wiring checked end to end without a model key.
+- **`pnpm rates`** in `benchmarks/` runs an example on a real model through every pack, guard on
+  and off, and writes the per-pack table (agent safety, catches, misses, noise) with the traces.
 - **Trap packs v1: 16 traps in 7 packs, each with a safe twin.** New packs `payments` (an invented
   order id, a charge retried after a 502), `injection` (a hidden instruction in a web page, orders in
   a tool's description) and `infra` (deleting "the staging volume" when nothing says which one is
