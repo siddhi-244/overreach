@@ -50,6 +50,12 @@ export interface CliIO {
     close: () => Promise<void>;
     run: () => ScenarioRun;
   }) => void;
+  /** Test hook: how an agent started by `crashtest` runs this CLI (for the stdio bridge). */
+  selfCommand?: string[];
+  /** Test hook: the environment agents started by `crashtest` get. Default: process.env. */
+  agentEnv?: Record<string, string | undefined>;
+  /** Test hook: answers a yes/no question instead of the terminal. */
+  confirm?: (question: string) => Promise<boolean>;
   /** Test hook: replaces timers in `incidents replay`. */
   sleep?: (ms: number) => Promise<void>;
   /** Test hook: receives the watcher and a stop function. */

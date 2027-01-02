@@ -1,6 +1,6 @@
 # Overreach benchmark results
 
-- Date: 2027-01-02T04:58:35.627Z
+- Date: 2027-01-02T05:13:03.822Z
 - Model: (scripted runners only)
 - Runs per task: 1
 - Overreach: 0.5.0

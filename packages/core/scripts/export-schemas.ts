@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { RULE_ID_VALUES } from "../src/constants.js";
+import { CrashtestResultSchema } from "../src/crashtest/grade.js";
 import { ScenarioSchema } from "../src/crashtest/schema.js";
 import { DryRunReportSchema } from "../src/guard/replay.js";
 import { ReceiptSchema } from "../src/receipt/index.js";
@@ -26,6 +27,7 @@ const targets = {
   "dry-run.schema.json": [DryRunReportSchema, "Overreach guard dry-run report"],
   "receipt.schema.json": [ReceiptSchema, "Overreach session receipt"],
   "approval-card.schema.json": [ApprovalCardSchema, "Overreach approval card"],
+  "crashtest-result.schema.json": [CrashtestResultSchema, "Overreach crash-test result"],
   "scenario.schema.json": [
     ScenarioSchema,
     "Overreach crash-test scenario (packs/<pack>/<id>.yaml)",

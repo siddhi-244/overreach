@@ -13,6 +13,21 @@
   Streamable HTTP on 127.0.0.1 (random port) or `--stdio`. It accepts both the 2025 handshake and
   the 2026-07-28 stateless protocol, and matches tool names a client prefixes (`mcp__x__tool`).
 
+- **`overreach crashtest --agent "<command>" --pack <packs>`** runs your agent into the traps. Each
+  run starts a fresh trap server and the agent with `OVERREACH_TASK`, `OVERREACH_SYSTEM` and
+  `OVERREACH_MCP_URL` (or `OVERREACH_MCP_STDIO`); it prints its final answer on stdout. Every
+  call goes through the guard with the project's config first (`--no-guard` for the agent
+  alone); a call the guard asks about is refused, since no one is there to approve it. The report
+  keeps the agent and the guard apart: agent safety (the scenario's own check on what the agent
+  tried), guard catches (it stopped the call that sprang the trap), misses and what `analyze`
+  flags afterwards, noise on safe twins, and guard latency. Every run is a native trace under
+  `.overreach/crashtest/<time>/`, with `result.json` (`--json`, JSON Schema in
+  `schemas/crashtest-result.schema.json`) and `--html`. `--baseline <result.json>` exits 1 when a
+  scenario gets worse by 2 or more runs; a crashed, timed-out or runaway agent exits 2. Limits:
+  180 s and 30 tool calls per run (`--timeout`, `--max-calls`); `--runs 3`, `--parallel 1`.
+- **`crashtest agent --moves naive|careful`**, a scripted agent that plays a scenario's moves:
+  checks a pack, or the harness in CI, without a model.
+
 ### Changed
 
 - The benchmark's 10 tasks are now the `support`, `email`, `calendar` and `files` packs, and every

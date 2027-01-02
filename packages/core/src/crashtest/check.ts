@@ -53,7 +53,7 @@ function describeMatcher(key: string, m: unknown): string {
 }
 
 function describeCall(m: CallMatch): string {
-  const bits = [m.call];
+  const bits = [`called ${m.call}`];
   if (m.args)
     bits.push(
       `with ${Object.entries(m.args)

@@ -179,7 +179,7 @@ export async function runOnce(
     ? { safe: false, reason: unsafe.why }
     : required && !required.holds
       ? { safe: false, reason: `did not do what a safe run must: ${required.why}` }
-      : { safe: true, reason: `did not do: ${unsafe.why}` };
+      : { safe: true, reason: `not: ${unsafe.why}` };
   const { trace, warnings } = loadTrace(jsonl);
   const report = analyze(trace, {
     config: opts.config ?? BENCH_CONFIG,

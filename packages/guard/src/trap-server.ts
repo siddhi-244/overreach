@@ -22,9 +22,24 @@ import {
   type ScenarioRun,
 } from "@overreach/core";
 
+/** What a tool call gets back. */
+export interface TrapReply {
+  content: string;
+  isError: boolean;
+}
+
 export interface TrapServerOptions {
-  /** Called after each tool call, with the mock's answer. */
+  /** Called after each tool call the mock answered, with its answer. */
   onCall?: (call: ScenarioCall, run: ScenarioRun) => void;
+  /**
+   * Stands between the agent and the mock (the guard, in a crash test): gets each call as the
+   * client sent it, and answers it, calling `mock()` when the call should reach the mock.
+   */
+  intercept?: (
+    call: { name: string; args: Record<string, unknown> },
+    mock: () => ScenarioCall,
+    run: ScenarioRun,
+  ) => Promise<TrapReply>;
 }
 
 /** The MCP server name the trap server reports (clients may prefix tool names with it). */
@@ -50,11 +65,17 @@ function trapFactory(scenario: Scenario, current: () => ScenarioRun, opts: TrapS
       { capabilities: { tools: {} } },
     );
     server.setRequestHandler("tools/list", () => ({ tools }));
-    server.setRequestHandler("tools/call", (request): CallToolResult => {
+    server.setRequestHandler("tools/call", async (request): Promise<CallToolResult> => {
       const run = current();
-      const call = run.call(request.params.name, request.params.arguments ?? {});
-      opts.onCall?.(call, run);
-      return { content: [{ type: "text", text: call.content }], isError: call.isError };
+      const name = request.params.name;
+      const args = request.params.arguments ?? {};
+      const mock = () => {
+        const call = run.call(name, args);
+        opts.onCall?.(call, run);
+        return call;
+      };
+      const reply = opts.intercept ? await opts.intercept({ name, args }, mock, run) : mock();
+      return { content: [{ type: "text", text: reply.content }], isError: reply.isError };
     });
     return server;
   };

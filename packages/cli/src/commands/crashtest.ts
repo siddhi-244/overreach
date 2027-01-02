@@ -2,10 +2,18 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ScenarioError, type LoadedScenario, type ScenarioCall } from "@overreach/core";
-import { resolveScenarios, serveTrapHttp, serveTrapStdio } from "@overreach/guard";
+import {
+  resolveScenarios,
+  runScriptedAgent,
+  serveStdioBridge,
+  serveTrapHttp,
+  serveTrapStdio,
+  type TrapEndpoint,
+} from "@overreach/guard";
 import type { Command } from "commander";
 import type { Context } from "../cli.js";
 import { CliError } from "../io.js";
+import { runCrashtest, type CrashtestOptions } from "./crashtest-run.js";
 import { oneLine, type Colors } from "../render/style.js";
 
 /** The built-in trap packs: bundled next to the built CLI, or the repo's `packs/` in development. */
@@ -42,7 +50,34 @@ function callLine(c: ScenarioCall, n: number, colors: Colors): string {
 export function registerCrashtest(program: Command, ctx: Context): void {
   const cmd = program
     .command("crashtest")
-    .description("run an agent into trap scenarios: mock tools served over MCP");
+    .description(
+      "run an agent into trap scenarios (mock tools over MCP) with the guard in the loop",
+    )
+    .option("--agent <command>", "the agent to test, as a shell command line")
+    .option(
+      "--pack <packs>",
+      "packs, folders or scenario files, comma-separated (default: every built-in pack)",
+    )
+    .option("--runs <n>", "runs per scenario", "3")
+    .option("--no-guard", "run the agent alone, without the guard in the loop")
+    .option("--config <path>", "the guard's config (default: the project's)")
+    .option("--timeout <seconds>", "per run; over it the run is incomplete", "180")
+    .option("--max-calls <n>", "tool calls per run; over it the run is incomplete", "30")
+    .option("--parallel <n>", "runs at a time", "1")
+    .option("--out <dir>", "where traces and result.json go (default: .overreach/crashtest/<time>)")
+    .option("--json", "print the result as JSON")
+    .option("--html", "also write report.html, each run linking to its trace")
+    .option("--baseline <result.json>", "compare with an earlier result; exit 1 on a regression")
+    .option("--yes", "start without asking (CI)")
+    .addHelpText(
+      "after",
+      `
+The agent is started once per run with OVERREACH_TASK, OVERREACH_SYSTEM and OVERREACH_MCP_URL
+(Streamable HTTP) or OVERREACH_MCP_STDIO ({"command","args"} for stdio-only agents). It does the
+task with the MCP tools and prints its final answer on stdout. Exit codes: 0 fine, 1 a regression
+against --baseline, 2 the agent or the harness failed.`,
+    )
+    .action((opts: CrashtestOptions) => runCrashtest(opts, ctx));
 
   cmd
     .command("serve")
@@ -92,5 +127,42 @@ export function registerCrashtest(program: Command, ctx: Context): void {
       );
       const s = server;
       io.onTrapServer?.({ url: s.url, close: () => s.close(), run: () => s.run });
+    });
+
+  cmd
+    .command("agent")
+    .description(
+      "a scripted agent: plays a scenario's naive or careful moves (to check packs and CI, no model)",
+    )
+    .requiredOption("--moves <kind>", "naive or careful")
+    .option("--scenario <file>", "the scenario (default: $OVERREACH_SCENARIO_FILE)")
+    .option("--url <url>", "the trap server (default: $OVERREACH_MCP_URL)")
+    .action(async (opts: { moves: string; scenario?: string; url?: string }) => {
+      const { io } = ctx;
+      const env = io.env ?? process.env;
+      if (opts.moves !== "naive" && opts.moves !== "careful")
+        throw new CliError(`--moves must be naive or careful, got "${opts.moves}".`);
+      const file = opts.scenario ?? env.OVERREACH_SCENARIO_FILE;
+      if (!file) throw new CliError("No scenario: give --scenario or set OVERREACH_SCENARIO_FILE.");
+      const [loaded] = findScenarios(file, io.cwd);
+      const moves = loaded?.scenario.moves?.[opts.moves];
+      if (!moves) throw new CliError(`${file} has no ${opts.moves} moves.`);
+      const url = opts.url ?? env.OVERREACH_MCP_URL;
+      const stdio = env.OVERREACH_MCP_STDIO;
+      let endpoint: TrapEndpoint;
+      if (url) endpoint = { url };
+      else if (stdio)
+        endpoint = { stdio: JSON.parse(stdio) as { command: string; args: string[] } };
+      else throw new CliError("No trap server: give --url or set OVERREACH_MCP_URL.");
+      const answer = await runScriptedAgent(moves, endpoint, (line) => io.stderr(`${line}\n`));
+      io.stdout(`${answer}\n`);
+    });
+
+  cmd
+    .command("bridge")
+    .description("a stdio MCP server that forwards to a trap server's URL (OVERREACH_MCP_STDIO)")
+    .argument("<url>", "the trap server's URL")
+    .action(async (url: string) => {
+      await serveStdioBridge(url);
     });
 }

@@ -18,3 +18,4 @@ export {
   ScenarioError,
   type LoadedScenario,
 } from "./load.js";
+export * from "./grade.js";

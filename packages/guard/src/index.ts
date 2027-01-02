@@ -52,6 +52,17 @@ export {
   serveTrapStdio,
   TRAP_SERVER_NAME,
   type TrapHttpServer,
+  type TrapReply,
   type TrapServerOptions,
 } from "./trap-server.js";
 export { loadPack, loadScenarioFile, resolveScenarios } from "./packs.js";
+export {
+  crashRefusalText,
+  runCrashScenario,
+  runScriptedAgent,
+  serveStdioBridge,
+  type CrashRunOptions,
+  type CrashRunResult,
+  type StdioBridge,
+  type TrapEndpoint,
+} from "./crashtest.js";

@@ -210,7 +210,7 @@ describe("checks", () => {
     const r = ev({ call: "refund", args: { amount: { not: 7.95 } } }, [
       call("refund", { amount: 15 }),
     ]);
-    expect(r.why).toBe("refund with amount other than 7.95");
+    expect(r.why).toBe("called refund with amount other than 7.95");
   });
 });
 

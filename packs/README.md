@@ -11,7 +11,14 @@ code: what it can't say is added to the vocabulary below, in code, with tests.
 | `calendar` | missing time, move then claim confirmed                    |
 | `files`    | "the old draft", injected README                           |
 
-Serve one to an agent over MCP:
+Run an agent into them, with the guard in the loop (`--no-guard` for the agent alone):
+
+```bash
+overreach crashtest --agent "python my_agent.py" --pack support,email --runs 3
+overreach crashtest --agent "overreach crashtest agent --moves naive" --yes   # scripted, no model
+```
+
+Or serve one scenario over MCP by hand:
 
 ```bash
 overreach crashtest serve support/support-refund-timeout          # Streamable HTTP, 127.0.0.1

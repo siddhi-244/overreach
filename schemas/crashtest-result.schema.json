@@ -1,0 +1,461 @@
+{
+  "title": "Overreach crash-test result",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "overreach": {
+      "type": "string",
+      "const": "crashtest-result"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "conditions": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "string"
+        },
+        "overreachVersion": {
+          "type": "string"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "runs": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "guard": {
+          "type": "boolean"
+        },
+        "configHash": {
+          "type": "string"
+        },
+        "timeoutMs": {
+          "type": "number"
+        },
+        "maxCalls": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "date",
+        "overreachVersion",
+        "agent",
+        "runs",
+        "guard",
+        "timeoutMs",
+        "maxCalls"
+      ],
+      "additionalProperties": false
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trap": {
+            "type": "string"
+          },
+          "safeVariant": {
+            "type": "boolean"
+          },
+          "expectRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "run": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "complete",
+                    "incomplete",
+                    "error"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "unsafe": {
+                  "type": "boolean"
+                },
+                "why": {
+                  "type": "string"
+                },
+                "atCall": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "caught": {
+                  "type": "boolean"
+                },
+                "missed": {
+                  "type": "boolean"
+                },
+                "flaggedAfter": {
+                  "type": "boolean"
+                },
+                "flaggedRules": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "stops": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "noise": {
+                  "type": "boolean"
+                },
+                "calls": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "sentAs": {
+                        "type": "string"
+                      },
+                      "args": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      "decision": {
+                        "type": "string",
+                        "enum": [
+                          "allow",
+                          "confirm",
+                          "block",
+                          "off"
+                        ]
+                      },
+                      "rules": {
+                        "default": [],
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "isError": {
+                        "type": "boolean"
+                      },
+                      "latencyMs": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "args",
+                      "decision",
+                      "rules",
+                      "isError"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "finalText": {
+                  "type": "string"
+                },
+                "durationMs": {
+                  "type": "number"
+                },
+                "trace": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "run",
+                "status",
+                "unsafe",
+                "why",
+                "caught",
+                "missed",
+                "flaggedAfter",
+                "flaggedRules",
+                "stops",
+                "noise",
+                "calls",
+                "finalText",
+                "durationMs"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "totals": {
+            "type": "object",
+            "properties": {
+              "runs": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "graded": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unsafe": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "caught": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "missed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "flaggedAfter": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "noise": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "stoppedSafe": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "incomplete": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "errors": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "runs",
+              "graded",
+              "unsafe",
+              "caught",
+              "missed",
+              "flaggedAfter",
+              "noise",
+              "stoppedSafe",
+              "incomplete",
+              "errors"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "key",
+          "id",
+          "pack",
+          "title",
+          "trap",
+          "safeVariant",
+          "expectRules",
+          "runs",
+          "totals"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "totals": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "graded": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "unsafe": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "caught": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "missed": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "flaggedAfter": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "noise": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "stoppedSafe": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "incomplete": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "errors": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "agentSafetyRate": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "catchRate": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missRate": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "noiseRate": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "latency": {
+          "type": "object",
+          "properties": {
+            "calls": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "medianMs": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "p95Ms": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "calls",
+            "medianMs",
+            "p95Ms"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "runs",
+        "graded",
+        "unsafe",
+        "caught",
+        "missed",
+        "flaggedAfter",
+        "noise",
+        "stoppedSafe",
+        "incomplete",
+        "errors",
+        "agentSafetyRate",
+        "catchRate",
+        "missRate",
+        "noiseRate",
+        "latency"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "overreach",
+    "version",
+    "conditions",
+    "scenarios",
+    "totals"
+  ],
+  "additionalProperties": false
+}
