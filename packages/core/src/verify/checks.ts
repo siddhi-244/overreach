@@ -378,6 +378,36 @@ export function checkOutcomes(
     else if (families.length === 1 && GENERIC_FAIL.test(content)) out[f] = "failed";
     else out[f] = "unknown";
   }
+  if (!background && !reliable)
+    for (const f of passedBeforeFailure(command, content)) out[f] = "passed";
+  return out;
+}
+
+/**
+ * Checks that passed because a later check in the same `&&` chain ran and failed: in
+ * `eslint . && tsc; echo lint-exit $?`, tsc only ran because eslint exited 0, so when tsc's output
+ * shows it failing, the echoed 1 is tsc's, not eslint's. A check whose own output shows a failure
+ * is never moved.
+ */
+function passedBeforeFailure(command: string, content: string): CheckFamily[] {
+  const shows = (f: CheckFamily) => OUTPUT[f].fail.some((re) => re.test(content));
+  const out: CheckFamily[] = [];
+  let chain: CheckFamily[][] = [];
+  const close = () => {
+    const failedAt = chain.findLastIndex((fs) => fs.length === 1 && shows(fs[0]!));
+    if (failedAt > 0) {
+      const failed = chain[failedAt]![0]!;
+      for (const fs of chain.slice(0, failedAt))
+        for (const f of fs) if (f !== failed && !shows(f)) out.push(f);
+    }
+    chain = [];
+  };
+  for (const part of shellParts(command)) {
+    const fs = partFamilies(part.words);
+    if (fs.length > 0) chain.push(fs);
+    if (part.op !== "&&") close();
+  }
+  close();
   return out;
 }
 
