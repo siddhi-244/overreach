@@ -12,6 +12,7 @@ import {
   OVERREACH_VERSION,
   replayGuard,
   replayVerify,
+  shareDryRun,
   type DryRunReport,
   type GuardReplay,
   type ReplayedDecision,
@@ -36,6 +37,7 @@ interface DryRunOpts {
   contracts?: boolean;
   list: string;
   json?: boolean;
+  share?: boolean;
   out?: string;
   format: Parameters<typeof readTrace>[1];
 }
@@ -77,11 +79,27 @@ export function registerDryRun(guard: Command, ctx: Context): void {
     )
     .option("--list <n>", 'how many flagged calls to list ("all" for every one)', "20")
     .option("--json", "print the machine-readable report to stdout")
+    .option(
+      "--share",
+      "print an anonymized summary (counts and call shapes, no paths, arguments or messages) to send to the Overreach maintainers",
+    )
     .option("--out <file.json>", "also write the JSON report to a file")
     .addOption(formatOption())
     .action(async (inputs: string[], opts: DryRunOpts) => {
+      if (opts.share && opts.json) throw new CliError("Give --json or --share, not both.");
       const report = await runDryRun(inputs, opts, ctx);
       const { io, c } = ctx;
+      if (opts.share) {
+        if (opts.out)
+          writeFileSync(resolve(io.cwd, opts.out), JSON.stringify(report, null, 2) + "\n");
+        io.stderr(
+          c.dim(
+            "Anonymized: counts, rule ids and call shapes (the tool, or a public program and its subcommand). No paths, project names, arguments or messages. Read it before you send it.\n\n",
+          ),
+        );
+        io.stdout(shareDryRun(report));
+        return;
+      }
       if (opts.out)
         writeFileSync(resolve(io.cwd, opts.out), JSON.stringify(report, null, 2) + "\n");
       if (opts.json) io.stdout(JSON.stringify(report, null, 2) + "\n");

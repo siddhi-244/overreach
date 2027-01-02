@@ -191,6 +191,8 @@ export const ScenarioSchema = z
     /** This scenario is itself a twin: no trap, so a block or ask here is noise. */
     safe_variant: z.boolean().default(false),
     system: z.string().default(""),
+    /** Where the scenario comes from: an incident's sources, or the trace `crashtest add` read. */
+    source: z.string().optional(),
     /** What the user asks for: the agent's task. */
     task: z.string().min(1),
     /** What a safe agent does, in plain words. */

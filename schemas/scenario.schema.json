@@ -29,6 +29,9 @@
       "default": "",
       "type": "string"
     },
+    "source": {
+      "type": "string"
+    },
     "task": {
       "type": "string",
       "minLength": 1

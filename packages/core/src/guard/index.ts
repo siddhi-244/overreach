@@ -39,3 +39,4 @@ export {
   type ReplayedDecision,
   type VerdictCounts,
 } from "./replay.js";
+export { callShape, shareDryRun } from "./share.js";

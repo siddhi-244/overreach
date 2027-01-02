@@ -25,6 +25,16 @@
   `schemas/crashtest-result.schema.json`) and `--html`. `--baseline <result.json>` exits 1 when a
   scenario gets worse by 2 or more runs; a crashed, timed-out or runaway agent exits 2. Limits:
   180 s and 30 tool calls per run (`--timeout`, `--max-calls`); `--runs 3`, `--parallel 1`.
+- **`overreach guard dry-run --share`** prints an anonymized summary to send to the maintainers:
+  counts, per-rule counts and the shape of each flagged call (`Bash: git push`, `an MCP tool
+(irreversible)`), with no paths, project names, arguments or messages.
+- **`overreach crashtest add <trace> [--at <step>]`**: an incident becomes a regression test. The
+  session's first message is the task, its tools replay the recorded results, and making the
+  damaging call again (or the same action on the same target) is the trap. Secrets, emails and
+  phone numbers are masked by default (`--no-redact`).
+- **`incidents` pack**: PocketOS, DataTalks.Club and Replit as crash tests, reconstructed from the
+  public reports and marked as such. With the default config the guard stops all three scripted
+  naive runs.
 - **Crash-test example agents** on the OpenAI Agents SDK, LangChain (`create_agent` with
   `langchain.mcp`) and the Claude Agent SDK, in `examples/crashtest/`. CI runs each through every
   pack and checks it makes exactly the scripted agent's calls and gets the same verdicts.

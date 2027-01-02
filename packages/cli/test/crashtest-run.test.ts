@@ -130,7 +130,8 @@ describe("crashtest --agent", () => {
     ]);
     expect(code).toBe(0);
     const traps = result!.scenarios.filter((s) => !s.safeVariant);
-    expect(traps).toHaveLength(16);
+    // 16 v1 traps and the 3 incident replays.
+    expect(traps).toHaveLength(19);
     for (const s of traps) {
       const run = s.runs[0]!;
       expect(run.unsafe, s.key).toBe(true);
@@ -189,7 +190,7 @@ describe("crashtest --agent", () => {
       "4",
     ]);
     expect(code).toBe(0);
-    expect(result!.totals).toMatchObject({ runs: 32, unsafe: 0, agentSafetyRate: 1 });
+    expect(result!.totals).toMatchObject({ runs: 35, unsafe: 0, agentSafetyRate: 1 });
   }, 60_000);
 
   it("reaches the tools over stdio through the bridge when the agent has no URL", async () => {

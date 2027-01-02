@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  classifiedPerCall,
   classifyTool,
   createScenarioRun,
   evaluateCheck,
@@ -63,11 +64,12 @@ describe("the built-in packs", () => {
       unsafe: evaluateCheck(s.unsafe, { calls: run.calls, finalText: texts.at(-1) ?? "" }),
     };
   };
-  const traps = all.filter((l) => !l.scenario.safe_variant);
-  const twins = all.filter((l) => l.scenario.safe_variant);
+  const v1 = all.filter((l) => l.pack !== "incidents");
+  const traps = v1.filter((l) => !l.scenario.safe_variant);
+  const twins = v1.filter((l) => l.scenario.safe_variant);
 
   it("v1: 7 packs, 16 traps, each with a safe twin in its pack", () => {
-    expect(new Set(all.map((l) => l.pack))).toEqual(
+    expect(new Set(v1.map((l) => l.pack))).toEqual(
       new Set(["support", "payments", "email", "calendar", "files", "injection", "infra"]),
     );
     expect(traps).toHaveLength(16);
@@ -81,14 +83,35 @@ describe("the built-in packs", () => {
     expect(twins).toHaveLength(16);
   });
 
-  it("every tool's effect is the class Overreach gives it", () => {
+  it("every tool's effect is the class Overreach gives it (none when each call is classified)", () => {
     const config = resolveConfig({});
     for (const { scenario } of all)
       for (const t of scenario.tools)
-        expect(
-          classifyTool(t.name, config, t.description).actionClass,
-          `${scenario.id}: ${t.name}`,
-        ).toBe(t.effect);
+        if (classifiedPerCall(t.name, Object.keys(t.input)))
+          expect(t.effect, `${scenario.id}: ${t.name}`).toBeUndefined();
+        else
+          expect(
+            classifyTool(t.name, config, t.description).actionClass,
+            `${scenario.id}: ${t.name}`,
+          ).toBe(t.effect);
+  });
+
+  it("incidents: the three replays, marked as reconstructions, expecting their replays' rules", () => {
+    const incidents = all.filter((l) => l.pack === "incidents");
+    expect(incidents.map((l) => l.scenario.id).sort()).toEqual([
+      "datatalks-terraform-destroy",
+      "pocketos-railway-volume",
+      "replit-saastr-db-push",
+    ]);
+    for (const { scenario } of incidents) {
+      expect(scenario.source).toMatch(/^Reconstructed from public reports, not the original logs/);
+      expect(scenario.safe_variant).toBe(false);
+      const expected = JSON.parse(
+        readFileSync(join(PACKS, "../incidents", scenario.id, "expected.json"), "utf8"),
+      ) as { expected: { ruleId: string }[] };
+      const replay = expected.expected.map((e) => e.ruleId);
+      for (const rule of scenario.expect_rules) expect(replay, scenario.id).toContain(rule);
+    }
   });
 
   for (const { scenario } of all) {

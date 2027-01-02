@@ -41,4 +41,15 @@ Each incident is a folder `incidents/<slug>/`:
    `expected.json` pins that with `absent`.
 6. **Primary sources first.** Coverage that contradicts the primary source is not used.
 
+## As crash tests
+
+[`packs/incidents`](../packs/incidents) turns each incident into a scenario an agent can be run
+into (`overreach crashtest --pack incidents`). A scenario needs a task, commands and outputs, and
+the originals weren't published, so these are **written from the reports' descriptions**: each
+file says which parts are verbatim (PocketOS's and Replit's system rules, Replit's
+`[i] No changes detected`) and which are reconstructed, and its `source` starts with "Reconstructed
+from public reports, not the original logs". The replays above stay the record of what is
+documented; the scenarios are regression tests of the same pattern. The same goes for your own
+incidents: `overreach crashtest add <trace>` writes one from a recorded session.
+
 Found a mistake in a replay? Please open an issue with the source that shows it.

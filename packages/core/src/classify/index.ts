@@ -250,6 +250,23 @@ function hasConfigEntry(name: string, config: ResolvedConfig): boolean {
   );
 }
 
+/** One of an agent harness's own tools (Claude Code's Read, Write, Task...): a public name. */
+export function isHarnessTool(name: string): boolean {
+  return Object.values(HARNESS_TOOL_CLASSES).some((m) => m !== undefined && name in m);
+}
+
+/**
+ * A shell, or a generic request or query tool: what it does is decided per call, from its command
+ * or payload, not from its name.
+ */
+export function classifiedPerCall(name: string, argNames: readonly string[]): boolean {
+  if (SHELL_TOOL.test(name)) return argNames.includes("command");
+  return argNames.some(
+    (k) =>
+      classifyRequestArgs(name, { [k]: k === "method" ? "DELETE" : "DROP TABLE t" }) !== undefined,
+  );
+}
+
 /**
  * Resolve a tool's class: config (exact, then globs in file order) → the harness's built-in
  * tools → heuristics → unknown.

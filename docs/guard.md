@@ -64,6 +64,16 @@ session, with the config each project's hook would load, so the numbers are what
 have done. `--json` (or `--out report.json`) gives the report in the shape of
 [`schemas/dry-run.schema.json`](../schemas/dry-run.schema.json).
 
+`--share` prints an anonymized summary to paste into an issue or a message to the maintainers: the
+counts, the count per rule, and each kind of flagged call as a shape (`Bash: git push`, `Write`,
+`an MCP tool (irreversible)`). No paths, project or session names, arguments, file contents or
+messages; a shell command is named only by a public program and its subcommand, anything else is
+"a command". Read it before you send it.
+
+```bash
+overreach guard dry-run --claude-code --all-projects --share | pbcopy
+```
+
 Limits:
 
 - **One step at a time.** If a config would have blocked step 40, there's no knowing what the agent

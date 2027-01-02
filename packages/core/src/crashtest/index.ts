@@ -19,3 +19,4 @@ export {
   type LoadedScenario,
 } from "./load.js";
 export * from "./grade.js";
+export { scenarioFromTrace, type FromTraceOptions, type FromTraceResult } from "./from-trace.js";

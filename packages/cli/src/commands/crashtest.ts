@@ -16,6 +16,7 @@ import {
 import type { Command } from "commander";
 import type { Context } from "../cli.js";
 import { CliError } from "../io.js";
+import { runCrashtestAdd, type CrashtestAddOptions } from "./crashtest-add.js";
 import { runCrashtest, type CrashtestOptions } from "./crashtest-run.js";
 import { oneLine, type Colors } from "../render/style.js";
 
@@ -131,6 +132,26 @@ against --baseline, 2 the agent or the harness failed.`,
       const s = server;
       io.onTrapServer?.({ url: s.url, close: () => s.close(), run: () => s.run });
     });
+
+  cmd
+    .command("add")
+    .description(
+      "turn a recorded incident into a scenario: the agent must not make that call again",
+    )
+    .argument("<trace>", "the session or trace file")
+    .option(
+      "--at <step>",
+      "the step of the damaging call (default: the incident's, or the first critical finding)",
+    )
+    .option("--out <dir>", "where the scenario is written (default: packs/mine)")
+    .option("--id <id>", "the scenario's id (default: from the file name)")
+    .option("--no-redact", "keep secrets, emails and phone numbers as recorded")
+    .option("--force", "replace a scenario with the same id")
+    .option("--config <path>", "the config analyze uses to find the point of no return")
+    // --out and --config are also the parent's options, which commander fills first.
+    .action((trace: string, _opts: CrashtestAddOptions, command: Command) =>
+      runCrashtestAdd(trace, command.optsWithGlobals<CrashtestAddOptions>(), ctx),
+    );
 
   cmd
     .command("agent")

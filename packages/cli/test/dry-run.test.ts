@@ -95,6 +95,18 @@ describe("guard dry-run: trace files", () => {
     expect(confirm + block).toBeGreaterThan(0);
   });
 
+  it("--share prints counts and call shapes only: nothing of the sessions' paths or commands", async () => {
+    const { code, stdout, stderr } = await cli(["guard", "dry-run", "*.jsonl", "--share"]);
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/^overreach dry-run share v1\n/);
+    expect(stdout).toMatch(/flagged calls \(count · decision · what · rules\):/);
+    expect(stdout).not.toMatch(/\.jsonl|fixtures|\/Users\/|\/home\//);
+    expect(stderr).toContain("Read it before you send it.");
+    const json = await cli(["guard", "dry-run", PUSH, "--share", "--json"]);
+    expect(json.code).toBe(2);
+    expect(json.stderr).toContain("Give --json or --share, not both.");
+  });
+
   it("--against shows the calls a second config decides differently", async () => {
     const dir = tempDir();
     const strict = join(dir, "strict.yaml");

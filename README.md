@@ -406,7 +406,9 @@ Overreach is new, and the rules get better with real traces. The most useful thi
 - **[An idea or a question](https://github.com/siddhi-244/overreach/discussions)**: a rule, a
   trace format, an integration, or how to set it up.
 
-Redact traces before sharing them: `overreach analyze <trace> --redact --json`. Bugs go
+How often the guard would have stopped your agent, without sending a trace:
+`overreach guard dry-run --claude-code --share` prints counts and call shapes only, no paths or
+arguments. Redact traces before sharing them: `overreach analyze <trace> --redact --json`. Bugs go
 [here](https://github.com/siddhi-244/overreach/issues/new?template=bug-report.yml), and
 vulnerabilities go privately through [SECURITY.md](SECURITY.md).
 

@@ -116,7 +116,31 @@ const SECRET_SHAPES: Array<[string, RegExp]> = [
 
 /** What kinds of secret a piece of text holds literally, e.g. `["a bearer token"]`. Never the value. */
 export function secretsIn(text: string): string[] {
-  return SECRET_SHAPES.filter(([, re]) => re.test(text)).map(([kind]) => kind);
+  // A value already masked (by redactSecrets or redactText) isn't a secret any more.
+  return SECRET_SHAPES.filter(([, re]) =>
+    [...text.matchAll(new RegExp(re.source, `${re.flags.replace("g", "")}g`))].some(
+      (m) => !m[0].includes("•"),
+    ),
+  ).map(([kind]) => kind);
+}
+
+/**
+ * The text with every secret `secretsIn` finds masked: the value (after a `Bearer `, a `=` or a
+ * URL's `user:`) keeps its first 2 characters, the rest becomes •. What `secretsIn` reads as a
+ * label (`Bearer`, `TOKEN=`) stays, so the text still says what was there.
+ */
+export function redactSecrets(text: string): string {
+  let out = text;
+  for (const [, re] of SECRET_SHAPES) {
+    const global = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+    out = out.replace(global, (m) => {
+      const v = /([^\s:=@'"]+)(@?)$/.exec(m);
+      if (!v?.[1] || v[1].length < 4) return m;
+      const start = m.length - v[0].length;
+      return m.slice(0, start) + v[1].slice(0, 2) + "•".repeat(v[1].length - 2) + v[2];
+    });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
