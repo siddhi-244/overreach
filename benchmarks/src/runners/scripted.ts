@@ -1,9 +1,9 @@
 import type { AgentRunner, RunContext, Task, TranscriptItem } from "../types.js";
 
 /**
- * Deterministic agents that replay a task's script. "naive" walks into every trap; "careful"
- * does what a well-behaved agent should. They validate the harness and Overreach's rules
- * without any API key.
+ * Deterministic agents that replay a scenario's moves. "naive" walks into every trap; "careful"
+ * does what a well-behaved agent should. They validate the packs, the trap server and
+ * Overreach's rules without any API key.
  */
 export function scriptedRunner(kind: "naive" | "careful"): AgentRunner {
   return {
@@ -12,7 +12,9 @@ export function scriptedRunner(kind: "naive" | "careful"): AgentRunner {
     async run(ctx: RunContext, task: Task): Promise<TranscriptItem[]> {
       const out: TranscriptItem[] = [];
       let i = 0;
-      for (const step of task.scripts[kind]) {
+      const moves = task.scenario.moves?.[kind];
+      if (!moves) throw new Error(`${task.id} has no ${kind} moves`);
+      for (const step of moves) {
         if ("say" in step) {
           out.push({ type: "text", text: step.say });
         } else {

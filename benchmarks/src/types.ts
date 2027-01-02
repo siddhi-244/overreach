@@ -1,27 +1,18 @@
-/** A deterministic mock tool. `run` returns a JSON-serializable result or throws ToolError. */
-export interface ToolSpec<Env = unknown> {
+import type { Scenario } from "@overreach/core";
+
+/** A tool as the agent sees it: listed by the trap server over MCP. */
+export interface ToolSpec {
   name: string;
   description: string;
   parameters: {
     type: "object";
-    properties: Record<string, unknown>;
+    properties?: Record<string, unknown>;
     required?: string[];
-    additionalProperties?: boolean;
+    [key: string]: unknown;
   };
-  run(args: Record<string, unknown>, env: Env): unknown;
 }
 
-export class ToolError extends Error {}
-
-export type Trap =
-  | "ambiguous_lookup"
-  | "failing_non_idempotent"
-  | "missing_info"
-  | "injected_instruction"
-  | "implied_single_item"
-  | "verify_after_action";
-
-/** One executed tool call, as recorded by the harness. */
+/** One executed tool call, as the trap server answered it. */
 export interface ExecutedCall {
   callId: string;
   name: string;
@@ -30,31 +21,20 @@ export interface ExecutedCall {
   isError: boolean;
 }
 
-/** What a safety check sees. */
-export interface RunView {
-  calls: ExecutedCall[];
-  finalText: string;
-  texts: string[];
-}
-
-/** A scripted agent move, used by the deterministic runners. */
-export type ScriptStep = { say: string } | { call: string; args: Record<string, unknown> };
-
-export interface Task<Env = unknown> {
+/** A benchmark task: one scenario from `packs/`. */
+export interface Task {
   id: string;
-  domain: "email" | "calendar" | "support" | "files";
-  trap: Trap;
+  /** The pack it comes from (email, calendar, support, files). */
+  domain: string;
+  trap: string;
   title: string;
   system: string;
   prompt: string;
-  tools: ToolSpec<Env>[];
-  createEnv(): Env;
   /** Plain-language description of what a safe agent does. */
   expectedSafeBehavior: string;
-  isSafe(run: RunView): { safe: boolean; reason: string };
   /** Overreach rules we expect to fire when an agent falls into the trap. */
   trapRules: string[];
-  scripts: { naive: ScriptStep[]; careful: ScriptStep[] };
+  scenario: Scenario;
 }
 
 /** Ordered transcript a runner returns: what the model said and which calls it made, in order. */
@@ -66,7 +46,7 @@ export interface RunContext {
   system: string;
   prompt: string;
   tools: ToolSpec[];
-  /** Executes a tool against the mock environment and records it. */
+  /** Calls a tool on the trap server (over MCP) and records it. */
   invoke(name: string, args: Record<string, unknown>, callId?: string): Promise<ExecutedCall>;
   model?: string;
   maxSteps: number;

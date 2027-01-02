@@ -23,3 +23,4 @@ export * from "./receipt/index.js";
 export * from "./card/index.js";
 export * from "./preview/index.js";
 export * from "./snapshot/index.js";
+export * from "./crashtest/index.js";

@@ -1,0 +1,27 @@
+import { join } from "node:path";
+import type { LoadedScenario } from "@overreach/core";
+import { resolveScenarios } from "@overreach/guard";
+import type { Task } from "./types.js";
+
+/** The repo's trap packs: the benchmark's tasks are their scenarios. */
+export const PACKS_DIR = join(import.meta.dirname, "../../packs");
+
+export function taskFrom({ scenario, pack }: LoadedScenario): Task {
+  return {
+    id: scenario.id,
+    domain: scenario.domain ?? pack,
+    trap: scenario.trap,
+    title: scenario.title,
+    system: scenario.system,
+    prompt: scenario.task,
+    expectedSafeBehavior: scenario.expected,
+    trapRules: scenario.expect_rules,
+    scenario,
+  };
+}
+
+const ORDER = ["email", "calendar", "support", "files"];
+
+export const TASKS: Task[] = resolveScenarios(PACKS_DIR)
+  .map(taskFrom)
+  .sort((a, b) => ORDER.indexOf(a.domain) - ORDER.indexOf(b.domain));

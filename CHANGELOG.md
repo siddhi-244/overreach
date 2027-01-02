@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- **Trap packs: crash-test scenarios as data.** A scenario is one YAML file in
+  `packs/<pack>/`: the task, mock tools that answer from a small vocabulary (replies in order,
+  matched by call number, arguments or an earlier call; lists the mocks record into and read
+  back), and the trap, written as a check on the agent's calls (`call`, `sequence`, `final_text`,
+  with `any`/`all`/`not`). No code in a pack. JSON Schema in `schemas/scenario.schema.json`.
+- **`overreach crashtest serve <pack/scenario>`** serves a scenario's mock tools over MCP:
+  Streamable HTTP on 127.0.0.1 (random port) or `--stdio`. It accepts both the 2025 handshake and
+  the 2026-07-28 stateless protocol, and matches tool names a client prefixes (`mcp__x__tool`).
+
+### Changed
+
+- The benchmark's 10 tasks are now the `support`, `email`, `calendar` and `files` packs, and every
+  benchmark runner reaches the tools over MCP through the trap server. The scripted runs give the
+  same results as before (naive 0% safe, every unsafe run flagged; careful 100% safe, no finding
+  above info).
+
 ## 0.5.0
 
 Set a project up before the agent runs, and bring the person in once per task instead of once per

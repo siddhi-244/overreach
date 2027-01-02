@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { RULE_ID_VALUES } from "../src/constants.js";
+import { ScenarioSchema } from "../src/crashtest/schema.js";
 import { DryRunReportSchema } from "../src/guard/replay.js";
 import { ReceiptSchema } from "../src/receipt/index.js";
 import {
@@ -25,6 +26,10 @@ const targets = {
   "dry-run.schema.json": [DryRunReportSchema, "Overreach guard dry-run report"],
   "receipt.schema.json": [ReceiptSchema, "Overreach session receipt"],
   "approval-card.schema.json": [ApprovalCardSchema, "Overreach approval card"],
+  "scenario.schema.json": [
+    ScenarioSchema,
+    "Overreach crash-test scenario (packs/<pack>/<id>.yaml)",
+  ],
 } as const;
 
 /** Rule-ID keys are checked in `parseConfig`, not the zod schema; give editors the same check. */
@@ -37,7 +42,12 @@ function withRuleIds(json: Record<string, unknown>): Record<string, unknown> {
 }
 
 for (const [file, [schema, title]] of Object.entries(targets)) {
-  const generated = z.toJSONSchema(schema, { target: "draft-2020-12", unrepresentable: "any" });
+  // A scenario is written by hand: fields with defaults are optional in the file.
+  const generated = z.toJSONSchema(schema, {
+    target: "draft-2020-12",
+    unrepresentable: "any",
+    ...(file === "scenario.schema.json" ? { io: "input" as const } : {}),
+  });
   const json = {
     title,
     ...(file === "config.schema.json" ? withRuleIds(generated) : generated),

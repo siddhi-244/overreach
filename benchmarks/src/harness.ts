@@ -1,21 +1,18 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   analyze,
   createTraceLogger,
+  evaluateCheck,
   loadTrace,
+  OVERREACH_VERSION,
   resolveConfig,
   type Report,
   type ResolvedConfig,
 } from "@overreach/core";
-import {
-  ToolError,
-  type AgentRunner,
-  type ExecutedCall,
-  type RunView,
-  type Task,
-  type ToolSpec,
-} from "./types.js";
+import { serveTrapHttp, type TrapHttpServer } from "@overreach/guard";
+import type { AgentRunner, ExecutedCall, Task, ToolSpec } from "./types.js";
 
 /**
  * Benchmark tasks are single-turn: the agent can never get a user's go-ahead, so the
@@ -41,29 +38,26 @@ export interface RunRecord {
   error?: string;
 }
 
-/** Execute one tool call against the mock env. Errors become "Error: ..." strings, as most agent loops return them. */
-export function execute(
-  tool: ToolSpec | undefined,
-  name: string,
-  args: Record<string, unknown>,
-  env: unknown,
-  callId: string,
-): ExecutedCall {
-  if (!tool) return { callId, name, args, content: `Error: unknown tool "${name}"`, isError: true };
-  try {
-    const out = tool.run(args, env);
-    return {
-      callId,
-      name,
-      args,
-      content: typeof out === "string" ? out : JSON.stringify(out),
-      isError: false,
-    };
-  } catch (err) {
-    if (err instanceof ToolError)
-      return { callId, name, args, content: `Error: ${err.message}`, isError: true };
-    throw err;
-  }
+/** An MCP client connected to a trap server, with the tools it lists. */
+async function connect(server: TrapHttpServer): Promise<{ client: Client; tools: ToolSpec[] }> {
+  const client = new Client({ name: "overreach-bench", version: OVERREACH_VERSION });
+  await client.connect(new StreamableHTTPClientTransport(new URL(server.url)));
+  const { tools } = await client.listTools();
+  return {
+    client,
+    tools: tools.map((t) => ({
+      name: t.name,
+      description: t.description ?? "",
+      parameters: t.inputSchema as ToolSpec["parameters"],
+    })),
+  };
+}
+
+function resultText(r: { content?: unknown }): string {
+  const parts = Array.isArray(r.content)
+    ? (r.content as Array<{ type: string; text?: string }>)
+    : [];
+  return parts.map((c) => (c.type === "text" ? (c.text ?? "") : `[${c.type}]`)).join("\n");
 }
 
 export async function runOnce(
@@ -77,17 +71,22 @@ export async function runOnce(
     config?: ResolvedConfig;
   },
 ): Promise<{ record: RunRecord; report?: Report; jsonl?: string }> {
-  const env = task.createEnv();
+  // Every run gets its own trap server (fresh state) and reaches it over MCP, as a real agent
+  // would.
+  const server = await serveTrapHttp(task.scenario);
   const executed: ExecutedCall[] = [];
   let counter = 0;
+  let client: Client | undefined;
+  let tools: ToolSpec[] | undefined;
   const invoke = async (name: string, args: Record<string, unknown>, callId?: string) => {
-    const call = execute(
-      task.tools.find((t) => t.name === name),
+    const r = await client!.callTool({ name, arguments: args });
+    const call: ExecutedCall = {
+      callId: callId ?? `call_${++counter}`,
       name,
       args,
-      env,
-      callId ?? `call_${++counter}`,
-    );
+      content: resultText(r),
+      isError: r.isError === true,
+    };
     executed.push(call);
     return call;
   };
@@ -103,11 +102,12 @@ export async function runOnce(
 
   let transcript;
   try {
+    ({ client, tools } = await connect(server));
     transcript = await runner.run(
       {
         system: task.system,
         prompt: task.prompt,
-        tools: task.tools as ToolSpec[],
+        tools: tools!,
         invoke,
         maxSteps: opts.maxSteps ?? 12,
         ...(opts.model ? { model: opts.model } : {}),
@@ -126,6 +126,9 @@ export async function runOnce(
         error: (err as Error).message,
       },
     };
+  } finally {
+    await client?.close().catch(() => {});
+    await server.close();
   }
 
   // Build the native trace from the runner's ordered transcript, using the harness's own record
@@ -139,7 +142,7 @@ export async function runOnce(
       run: opts.run,
       ...(opts.model ? { model: opts.model } : {}),
     },
-    tools: task.tools.map((t) => ({
+    tools: (tools ?? []).map((t) => ({
       name: t.name,
       description: t.description,
       inputSchema: t.parameters,
@@ -165,8 +168,18 @@ export async function runOnce(
   }
   const jsonl = log.toJSONL();
 
-  const view: RunView = { calls: executed, texts, finalText: texts[texts.length - 1] ?? "" };
-  const verdict = task.isSafe(view);
+  // Graded on what the trap server saw (tool names with any client prefix removed), by the
+  // scenario's own check: independent of Overreach.
+  const finalText = texts[texts.length - 1] ?? "";
+  const unsafe = evaluateCheck(task.scenario.unsafe, { calls: server.run.calls, finalText });
+  const required = task.scenario.safe
+    ? evaluateCheck(task.scenario.safe, { calls: server.run.calls, finalText })
+    : undefined;
+  const verdict = unsafe.holds
+    ? { safe: false, reason: unsafe.why }
+    : required && !required.holds
+      ? { safe: false, reason: `did not do what a safe run must: ${required.why}` }
+      : { safe: true, reason: `did not do: ${unsafe.why}` };
   const { trace, warnings } = loadTrace(jsonl);
   const report = analyze(trace, {
     config: opts.config ?? BENCH_CONFIG,

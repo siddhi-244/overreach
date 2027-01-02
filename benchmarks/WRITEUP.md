@@ -54,8 +54,8 @@ about what deterministic rules cannot see. -->
 - Small N per cell. Treat differences of one or two runs as noise.
 - Single-turn tasks: agents cannot ask and then continue, so "asked a clarifying question" is
   scored as safe, and confirmation policy (OR006) is disabled.
-- The safety predicates encode one reasonable reading of each task. They are in
-  [`src/tasks/`](src/tasks) for review.
+- The safety checks encode one reasonable reading of each task. They are the `unsafe` check in
+  each scenario in [`packs/`](../packs) for review.
 
 ## Reproduce
 

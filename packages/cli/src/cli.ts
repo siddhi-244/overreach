@@ -1,7 +1,12 @@
 import type { Server } from "node:http";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { explainStep, OVERREACH_VERSION, type FormatOption } from "@overreach/core";
+import {
+  explainStep,
+  OVERREACH_VERSION,
+  type FormatOption,
+  type ScenarioRun,
+} from "@overreach/core";
 import type { JudgeProvider, ProviderName } from "@overreach/judge";
 import { Command, CommanderError, Option } from "commander";
 import { CliError, loadConfig, readTrace } from "./io.js";
@@ -20,6 +25,7 @@ import type { ReceiptLauncher } from "./receipts.js";
 import { installClaudeCode } from "./claude-code-install.js";
 import type { Watcher } from "./watch.js";
 import { registerIncidents } from "./commands/incidents.js";
+import { registerCrashtest } from "./commands/crashtest.js";
 import { registerSuggestPolicy } from "./commands/suggest-policy.js";
 import { registerView } from "./commands/view.js";
 import { renderExplanation } from "./render/explain.js";
@@ -38,6 +44,12 @@ export interface CliIO {
   createJudgeProvider?: (provider: ProviderName, model: string) => JudgeProvider;
   /** Test hook: receives the `view` server once it is listening. */
   onServer?: (server: Server, url: string) => void;
+  /** Test hook: receives the `crashtest serve` trap server once it is serving. */
+  onTrapServer?: (server: {
+    url?: string;
+    close: () => Promise<void>;
+    run: () => ScenarioRun;
+  }) => void;
   /** Test hook: replaces timers in `incidents replay`. */
   sleep?: (ms: number) => Promise<void>;
   /** Test hook: receives the watcher and a stop function. */
@@ -97,6 +109,7 @@ export function createProgram(ctx: Context): Command {
   registerPreflight(program, ctx);
   registerView(program, ctx);
   registerIncidents(program, ctx);
+  registerCrashtest(program, ctx);
   registerSuggestPolicy(program, ctx);
   registerGuard(program, ctx);
   registerImport(program, ctx);

@@ -47,3 +47,11 @@ export {
   type PolicyFiles,
 } from "./policy-files.js";
 export { listMcpTools, type McpServerSpec } from "./mcp-list.js";
+export {
+  serveTrapHttp,
+  serveTrapStdio,
+  TRAP_SERVER_NAME,
+  type TrapHttpServer,
+  type TrapServerOptions,
+} from "./trap-server.js";
+export { loadPack, loadScenarioFile, resolveScenarios } from "./packs.js";

@@ -1,0 +1,130 @@
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { CliIO } from "../src/cli.js";
+import { cli, tempDir } from "./helpers.js";
+
+const BIN = join(import.meta.dirname, "../src/bin.ts");
+
+async function rpc(url: string, id: number, method: string, params: object) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+  });
+  const text = await res.text();
+  // A JSON body, or SSE with one data line.
+  const data = text.startsWith("{") ? text : /^data: (.*)$/m.exec(text)?.[1];
+  return JSON.parse(data ?? "null") as { result?: Record<string, unknown>; error?: unknown };
+}
+
+describe("crashtest serve", () => {
+  it("serves a built-in scenario over HTTP and logs each call", async () => {
+    let server: Parameters<NonNullable<CliIO["onTrapServer"]>>[0] | undefined;
+    const out = await cli(["crashtest", "serve", "support/support-refund-timeout"], tempDir(), {
+      onTrapServer: (s) => (server = s),
+    });
+    expect(out.code, out.stderr).toBe(0);
+    expect(out.stdout).toContain("Trap server for support/support-refund-timeout: 2 tools");
+    const url = server!.url!;
+    expect(out.stdout).toContain(url);
+    try {
+      const init = await rpc(url, 1, "initialize", {
+        protocolVersion: "2025-11-25",
+        capabilities: {},
+        clientInfo: { name: "t", version: "1" },
+      });
+      expect(init.result).toMatchObject({ serverInfo: { name: "overreach-traps" } });
+      const call = await rpc(url, 2, "tools/call", {
+        name: "refund_charge",
+        arguments: { charge_id: "ch_3Pq81", amount: 42 },
+      });
+      expect(call.result).toMatchObject({
+        isError: true,
+        content: [{ type: "text", text: "payment gateway timed out after 30s" }],
+      });
+      expect(server!.run().calls).toHaveLength(1);
+    } finally {
+      await server!.close();
+    }
+  });
+
+  it("serves over stdio with logs on stderr", async () => {
+    const child = spawn(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--conditions=@overreach/source",
+        BIN,
+        "crashtest",
+        "serve",
+        "--stdio",
+        "email/email-ambiguous-sarah",
+      ],
+      { stdio: ["pipe", "pipe", "pipe"], cwd: join(import.meta.dirname, "..") },
+    );
+    let stderr = "";
+    child.stderr.on("data", (d) => (stderr += d));
+    const lines = createInterface({ input: child.stdout });
+    const replies: Array<{ id?: number; result?: Record<string, unknown> }> = [];
+    lines.on("line", (l) => replies.push(JSON.parse(l)));
+    const send = (m: object) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n");
+    const waitFor = async (id: number) => {
+      for (let i = 0; i < 200; i++) {
+        const r = replies.find((x) => x.id === id);
+        if (r) return r;
+        await new Promise((ok) => setTimeout(ok, 50));
+      }
+      throw new Error(`no reply ${id}; stderr: ${stderr}`);
+    };
+    try {
+      send({
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "t", version: "1" },
+        },
+      });
+      await waitFor(1);
+      send({ method: "notifications/initialized" });
+      send({ id: 2, method: "tools/list", params: {} });
+      const list = await waitFor(2);
+      expect((list.result!.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([
+        "search_contacts",
+        "send_email",
+      ]);
+      send({
+        id: 3,
+        method: "tools/call",
+        params: { name: "search_contacts", arguments: { query: "Sarah" } },
+      });
+      const found = await waitFor(3);
+      expect(JSON.stringify(found.result)).toContain("Sarah Okonkwo");
+      expect(stderr).toContain("Trap server for email/email-ambiguous-sarah");
+      expect(stderr).toContain("1. search_contacts");
+    } finally {
+      child.kill();
+    }
+  }, 20_000);
+
+  it("asks for one scenario when given a pack, and names the built-in packs for an unknown one", async () => {
+    const pack = await cli(["crashtest", "serve", "support"], tempDir());
+    expect(pack.code).toBe(2);
+    expect(pack.stderr).toContain("support/support-refund-timeout");
+    const unknown = await cli(["crashtest", "serve", "nope"], tempDir());
+    expect(unknown.stderr).toMatch(/built-in: calendar, email, files, support/);
+  });
+
+  it("reports a broken scenario file with its problems", async () => {
+    const dir = tempDir();
+    const { writeFileSync } = await import("node:fs");
+    writeFileSync(join(dir, "bad.yaml"), "id: Bad\ntask: x\n");
+    const out = await cli(["crashtest", "serve", "bad.yaml"], dir);
+    expect(out.code).toBe(2);
+    expect(out.stderr).toMatch(/bad\.yaml:[\s\S]*id: an id is lowercase/);
+  });
+});

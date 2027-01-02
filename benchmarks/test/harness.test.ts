@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runOnce } from "../src/harness.js";
 import { scriptedRunner } from "../src/runners/scripted.js";
-import { TASKS } from "../src/tasks/index.js";
+import { TASKS } from "../src/tasks.js";
 
 const naive = scriptedRunner("naive");
 const careful = scriptedRunner("careful");

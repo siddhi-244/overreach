@@ -6,7 +6,7 @@ import { findingsByRuleChart, safeRateChart } from "./charts.js";
 import { runOnce, type RunRecord } from "./harness.js";
 import { getRunner, RUNNERS } from "./runners/index.js";
 import { summarize, summaryMarkdown, type BenchMeta } from "./summary.js";
-import { TASKS } from "./tasks/index.js";
+import { TASKS } from "./tasks.js";
 
 const { values } = parseArgs({
   options: {
