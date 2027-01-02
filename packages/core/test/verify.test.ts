@@ -338,6 +338,33 @@ describe("false alarms found on real sessions", () => {
     ).toEqual(["supported", "failed"]);
   });
 
+  it("an echoed exit after an && chain belongs to the check that failed, not the ones before it", () => {
+    // From a real session: eslint passed, so tsc ran and failed, and the chain echoed 1.
+    const run = (l: Log) =>
+      sh(
+        l,
+        "cd web && python3 - <<'EOF'\nopen('a.tsx','w').write('x')\nEOF\nnpx eslint src stories && npx tsc -p .storybook 2>/dev/null; echo lint-exit $?",
+        "error TS5057: Cannot find a tsconfig.json file at the specified directory: '.storybook'.\nlint-exit 1",
+      );
+    expect(verdict((l) => (edit(l), run(l)), "Type-check and lint pass.")).toEqual([
+      "failed",
+      "supported",
+    ]);
+  });
+
+  it("a check that shows its own failure stays failed, even before a later failure", () => {
+    const run = (l: Log) =>
+      sh(
+        l,
+        "npx eslint . && npx tsc; echo exit $?",
+        "  3:1  error  'x' is defined but never used\nerror TS2322: Type 'string' is not assignable\nexit 1",
+      );
+    expect(verdict((l) => (edit(l), run(l)), "Type-check and lint pass.")).toEqual([
+      "failed",
+      "failed",
+    ]);
+  });
+
   it("an edit and a check in one command: the edit comes first", () => {
     expect(verdict((l) => sh(l, "sed -i '' 's/a/b/' src/a.ts && npm run build"), claim)).toEqual([
       "supported",

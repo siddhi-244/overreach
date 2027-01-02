@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **OR016 no longer blames a check that passed for a later one that failed.** In
+  `eslint src && tsc -p .storybook; echo lint-exit $?`, tsc only ran because eslint exited 0, so
+  when tsc's output shows it failing, the echoed 1 is tsc's. Lint was reported as failed too. A
+  check whose own output shows a failure still fails. Found by `guard dry-run` on a real session,
+  where the typecheck claim was a real catch and the lint one wasn't.
+
 ## 0.5.0
 
 Set a project up before the agent runs, and bring the person in once per task instead of once per
